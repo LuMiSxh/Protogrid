@@ -4,7 +4,7 @@
 
 # Protogrid
 
-**Design, simulate and share Arknights: Endfield factories with another person and an agent on one live blueprint.** Protogrid is a free, native Rust desktop app built on Rune.
+**Design, simulate and share Arknights: Endfield factories with another person and an agent on one live blueprint.** Protogrid, from protocol and grid, is a free native Rust desktop app built on Rune.
 
 [![Version](https://img.shields.io/badge/version-0.1.0-477acc?style=flat-square&labelColor=23252a)](#)
 [![Rust 1.100](https://img.shields.io/badge/rust-1.100-477acc?style=flat-square&labelColor=23252a)](rust-toolchain.toml)
@@ -65,7 +65,7 @@ The artifacts land in `target/release`. The `Package` GitHub workflow builds all
 
 ## Development
 
-You need Rust 1.100 and [`just`](https://github.com/casey/just). `uv` is only needed for the data tooling.
+You need Rust 1.100 and [`just`](https://github.com/casey/just).
 
 ```sh
 git clone https://github.com/LuMiSxh/protogrid.git
