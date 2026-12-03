@@ -32,25 +32,36 @@ mcp-stdio:
 sprites:
     cargo run -p protogrid-datagen -- sprites
 
-# Rasterise assets/icon/protogrid.svg into the PNG, ICO and ICNS files the app bundles use.
+# Build the Icon Composer source into the PNG, ICO and native macOS icon files.
 [group('Development')]
 icons:
     #!/usr/bin/env bash
     set -euo pipefail
     cd assets/icon
-    magick -background none protogrid.svg -resize 1024x1024 protogrid-1024.png
+    here="$PWD"
+    ictool="/Applications/Icon Composer.app/Contents/Executables/ictool"
+    if ! command -v xcrun >/dev/null 2>&1 || [ ! -x "$ictool" ]; then
+        echo "icon generation needs Xcode 26 and Icon Composer" >&2
+        exit 1
+    fi
+    magick -background none protogrid.svg -resize 1024x1024 protogrid.icon/Assets/art.png
+    rm -rf .icon-build
+    mkdir .icon-build
+    "$ictool" "$here/protogrid.icon" --export-image --output-file "$here/.icon-build/rendered.png" \
+        --platform macOS --rendition Default --width 1024 --height 1024 --scale 1
+    magick "$here/.icon-build/rendered.png" -depth 8 protogrid-1024.png
+    xcrun actool "$here/protogrid.icon" --compile "$here/.icon-build" \
+        --output-partial-info-plist "$here/.icon-build/Info.plist" --app-icon protogrid \
+        --enable-on-demand-resources NO --target-device mac \
+        --minimum-deployment-target 11.0 --platform macosx \
+        --notices --warnings --errors --output-format human-readable-text
+    cp .icon-build/Assets.car Assets.car
+    cp .icon-build/protogrid.icns protogrid.icns
+    rm -rf .icon-build
     for size in 512 256 128 64 32; do
         magick protogrid-1024.png -resize "${size}x${size}" "protogrid-${size}.png"
     done
     magick protogrid-1024.png -define icon:auto-resize=256,128,64,48,32,16 protogrid.ico
-    rm -rf protogrid.iconset
-    mkdir protogrid.iconset
-    for size in 16 32 128 256 512; do
-        magick protogrid-1024.png -resize "${size}x${size}" "protogrid.iconset/icon_${size}x${size}.png"
-        magick protogrid-1024.png -resize "$((size * 2))x$((size * 2))" "protogrid.iconset/icon_${size}x${size}@2x.png"
-    done
-    iconutil -c icns protogrid.iconset -o protogrid.icns
-    rm -rf protogrid.iconset
 
 # Build the native app bundle and installers for this platform with cargo-packager.
 [group('Release')]

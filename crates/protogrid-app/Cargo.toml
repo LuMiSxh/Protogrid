@@ -32,8 +32,12 @@ resources = [
 	"../../LICENSE",
 	"../../assets/sprites/NOTICE.md",
 	"../../data/catalog.json",
+	{ src = "../../assets/icon/Assets.car", target = "Assets.car" },
 ]
 before-packaging-command = "cargo build --release -p protogrid-app -p protogrid-mcp --bin protogrid --bin protogrid-mcp-stdio"
+
+[package.metadata.packager.macos]
+info-plist-path = "../../assets/icon/Info.plist"
 
 [dependencies]
 dirs.workspace = true

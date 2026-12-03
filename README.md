@@ -81,8 +81,10 @@ just check
 | `just mcp`         | Test the MCP tool surface in-process                             |
 | `just datagen`     | Regenerate `data/catalog.json` from the pinned AKEData tables    |
 | `just sprites`     | Regenerate the game icons and blueprint pieces                   |
-| `just icons`       | Rasterise `assets/icon/protogrid.svg` into bundle icons          |
+| `just icons`       | Build the Icon Composer source into the bundle icons             |
 | `just package`     | Build the app bundle and installers for this platform            |
+
+`just icons` needs macOS 26, Xcode 26 and Icon Composer; the generated icon files are committed, so a normal build does not need them. `just package` additionally needs `cargo-packager`.
 
 Run `just --list` for every command.
 

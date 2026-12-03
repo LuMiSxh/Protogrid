@@ -24,7 +24,7 @@
 | MCP stdio shim                   | `just mcp-stdio` (prints the binary path)                                                        |
 | Regenerate catalog               | `just datagen`                                                                                   |
 | Regenerate sprites               | `just sprites`                                                                                   |
-| Regenerate app icon              | `just icons` (needs ImageMagick and macOS `iconutil`)                                            |
+| Regenerate app icon              | `just icons` (needs ImageMagick, Icon Composer and Xcode 26 `actool`)                            |
 | Package native app and installers | `just package` (`cargo-packager`)                                                               |
 | Frame bench                      | `just bench`                                                                                     |
 

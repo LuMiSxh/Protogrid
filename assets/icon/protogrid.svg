@@ -6,6 +6,10 @@
     </linearGradient>
   </defs>
 
+  <!-- The macOS icon grid: an 824 px body inside the 1024 px canvas. The
+       transparent margin keeps macOS 26 from shrinking the art onto a grey tile. -->
+  <g transform="translate(32.582 32.582) scale(0.936364)">
+
   <!-- Squircle base -->
   <rect x="72" y="72" width="880" height="880" rx="196" fill="url(#bg3)" />
 
@@ -77,4 +81,5 @@
         stroke-opacity="0.09"
         stroke-width="2"
     />
+  </g>
 </svg>
