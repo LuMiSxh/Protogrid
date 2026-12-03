@@ -86,6 +86,10 @@ just check
 
 Run `just --list` for every command.
 
+## Support
+
+Open an [issue](https://github.com/LuMiSxh/protogrid/issues) for bugs, blueprint problems or feature requests. Include the platform, the Protogrid version shown in the share dialog or release, and the steps that reproduce the problem.
+
 ## License
 
 Protogrid is licensed under the [Mozilla Public License 2.0](LICENSE).
