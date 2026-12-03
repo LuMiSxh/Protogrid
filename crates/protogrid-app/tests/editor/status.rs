@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: MPL-2.0
+//! Power coverage, recipe warnings and the sheet warning list.
+
+use super::*;
+
+#[test]
+fn the_status_names_route_and_follows_the_medium_it_is_switched_to() {
+	let mut ed = editor();
+	command(&mut ed, Command::ArmDraw(Layer::Belt));
+	let tool = ed.active_tool();
+	assert_eq!(tool.name, "Route");
+	assert_eq!(tool.medium, Some(("Belt".to_owned(), Some(Layer::Belt))));
+
+	command(&mut ed, Command::ArmDraw(Layer::Pipe));
+	let tool = ed.active_tool();
+	assert_eq!(tool.name, "Route");
+	assert_eq!(tool.medium, Some(("Pipe".to_owned(), Some(Layer::Pipe))));
+
+	command(&mut ed, Command::Cancel);
+	command(&mut ed, Command::SetMedium(Layer::Belt));
+	assert_eq!(ed.medium(), Layer::Belt);
+}
+
+#[test]
+fn a_consumer_outside_every_pylon_is_unpowered_until_one_covers_it() {
+	let mut ed = editor();
+	place_building(&mut ed, "furnance_1", 10, 10);
+	assert_eq!(unpowered(&ed), vec![A]);
+	place_building(&mut ed, "power_diffuser_1", 15, 10);
+	assert_eq!(unpowered(&ed), Vec::<FacilityId>::new());
+	assert_eq!(
+		ed.scene().coverage().collect::<Vec<_>>(),
+		[[144.0, 64.0, 192.0, 192.0]]
+	);
+}
+
+#[test]
+fn a_facility_without_its_recipe_is_warned_about_and_a_bare_pylon_is_not() {
+	let mut ed = editor();
+	place_building(&mut ed, "furnance_1", 10, 10);
+	place_building(&mut ed, "power_diffuser_1", 20, 10);
+	assert_eq!(warned(&ed), vec![A]);
+}
+
+#[test]
+fn the_sheet_report_is_built_once_per_revision_and_sheet() {
+	let mut ed = editor();
+	place_building(&mut ed, OVEN, 10, 10);
+	let mut cache = protogrid_app::review::Cache::default();
+	assert!(cache.refresh(&ed), "the first frame builds it");
+	assert_eq!(
+		cache.report().expect("report").power.unpowered.len(),
+		1,
+		"the oven starts outside power coverage"
+	);
+	assert!(
+		!cache.refresh(&ed),
+		"another frame on the same revision reuses it"
+	);
+
+	place_building(&mut ed, "power_diffuser_1", 15, 10);
+	assert!(cache.refresh(&ed), "an edit rebuilds it");
+	assert_eq!(
+		cache.report().expect("report").power.unpowered.len(),
+		0,
+		"the rebuilt report sees the pylon"
+	);
+}
+
+#[test]
+fn the_sheet_tab_lists_a_warning_with_the_facilities_it_names() {
+	let mut ed = editor();
+	place_building(&mut ed, OVEN, 10, 10);
+	let session = ed.session();
+	let sheet = session.blueprint().sheet(SHEET).expect("the sheet");
+	let lines = protogrid_app::review::warning_lines(sheet, ed.catalog());
+	assert!(
+		lines
+			.iter()
+			.any(|line| line.text == "Forge of the Sky #2 has no recipe" && line.facilities == [A])
+	);
+}

@@ -1,0 +1,66 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MPL-2.0"
+publish = false
+
+[workspace.dependencies]
+# Rune at one dev revision. The `[patch.crates-io]` table below must name the same rev.
+rune = { git = "https://github.com/anomalyco/rune", rev = "cbe95190fa10cd69a309ffa26fa9ed92f47721e7" }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "cbe95190fa10cd69a309ffa26fa9ed92f47721e7", default-features = false }
+protogrid-core = { path = "crates/protogrid-core" }
+protogrid-mcp = { path = "crates/protogrid-mcp" }
+axum = "0.8"
+base64 = "0.22"
+dirs = "7"
+flate2 = "1"
+getrandom = "0.3"
+image = { version = "0.25", default-features = false, features = ["png", "webp"] }
+rmcp = { version = "3.12", features = [
+	"client",
+	"server",
+	"transport-io",
+	"transport-streamable-http-client-reqwest",
+	"transport-streamable-http-server",
+] }
+subtle = "2.6"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync"] }
+tempfile = "3"
+tokio-util = "0.7"
+tower = { version = "0.5", features = ["util"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+# `preserve_order` keeps a settings table in file order, which decides keymap conflicts.
+toml = { version = "1", features = ["preserve_order"] }
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+unwrap_used = "warn"
+
+# Cargo doesn't inherit a dependency's patches, so the workspace patches each crate Rune's own
+# `[patch.crates-io]` lists, at the same rev (Rune's README, "Depending on Rune").
+[patch.crates-io]
+winit = { git = "https://github.com/anomalyco/rune", rev = "cbe95190fa10cd69a309ffa26fa9ed92f47721e7" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "cbe95190fa10cd69a309ffa26fa9ed92f47721e7" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "cbe95190fa10cd69a309ffa26fa9ed92f47721e7" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "cbe95190fa10cd69a309ffa26fa9ed92f47721e7" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "cbe95190fa10cd69a309ffa26fa9ed92f47721e7" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "cbe95190fa10cd69a309ffa26fa9ed92f47721e7" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "cbe95190fa10cd69a309ffa26fa9ed92f47721e7" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "cbe95190fa10cd69a309ffa26fa9ed92f47721e7" }
+
+# `panic` stays at its `unwind` default, which Rune's host glue's `catch_unwind` relies on.
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

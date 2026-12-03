@@ -1,0 +1,4 @@
+{
+ "item_iron_ore": {"iconId":"item_iron_ore","id":"item_iron_ore","name":{"id":-554680815829661323,"text":""},"rarity":1,"showingType":1},
+ "item_iron_enr": {"iconId":"item_iron_enr","id":"item_iron_enr","name":{"id":-7518287441748297764,"text":""},"rarity":3,"showingType":1}
+}

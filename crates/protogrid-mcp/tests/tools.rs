@@ -1,0 +1,850 @@
+// SPDX-License-Identifier: MPL-2.0
+//! Drives the tool handlers in-process against the bundled catalog.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use protogrid_core::catalog::Catalog;
+use protogrid_core::{Origin, Session};
+use protogrid_mcp::{AgentTools, Change, SharedSession};
+use serde_json::{Value, json};
+
+struct Fixture {
+	tools: AgentTools,
+	shared: SharedSession,
+	changes: std::sync::mpsc::Receiver<Change>,
+	wakes: Arc<AtomicUsize>,
+}
+
+fn fixture() -> Fixture {
+	let catalog = Arc::new(Catalog::bundled().expect("bundled catalog"));
+	let wakes = Arc::new(AtomicUsize::new(0));
+	let counter = Arc::clone(&wakes);
+	let (shared, changes) = SharedSession::new(Session::new(catalog), move || {
+		counter.fetch_add(1, Ordering::SeqCst);
+	});
+	Fixture {
+		tools: AgentTools::new(shared.clone()),
+		shared,
+		changes,
+		wakes,
+	}
+}
+
+fn place(sheet: u64, x: i32, y: i32) -> Value {
+	json!({"op": "place", "sheet": sheet, "building": "furnance_1", "at": {"x": x, "y": y}})
+}
+
+fn blueprint(tools: &AgentTools) -> Value {
+	tools.call("get_blueprint", json!({})).expect("blueprint")
+}
+
+fn sheets_of(tools: &AgentTools) -> Value {
+	blueprint(tools)["blueprint"]["sheets"].clone()
+}
+
+fn journal(tools: &AgentTools, since: u64) -> Value {
+	tools
+		.call("get_journal", json!({"since": since}))
+		.expect("journal")
+}
+
+/// Sheet 1 with one facility (id 2) at the origin; revision 1.
+fn with_one_facility() -> Fixture {
+	let fx = fixture();
+	let ops = json!({"ops": [{"op": "add_sheet", "name": "main", "w": 20, "h": 20}, place(1, 0, 0)]});
+	fx.tools.call("apply_ops", ops).expect("apply");
+	fx
+}
+
+#[test]
+fn apply_reads_back_and_journals_as_one_agent_step() {
+	let fx = with_one_facility();
+	let sheet = &sheets_of(&fx.tools)["1"];
+	assert_eq!(sheet["name"], "main");
+	assert_eq!(
+		sheet["facilities"]["2"],
+		json!({"building": "furnance_1", "at": {"x": 0, "y": 0}, "rotation": 0})
+	);
+
+	let log = journal(&fx.tools, 0);
+	assert_eq!(log["revision"], 1);
+	assert_eq!(log["reset"], false);
+	assert_eq!(log["events"][0]["kind"], "applied");
+	assert_eq!(log["events"][0]["entry"]["origin"], "Agent");
+	assert_eq!(log["events"][0]["entry"]["op"]["op"], "batch");
+	assert_eq!(journal(&fx.tools, 1)["events"], json!([]));
+}
+
+#[test]
+fn a_rejected_batch_changes_nothing_even_when_its_first_op_is_valid() {
+	let fx = with_one_facility();
+	let before = blueprint(&fx.tools);
+	let batch = json!({"ops": [place(1, 10, 10), place(1, 1, 1)]});
+
+	let err = fx.tools.call("apply_ops", batch).expect_err("second op overlaps");
+	assert_eq!(err.kind, "Overlap");
+	assert_eq!(
+		err.message,
+		"facilities FacilityId(2) and FacilityId(4) overlap at Tile { x: 1, y: 1 }"
+	);
+	assert_eq!(blueprint(&fx.tools), before);
+	assert_eq!(journal(&fx.tools, 0)["revision"], 1);
+	assert_eq!(fx.changes.try_iter().count(), 1);
+}
+
+#[test]
+fn check_ops_reports_the_verdict_without_touching_anything() {
+	let fx = with_one_facility();
+	let before = blueprint(&fx.tools);
+
+	let err = fx
+		.tools
+		.call("check_ops", json!({"ops": [place(1, 1, 1)]}))
+		.expect_err("overlap");
+	assert_eq!(err.kind, "Overlap");
+	assert_eq!(
+		fx.tools.call("check_ops", json!({"ops": [place(1, 5, 5)]})),
+		Ok(json!({"ok": true}))
+	);
+	assert_eq!(blueprint(&fx.tools), before);
+	assert_eq!(journal(&fx.tools, 0)["revision"], 1);
+	assert_eq!(fx.changes.try_iter().count(), 1);
+}
+
+#[test]
+fn an_empty_batch_is_an_error_and_commits_nothing() {
+	let fx = with_one_facility();
+	let before = blueprint(&fx.tools);
+
+	for tool in ["apply_ops", "check_ops"] {
+		let err = fx.tools.call(tool, json!({"ops": []})).expect_err("empty");
+		assert_eq!(
+			(err.kind.as_str(), err.message.as_str()),
+			("InvalidArguments", "ops must not be empty")
+		);
+	}
+	assert_eq!(blueprint(&fx.tools), before);
+	assert_eq!(journal(&fx.tools, 0)["revision"], 1);
+	assert_eq!(fx.changes.try_iter().count(), 1);
+}
+
+#[test]
+fn undo_and_redo_advance_the_revision_and_are_reported_to_pollers() {
+	let fx = with_one_facility();
+
+	assert_eq!(fx.tools.call("undo", json!({})), Ok(json!({"revision": 2})));
+	assert_eq!(sheets_of(&fx.tools), json!({}));
+	assert_eq!(
+		fx.tools.call("undo", json!({})).expect_err("empty").kind,
+		"NothingToUndo"
+	);
+	assert_eq!(fx.tools.call("redo", json!({})), Ok(json!({"revision": 3})));
+	assert_eq!(sheets_of(&fx.tools)["1"]["name"], "main");
+
+	let since_apply = journal(&fx.tools, 1);
+	assert_eq!(since_apply["revision"], 3);
+	assert_eq!(
+		since_apply["events"],
+		json!([{"revision": 2, "kind": "undone"}, {"revision": 3, "kind": "redone"}])
+	);
+	assert_eq!(journal(&fx.tools, 3)["events"], json!([]));
+
+	let seen: Vec<Change> = fx.changes.try_iter().collect();
+	assert_eq!(seen.len(), 3);
+	assert_eq!(seen[1..], [Change::Undone, Change::Redone]);
+	assert_eq!(fx.wakes.load(Ordering::SeqCst), 3);
+}
+
+#[test]
+fn a_revision_the_history_no_longer_covers_gets_the_whole_journal() {
+	let fx = with_one_facility();
+	for _ in 0..protogrid_core::JOURNAL_CAP {
+		fx.tools.call("undo", json!({})).expect("undo");
+		fx.tools.call("redo", json!({})).expect("redo");
+	}
+	let covered = journal(&fx.tools, 201);
+	assert_eq!(covered["reset"], false);
+
+	let stale = journal(&fx.tools, 0);
+	assert_eq!(stale["reset"], true);
+	assert_eq!(stale["revision"], 201);
+	assert_eq!(stale["entries"][0]["origin"], "Agent");
+	assert_eq!(stale["entries"].as_array().map(Vec::len), Some(1));
+	assert_eq!(journal(&fx.tools, 999)["reset"], true);
+}
+
+#[test]
+fn user_edits_through_the_shared_handle_show_up_for_the_agent() {
+	let fx = fixture();
+	let op = serde_json::from_value(json!({"op": "add_sheet", "name": "mine", "w": 8, "h": 8})).expect("op");
+	fx.shared.lock().call(Origin::User, op).expect("user edit");
+
+	assert_eq!(sheets_of(&fx.tools)["1"]["name"], "mine");
+	assert_eq!(fx.wakes.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn catalog_search_and_bad_calls_report_typed_errors() {
+	let fx = fixture();
+	let hits = fx
+		.tools
+		.call("search_catalog", json!({"query": "REFINING UNIT"}))
+		.expect("search");
+	assert_eq!(hits["version"], "1.7.2@12286495-6");
+	assert_eq!(hits["buildings"].as_array().map(Vec::len), Some(1));
+	assert_eq!(hits["buildings"][0]["id"], "furnance_nop_1");
+	assert_eq!(hits["buildings"][0]["variants"][1]["id"], "furnance_1");
+	assert_eq!(hits["items"][0]["id"], "item_port_furnance_1");
+	assert_eq!(hits["items"][0]["placeable"], true);
+	assert_eq!(hits["recipes"], json!([]));
+	let powder = fx
+		.tools
+		.call("search_catalog", json!({"query": "ferrium powder"}))
+		.expect("search items and recipes");
+	assert!(
+		powder["items"]
+			.as_array()
+			.is_some_and(|items| items.iter().any(|item| item["id"] == "item_iron_powder")),
+		"the item is found by its display name"
+	);
+	assert!(
+		powder["recipes"].as_array().is_some_and(|recipes| recipes
+			.iter()
+			.any(|recipe| recipe["id"] == "grinder_iron_powder_1")),
+		"the recipe that makes the item matches through its output"
+	);
+	let all = fx.tools.call("list_catalog", json!({})).expect("list");
+	assert_eq!(all["buildings"].as_array().map(Vec::len), Some(59));
+
+	let bad_op = fx.tools.call("apply_ops", json!({"ops": [{"op": "fly"}]}));
+	assert_eq!(bad_op.expect_err("bad op").kind, "InvalidArguments");
+	assert_eq!(
+		fx.tools.call("nope", json!({})).expect_err("unknown").kind,
+		"UnknownTool"
+	);
+}
+
+/// Sheet 1 with a Mix Pool (facility 3) at (10, 10) and no recipe.
+fn with_one_pool() -> Fixture {
+	let fx = with_one_facility();
+	let ops =
+		json!({"ops": [{"op": "place", "sheet": 1, "building": "mix_pool_2", "at": {"x": 10, "y": 10}}]});
+	fx.tools.call("apply_ops", ops).expect("apply");
+	fx
+}
+
+#[test]
+fn set_recipes_hosts_two_recipes_on_an_expanded_crucible() {
+	let fx = with_one_pool();
+	let ops = json!({"ops": [{
+		"op": "set_recipes",
+		"facility": 3,
+		"recipes": ["pool_copper_enr_1", "pool_liquid_copper_1"]
+	}]});
+	fx.tools.call("apply_ops", ops).expect("set both recipes");
+	let facility = &sheets_of(&fx.tools)["1"]["facilities"]["3"];
+	assert_eq!(facility["recipe"], "pool_copper_enr_1");
+	assert_eq!(facility["extra_recipes"], json!(["pool_liquid_copper_1"]));
+}
+
+#[test]
+fn a_spawner_is_placed_set_to_an_item_and_a_rate_and_stays_within_its_lane() {
+	let fx = fixture();
+	let setup = json!({"ops": [
+		{"op": "add_sheet", "name": "main", "w": 20, "h": 20},
+		{"op": "place", "sheet": 1, "building": "protogrid_spawner", "at": {"x": 4, "y": 4}},
+		{"op": "place", "sheet": 1, "building": "liquid_storager_1", "at": {"x": 10, "y": 4}},
+		{"op": "configure", "facility": 2, "settings": {"item": "item_liquid_water"}},
+	]});
+	fx.tools.call("apply_ops", setup).expect("setup");
+	let port = |facility: u64, port: u64| json!({"facility": facility, "port": port});
+	let route = json!({"sheet": 1, "from": port(2, 1), "to": port(3, 0)});
+	let route = fx.tools.call("route", route).expect("route");
+	let connect = json!({"op": "connect", "layer": "Pipe", "from": port(2, 1), "to": port(3, 0), "path": route["path"]});
+	let rate = json!({"op": "set_source_rate", "facility": 2, "rate": 90});
+	fx.tools
+		.call("apply_ops", json!({"ops": [connect, rate]}))
+		.expect("connect and set the rate");
+
+	fx.tools.call("tick_reset", json!({})).expect("reset");
+	let entered = |state: &Value| {
+		state["conduits"]["4"]["entered"]["item_liquid_water"]
+			.as_u64()
+			.unwrap_or(0)
+	};
+	let before = fx
+		.tools
+		.call("tick_run", json!({"ticks": 3000}))
+		.expect("warm up");
+	let after = fx
+		.tools
+		.call("tick_run", json!({"ticks": 3000}))
+		.expect("measure");
+	let rate = (entered(&after) - entered(&before)) as i64;
+	assert!(
+		(rate - 90).abs() <= 2,
+		"the spawner delivers its 90 a minute through the pipe: {rate}"
+	);
+
+	let too_much = json!({"ops": [{"op": "set_source_rate", "facility": 2, "rate": 121}]});
+	let err = fx
+		.tools
+		.call("apply_ops", too_much)
+		.expect_err("above the pipe lane");
+	assert_eq!(err.kind, "RateAboveLane");
+}
+
+#[test]
+fn configure_sets_a_control_ports_item_and_limit_and_names_the_rule_it_breaks() {
+	let fx = with_one_facility();
+	let place = json!({"ops": [{"op": "place", "sheet": 1, "building": "log_conditioner", "at": {"x": 10, "y": 10}}]});
+	fx.tools.call("apply_ops", place).expect("place");
+	let configure =
+		|settings: Value| json!({"ops": [{"op": "configure", "facility": 3, "settings": settings}]});
+
+	let err = fx
+		.tools
+		.call("apply_ops", configure(json!({"limit": 36})))
+		.expect_err("a belt port stops at 30");
+	assert_eq!(err.kind, "IllegalLimit");
+
+	fx.tools
+		.call(
+			"apply_ops",
+			configure(json!({"item": "item_iron_powder", "limit": 12})),
+		)
+		.expect("configure");
+	assert_eq!(
+		sheets_of(&fx.tools)["1"]["facilities"]["3"]["settings"],
+		json!({"item": "item_iron_powder", "limit": 12})
+	);
+}
+
+#[test]
+fn set_recipe_attaches_a_recipe_its_building_runs_and_clears_it() {
+	let fx = with_one_pool();
+	let set = |facility: u64, recipe: Value| json!({"ops": [{"op": "set_recipe", "facility": facility, "recipe": recipe}]});
+
+	let err = fx
+		.tools
+		.call("apply_ops", set(2, json!("pool_copper_enr_2")))
+		.expect_err("a furnace runs no pool recipe");
+	assert_eq!(
+		(err.kind.as_str(), err.message.as_str()),
+		(
+			"RecipeNotForBuilding",
+			r#"facility FacilityId(2) is a BuildingId("furnance_1"), which does not run recipe RecipeId("pool_copper_enr_2")"#
+		)
+	);
+
+	fx.tools
+		.call("apply_ops", set(3, json!("pool_copper_enr_2")))
+		.expect("attach");
+	assert_eq!(
+		sheets_of(&fx.tools)["1"]["facilities"]["3"]["recipe"],
+		"pool_copper_enr_2"
+	);
+	fx.tools.call("apply_ops", set(3, Value::Null)).expect("clear");
+	assert_eq!(
+		sheets_of(&fx.tools)["1"]["facilities"]["3"],
+		json!({"building": "mix_pool_2", "at": {"x": 10, "y": 10}, "rotation": 0})
+	);
+}
+
+#[test]
+fn place_takes_a_recipe_only_for_its_own_building() {
+	let fx = with_one_facility();
+	let place_with = |building: &str| json!({"ops": [{"op": "place", "sheet": 1, "building": building, "at": {"x": 10, "y": 10}, "recipe": "pool_copper_enr_2"}]});
+
+	let err = fx
+		.tools
+		.call("apply_ops", place_with("furnance_1"))
+		.expect_err("wrong building");
+	assert_eq!(err.kind, "RecipeNotForBuilding");
+	fx.tools
+		.call("apply_ops", place_with("mix_pool_2"))
+		.expect("right building");
+	assert_eq!(
+		sheets_of(&fx.tools)["1"]["facilities"]["3"],
+		json!({"building": "mix_pool_2", "at": {"x": 10, "y": 10}, "rotation": 0, "recipe": "pool_copper_enr_2"})
+	);
+}
+
+#[test]
+fn rename_sheet_changes_the_name_and_undo_restores_it() {
+	let fx = with_one_facility();
+	fx.tools
+		.call(
+			"apply_ops",
+			json!({"ops": [{"op": "rename_sheet", "sheet": 1, "name": "north"}]}),
+		)
+		.expect("rename");
+	assert_eq!(sheets_of(&fx.tools)["1"]["name"], "north");
+
+	fx.tools.call("undo", json!({})).expect("undo");
+	assert_eq!(sheets_of(&fx.tools)["1"]["name"], "main");
+}
+
+#[test]
+fn remove_sheet_drops_its_contents_and_the_last_sheet_stays() {
+	let fx = with_one_facility();
+	fx.tools
+		.call(
+			"apply_ops",
+			json!({"ops": [{"op": "add_sheet", "name": "spare", "w": 4, "h": 4}]}),
+		)
+		.expect("add sheet");
+	fx.tools
+		.call("apply_ops", json!({"ops": [{"op": "remove_sheet", "sheet": 1}]}))
+		.expect("remove");
+	assert_eq!(
+		sheets_of(&fx.tools),
+		json!({"3": {"name": "spare", "w": 4, "h": 4, "facilities": {}, "conduits": {}, "comments": {}}})
+	);
+
+	let err = fx
+		.tools
+		.call("apply_ops", json!({"ops": [{"op": "remove_sheet", "sheet": 3}]}))
+		.expect_err("last sheet");
+	assert_eq!(
+		(err.kind.as_str(), err.message.as_str()),
+		("LastSheet", "a blueprint needs at least one sheet")
+	);
+	assert_eq!(sheets_of(&fx.tools)["3"]["name"], "spare");
+}
+
+#[test]
+fn update_comment_replaces_its_text_and_keeps_its_place() {
+	let fx = with_one_facility();
+	let comment = json!({"ops": [{"op": "add_comment", "sheet": 1, "at": {"x": 2, "y": 3}, "text": "old"}]});
+	fx.tools.call("apply_ops", comment).expect("comment");
+
+	fx.tools
+		.call(
+			"apply_ops",
+			json!({"ops": [{"op": "update_comment", "comment": 3, "text": "new"}]}),
+		)
+		.expect("update");
+	assert_eq!(
+		sheets_of(&fx.tools)["1"]["comments"]["3"],
+		json!({"at": {"x": 2, "y": 3}, "text": "new"})
+	);
+
+	let err = fx
+		.tools
+		.call(
+			"apply_ops",
+			json!({"ops": [{"op": "update_comment", "comment": 99, "text": "x"}]}),
+		)
+		.expect_err("unknown comment");
+	assert_eq!(err.kind, "UnknownComment");
+}
+
+#[test]
+fn move_comment_changes_only_its_place() {
+	let fx = with_one_facility();
+	let comment = json!({"ops": [{"op": "add_comment", "sheet": 1, "at": {"x": 2, "y": 3}, "text": "note"}]});
+	fx.tools.call("apply_ops", comment).expect("comment");
+
+	fx.tools
+		.call(
+			"apply_ops",
+			json!({"ops": [{"op": "move_comment", "comment": 3, "at": {"x": 7, "y": 1}}]}),
+		)
+		.expect("move");
+	assert_eq!(
+		sheets_of(&fx.tools)["1"]["comments"]["3"],
+		json!({"at": {"x": 7, "y": 1}, "text": "note"})
+	);
+}
+
+#[test]
+fn validate_reports_no_issues_for_a_blueprint_the_session_accepted() {
+	let fx = with_one_facility();
+	assert_eq!(fx.tools.call("validate", json!({})), Ok(json!({"issues": []})));
+}
+
+#[test]
+fn analyze_reviews_one_sheet_and_rejects_an_unknown_one() {
+	let fx = with_one_facility();
+	let review = fx.tools.call("analyze", json!({"sheet": 1})).expect("analyze");
+	assert_eq!(
+		review["warnings"],
+		json!([
+			{"kind": "unpowered", "facility": 2},
+			{"kind": "no_recipe", "facility": 2},
+		])
+	);
+	assert_eq!(review["net"], json!({}));
+	assert_eq!(
+		review["layout"],
+		json!({
+			"facilities": 1,
+			"bridges": 0,
+			"belt_tiles": 0,
+			"pipe_tiles": 0,
+			"bounds": {"min": {"x": 0, "y": 0}, "width": 3, "height": 3},
+			"area": 9,
+			"occupied_tiles": 9,
+			"empty_tiles": 0,
+		})
+	);
+	assert_eq!(
+		fx.tools
+			.call("analyze", json!({"sheet": 9}))
+			.expect_err("unknown sheet")
+			.kind,
+		"UnknownSheet"
+	);
+}
+
+#[test]
+fn overview_maps_a_fed_belt_and_links_both_ports() {
+	let fx = with_a_fed_belt();
+	let view = fx.tools.call("overview", json!({"sheet": 1})).expect("overview");
+	println!("{}", view["ascii"].as_str().expect("ascii"));
+	assert_eq!(view["size"], json!({"w": 20, "h": 20}));
+	assert_eq!(view["area"], json!({"x": 9, "y": 1, "w": 5, "h": 7}));
+	assert_eq!(view["legend"][0]["glyph"], "A");
+	assert_eq!(view["legend"][0]["facility"], 2);
+	assert_eq!(view["legend"][0]["source_rate"], 15.0);
+	assert_eq!(
+		view["legend"][0]["ports"][0]["link"],
+		json!({"kind": "conduit", "conduit": 4, "other": {"facility": 3, "port": 0}})
+	);
+	assert_eq!(
+		view["legend"][1]["ports"][0]["link"],
+		json!({"kind": "conduit", "conduit": 4, "other": {"facility": 2, "port": 0}})
+	);
+	assert_eq!(
+		view["connections"],
+		json!([{
+			"kind": "conduit",
+			"conduit": 4,
+			"layer": "Belt",
+			"from": {"facility": 2, "port": 0},
+			"to": {"facility": 3, "port": 0},
+			"tiles": 3,
+		}])
+	);
+	assert_eq!(
+		view["ascii"],
+		concat!(
+			"sheet 1 \"main\" 20x20, showing x 9..13 and y 1..7\n",
+			"     01111\n",
+			"     90123\n",
+			" 1 | .....\n",
+			" 2 | .AAA.\n",
+			" 3 | ..v..\n",
+			" 4 | ..v..\n",
+			" 5 | ..v..\n",
+			" 6 | .BBB.\n",
+			" 7 | .....\n",
+			"legend:\n",
+			"  A  #2  Depot Unloader (unloader_1)  3x1 at (10,2) rot 0  item Ferrium Powder  rate 15/min\n",
+			"  B  #3  Depot Loader (loader_1)  3x1 at (10,6) rot 0\n",
+			"  belt: > < ^ v (flow)  pipe: - | +  belt and pipe on a tile: *  comment: #  empty: .\n",
+		)
+	);
+}
+
+#[test]
+fn overview_draws_pipe_flow_turns_and_a_comment() {
+	let fx = fixture();
+	let setup = json!({"ops": [
+		{"op": "add_sheet", "name": "main", "w": 10, "h": 10},
+		{"op": "draw", "sheet": 1, "layer": "Pipe", "path": [
+			{"x": 1, "y": 1}, {"x": 2, "y": 1}, {"x": 2, "y": 2},
+		]},
+		{"op": "draw", "sheet": 1, "layer": "Belt", "path": [
+			{"x": 2, "y": 2}, {"x": 2, "y": 3},
+		]},
+		{"op": "add_comment", "sheet": 1, "at": {"x": 0, "y": 0}, "text": "note"},
+	]});
+	fx.tools.call("apply_ops", setup).expect("setup");
+	let view = fx.tools.call("overview", json!({"sheet": 1})).expect("overview");
+	assert_eq!(
+		view["comments"],
+		json!([{"comment": 4, "at": {"x": 0, "y": 0}, "text": "note"}])
+	);
+	assert_eq!(
+		view["ascii"],
+		concat!(
+			"sheet 1 \"main\" 10x10, showing x 0..3 and y 0..4\n",
+			"     0123\n",
+			" 0 | #...\n",
+			" 1 | .-+.\n",
+			" 2 | ..*.\n",
+			" 3 | ..v.\n",
+			" 4 | ....\n",
+			"legend:\n",
+			"  note at (0,0): note\n",
+			"  belt: > < ^ v (flow)  pipe: - | +  belt and pipe on a tile: *  comment: #  empty: .\n",
+		)
+	);
+}
+
+#[test]
+fn overview_reports_a_direct_port_touch_and_an_underground_pair() {
+	let fx = fixture();
+	let setup = json!({"ops": [
+		{"op": "add_sheet", "name": "main", "w": 20, "h": 20},
+		{"op": "place", "sheet": 1, "building": "furnance_1", "at": {"x": 5, "y": 5}},
+		{"op": "place", "sheet": 1, "building": "log_conditioner", "at": {"x": 5, "y": 4}},
+		{"op": "place", "sheet": 1, "building": "udpipe_loader_1", "at": {"x": 12, "y": 2}},
+		{"op": "place", "sheet": 1, "building": "udpipe_unloader_1", "at": {"x": 16, "y": 2}},
+		{"op": "pair_underground", "inlet": 4, "outlet": 5},
+	]});
+	fx.tools.call("apply_ops", setup).expect("setup");
+	let view = fx.tools.call("overview", json!({"sheet": 1})).expect("overview");
+	let touching = json!({"kind": "touching", "other": {"facility": 3, "port": 1}});
+	assert_eq!(view["legend"][0]["ports"][0]["link"], touching);
+	assert_eq!(
+		view["legend"][1]["ports"][1]["link"],
+		json!({"kind": "touching", "other": {"facility": 2, "port": 0}})
+	);
+	assert_eq!(view["legend"][1]["ports"][0]["link"], Value::Null);
+	assert_eq!(
+		view["connections"],
+		json!([
+			{
+				"kind": "touching",
+				"layer": "Belt",
+				"from": {"facility": 3, "port": 1},
+				"to": {"facility": 2, "port": 0},
+			},
+			{
+				"kind": "underground",
+				"inlet": {"facility": 4, "port": 0},
+				"outlet": {"facility": 5, "port": 0},
+			},
+		])
+	);
+	assert_eq!(
+		fx.tools
+			.call("overview", json!({"sheet": 9}))
+			.expect_err("unknown sheet")
+			.kind,
+		"UnknownSheet"
+	);
+}
+
+#[test]
+fn route_previews_the_path_and_leaves_the_blueprint_alone() {
+	let fx = with_one_facility();
+	let created = fx
+		.tools
+		.call("apply_ops", json!({"ops": [place(1, 0, 8)]}))
+		.expect("apply");
+	let lower = created["created"]["facilities"][0].clone();
+	let ends = |port: u64| json!({"sheet": 1, "from": {"facility": 2, "port": 4}, "to": {"facility": lower, "port": port}});
+
+	let preview = fx.tools.call("route", ends(0)).expect("route");
+	assert_eq!(preview["layer"], "Belt");
+	assert_eq!(
+		preview["path"],
+		json!([{"x": 0, "y": 3}, {"x": 0, "y": 4}, {"x": 0, "y": 5}, {"x": 0, "y": 6}, {"x": 0, "y": 7}])
+	);
+	assert_eq!(journal(&fx.tools, 0)["revision"], 2);
+	assert_eq!(sheets_of(&fx.tools)["1"]["conduits"], json!({}));
+
+	let mut pipe = ends(0);
+	pipe["layer"] = json!("Pipe");
+	assert_eq!(
+		fx.tools.call("route", pipe).expect_err("layer").kind,
+		"InvalidArguments"
+	);
+	assert_eq!(
+		fx.tools.call("route", ends(99)).expect_err("port").kind,
+		"UnknownPort"
+	);
+}
+
+#[test]
+fn route_lists_the_bridges_a_crossing_needs() {
+	let fx = fixture();
+	let unit = |building: &str, y: i32| json!({"op": "place", "sheet": 1, "building": building, "at": {"x": 10, "y": y}});
+	let across: Vec<Value> = (6..=14).map(|x| json!({"x": x, "y": 4})).collect();
+	let setup = json!({"ops": [
+		{"op": "add_sheet", "name": "main", "w": 30, "h": 20},
+		unit("unloader_1", 2),
+		unit("loader_1", 6),
+		{"op": "draw", "sheet": 1, "layer": "Belt", "path": across},
+	]});
+	fx.tools.call("apply_ops", setup).expect("setup");
+	let port = |facility: u64| json!({"facility": facility, "port": 0});
+	let route = fx
+		.tools
+		.call("route", json!({"sheet": 1, "from": port(2), "to": port(3)}))
+		.expect("route");
+	assert_eq!(route["bridges"], json!([{"x": 11, "y": 4}]));
+}
+
+#[test]
+fn plan_production_gives_the_steps_names_and_totals() {
+	let fx = fixture();
+	let plan = fx
+		.tools
+		.call(
+			"plan_production",
+			json!({"targets": [{"item": "item_Ingredient_flour_1", "per_minute": 135.0}], "inputs": "all_base"}),
+		)
+		.expect("plan");
+	assert_eq!(
+		plan,
+		json!({
+			"steps": [{
+				"recipe": "grinder_Ingredient_flour_1",
+				"building": {"id": "grinder_1", "name": "Shredding Unit"},
+				"runs_per_minute": 45.0,
+				"machines": 1.5,
+				"machines_rounded_up": 2,
+				"inputs_per_minute": [{"item": "item_plant_sp_1", "name": "Reed Rye", "per_minute": 45.0}],
+				"outputs_per_minute": [{"item": "item_Ingredient_flour_1", "name": "Flour", "per_minute": 135.0}],
+			}],
+			"raw_inputs": [{"item": "item_plant_sp_1", "name": "Reed Rye", "per_minute": 45.0}],
+			"byproducts": [],
+			"seeded": [],
+			"power_draw": 10,
+			"footprint_tiles": 18,
+		})
+	);
+}
+
+#[test]
+fn plan_production_stops_at_the_inputs_it_is_given() {
+	let fx = fixture();
+	let plan = fx
+		.tools
+		.call(
+			"plan_production",
+			json!({"targets": [{"item": "item_iron_powder", "per_minute": 60.0}], "inputs": ["item_iron_nugget"]}),
+		)
+		.expect("plan");
+	assert_eq!(
+		plan,
+		json!({
+			"steps": [{
+				"recipe": "grinder_iron_powder_1",
+				"building": {"id": "grinder_1", "name": "Shredding Unit"},
+				"runs_per_minute": 60.0,
+				"machines": 2.0,
+				"machines_rounded_up": 2,
+				"inputs_per_minute": [{"item": "item_iron_nugget", "name": "Ferrium", "per_minute": 60.0}],
+				"outputs_per_minute": [{"item": "item_iron_powder", "name": "Ferrium Powder", "per_minute": 60.0}],
+			}],
+			"raw_inputs": [{"item": "item_iron_nugget", "name": "Ferrium", "per_minute": 60.0}],
+			"byproducts": [],
+			"seeded": [],
+			"power_draw": 10,
+			"footprint_tiles": 18,
+		})
+	);
+}
+
+#[test]
+fn plan_production_names_the_inputs_it_lacks() {
+	let fx = fixture();
+	let err = fx
+		.tools
+		.call(
+			"plan_production",
+			json!({"targets": [{"item": "item_iron_powder", "per_minute": 60.0}], "inputs": []}),
+		)
+		.expect_err("unsupplied");
+	assert_eq!(
+		(err.kind.as_str(), err.message.as_str()),
+		("Unsupplied", "the inputs lack item_iron_ore")
+	);
+}
+
+/// Source (facility 2) to sink (facility 3) over belt 4, delivering 15 iron powder a minute.
+fn with_a_fed_belt() -> Fixture {
+	let fx = fixture();
+	let unit = |building: &str, y: i32| json!({"op": "place", "sheet": 1, "building": building, "at": {"x": 10, "y": y}});
+	let setup = json!({"ops": [
+		{"op": "add_sheet", "name": "main", "w": 20, "h": 20},
+		unit("unloader_1", 2),
+		unit("loader_1", 6),
+	]});
+	fx.tools.call("apply_ops", setup).expect("setup");
+	let port = |facility: u64| json!({"facility": facility, "port": 0});
+	let route = fx
+		.tools
+		.call("route", json!({"sheet": 1, "from": port(2), "to": port(3)}))
+		.expect("route");
+	let connect =
+		json!({"op": "connect", "layer": "Belt", "from": port(2), "to": port(3), "path": route["path"]});
+	let item = json!({"op": "configure", "facility": 2, "settings": {"item": "item_iron_powder"}});
+	let rate = json!({"op": "set_source_rate", "facility": 2, "rate": 15});
+	fx.tools
+		.call("apply_ops", json!({"ops": [connect, item, rate]}))
+		.expect("connect and set the rate");
+	fx
+}
+
+#[test]
+fn the_removed_steady_simulate_tool_is_unknown() {
+	let fx = fixture();
+	assert_eq!(
+		fx.tools.call("simulate", json!({})).expect_err("removed").kind,
+		"UnknownTool"
+	);
+}
+
+#[test]
+fn the_tick_tools_reset_run_and_read_a_compact_state() {
+	let fx = with_a_fed_belt();
+	let start = fx.tools.call("tick_reset", json!({})).expect("reset");
+	assert_eq!(start["tick"], 0);
+	assert_eq!(start["seconds"], 0.0);
+	assert_eq!(start["conduits"]["4"], json!({"items": 0}));
+
+	let played = fx.tools.call("tick_run", json!({"ticks": 1500})).expect("run");
+	assert_eq!(played["tick"], 1500);
+	assert_eq!(played["seconds"], 30.0);
+	assert_eq!(
+		played["facilities"]["2"]["produced"],
+		json!({"item_iron_powder": 8})
+	);
+	assert_eq!(
+		played["facilities"]["3"]["consumed"],
+		json!({"item_iron_powder": 6})
+	);
+	assert_eq!(played["conduits"]["4"]["entered"], json!({"item_iron_powder": 8}));
+	assert_eq!(played["conduits"]["4"]["items"], 2);
+	assert_eq!(fx.tools.call("tick_state", json!({})).expect("state"), played);
+}
+
+#[test]
+fn the_tick_tools_need_a_reset_and_apply_a_blueprint_change_in_place() {
+	let fx = with_a_fed_belt();
+	let no_reset = fx
+		.tools
+		.call("tick_run", json!({"ticks": 1}))
+		.expect_err("no reset");
+	assert_eq!(no_reset.kind, "NoTickSimulation");
+
+	let start = fx.tools.call("tick_reset", json!({})).expect("reset");
+	assert_eq!(start["tick"], 0);
+	let played = fx.tools.call("tick_run", json!({"ticks": 100})).expect("run");
+	assert_eq!(played["tick"], 100);
+
+	let rate = json!({"ops": [{"op": "set_source_rate", "facility": 2, "rate": 30}]});
+	fx.tools.call("apply_ops", rate).expect("change the rate");
+	let edited = fx
+		.tools
+		.call("tick_state", json!({}))
+		.expect("state after the edit");
+	assert_eq!(edited["tick"], 100, "an edit keeps the run's tick");
+
+	let more = fx.tools.call("tick_run", json!({"ticks": 50})).expect("run on");
+	assert_eq!(more["tick"], 150);
+
+	let too_long = fx
+		.tools
+		.call("tick_run", json!({"ticks": 30001}))
+		.expect_err("too long");
+	assert_eq!(too_long.kind, "InvalidArguments");
+}

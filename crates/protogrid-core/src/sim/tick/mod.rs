@@ -1,0 +1,496 @@
+// SPDX-License-Identifier: MPL-2.0
+//! A tick-by-tick simulation of a blueprint with discrete items.
+//!
+//! It is built on the flow graph, so roles and wiring are the source of truth, and it is pure and
+//! deterministic: no clock, no randomness. A caller plays it at any speed by stepping more or fewer
+//! ticks per frame; [`TICKS_PER_SECOND`] ticks make one second of game time.
+//!
+//! - **Runs:** every belt or pipe run (a wire of the graph; an underground link joins its two runs into
+//!   one) is a queue of discrete items, [`UNITS_PER_TILE`] units to the tile. Items move [`BELT_SPEED`]
+//!   or [`PIPE_SPEED`] units a tick and keep a minimum spacing, so a full belt carries 30 a minute and
+//!   a full pipe 120. An item is put on only when the entry is free; a head item that its far end does
+//!   not take stays, and the queue behind it backs up tick by tick. A pipe is a stream of discrete
+//!   fluid units, one unit per item of a recipe count. An underground gap adds its length to the run.
+//! - **Sources** emit each item at its rate and stall when no run takes it. **Sinks** take everything.
+//! - **Machines** hold one stack, [`STACK_SIZE`] items, of each input item and of each product item,
+//!   independent of the recipe's counts. They take an input only while its stack has room, start a
+//!   craft only when every input is there and every product, the chance byproduct at its expected
+//!   count, still fits its stack, and take the recipe duration to finish. Products go out one per
+//!   tick over the connected outputs of the right layer in turn. The chance byproduct is added as
+//!   its expected count, a whole item at a time.
+//! - **Splitters** hand each item to the next output after the last served that takes it, in catalog
+//!   port order; **convergers** serve their inputs in turn; **bridges** pass straight across;
+//!   **control ports** pass only their item, at their limit. A control port right at the end of a
+//!   zero-length run never lets a refused item on, so the unit before it skips that output; with
+//!   a conduit in between the item gets on and jams the run.
+//! - **Live edits:** [`TickSim::update`] swaps in a blueprint that changed while the simulation runs.
+//!   The tick, every facility's cumulative counters, the machine buffers and the craft in progress
+//!   where the recipe is unchanged, and the items on every conduit whose id survives all stay. A
+//!   changed recipe restarts that machine's craft and keeps the buffers the new recipe still uses,
+//!   clamped to a stack of [`STACK_SIZE`]. On a run whose geometry changed an item keeps its distance
+//!   from the start of the conduit it is on; it is dropped when that conduit is gone, when it lies past
+//!   the new end, or when the changed run would put it closer than a spacing to the item ahead, and the
+//!   counts of a run that split go to the piece holding the first conduit it kept.
+//!
+//! Not modelled: power shortfall, the splitter's own throughput limit, items stalling a unit that is
+//! not the one they sit before.
+
+mod machine;
+mod pace;
+mod track;
+mod unit;
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::Serialize;
+
+use super::Status;
+use super::graph::{self, Graph, Role};
+use crate::Scenario;
+use crate::catalog::{Catalog, ItemId};
+use crate::geometry::Placement;
+use crate::model::{Blueprint, Conduit, ConduitId, FacilityId};
+use machine::Machine;
+use pace::Pace;
+use track::{Segment, Track, tiles};
+use unit::{ActivationState, GasState, PassthroughState};
+use unit::{Kind, Unit};
+
+/// Ticks in one second of game time.
+pub const TICKS_PER_SECOND: u32 = 50;
+/// Sub-tile units in a tile; positions are exact integers in these.
+pub const UNITS_PER_TILE: i32 = 1000;
+/// Units a belt item moves a tick: half a tile a second.
+pub const BELT_SPEED: i32 = 10;
+/// Units between belt items: with [`BELT_SPEED`] this is one item every 2 s, 30 a minute.
+pub const BELT_SPACING: i32 = 1000;
+/// Pipes flow as fast as belts but hold four times the density, which makes 120 a minute.
+pub const PIPE_SPEED: i32 = 10;
+pub const PIPE_SPACING: i32 = 250;
+/// Items of one item a machine holds as an input or an output: one stack.
+pub const STACK_SIZE: u32 = 50;
+/// A unit that passes or takes items counts as idle this many ticks after the last one.
+pub const IDLE_AFTER_TICKS: u64 = 150;
+/// A machine reads starved only after wanting an input this many ticks without a craft, so a belt
+/// catching up for a tick or two does not flash the warning. The bundled blueprints show refill
+/// cycles of about 36 ticks (the seed and water loops), so 38 hides those while a machine that
+/// really lost its feed still warns within 0.8 s at [`TICKS_PER_SECOND`].
+pub const STARVE_AFTER_TICKS: u32 = 38;
+/// The window over which a Gas Dispersing Unit's accepted gas is counted: one minute.
+pub const ENVIRONMENT_WINDOW_TICKS: u64 = 60 * TICKS_PER_SECOND as u64;
+
+/// Items made and taken so far, per item.
+#[derive(Debug, Clone, Default)]
+struct Tally {
+	produced: BTreeMap<ItemId, u64>,
+	consumed: BTreeMap<ItemId, u64>,
+	passed: u64,
+}
+
+impl Tally {
+	fn moved(&self) -> u64 {
+		let sum = |items: &BTreeMap<ItemId, u64>| items.values().sum::<u64>();
+		sum(&self.produced) + sum(&self.consumed) + self.passed
+	}
+}
+
+/// An item on a conduit.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct CarriedItem {
+	pub item: ItemId,
+	/// Tiles from the start of the conduit. An item in an underground gap sits past the conduit's end,
+	/// up to where the next conduit starts.
+	pub position: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ConduitTick {
+	/// Head first: the item nearest the far end comes first.
+	pub items: Vec<CarriedItem>,
+	/// Items put on the run so far, per item. A run through an underground link is one run, so its
+	/// conduits share the count.
+	pub entered: BTreeMap<ItemId, u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FacilityTick {
+	pub status: Status,
+	/// How far the running craft is, `0..=1`; zero for anything but a machine.
+	pub progress: f64,
+	/// A machine's input buffer.
+	pub inputs: BTreeMap<ItemId, u32>,
+	/// A machine's output buffer.
+	pub outputs: BTreeMap<ItemId, u32>,
+	/// Items made so far: a machine's products when a craft ends, a source's items when emitted.
+	pub produced: BTreeMap<ItemId, u64>,
+	/// Items taken so far: a machine's inputs when a craft starts, a sink's items.
+	pub consumed: BTreeMap<ItemId, u64>,
+	/// Items a splitter, converger, bridge or control port has passed on.
+	pub passed: u64,
+}
+
+/// Everything a caller needs to draw the simulation at one tick.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TickState {
+	pub tick: u64,
+	pub conduits: BTreeMap<ConduitId, ConduitTick>,
+	pub facilities: BTreeMap<FacilityId, FacilityTick>,
+	/// Each active environment provider and the gas it disperses.
+	pub environments: BTreeMap<FacilityId, ItemId>,
+}
+
+#[derive(Debug)]
+pub struct TickSim {
+	graph: Graph,
+	tracks: Vec<Track>,
+	units: Vec<Unit>,
+	/// For each facility, the providers that cover it completely, by gas.
+	environments: BTreeMap<FacilityId, BTreeMap<ItemId, BTreeSet<FacilityId>>>,
+	tick: u64,
+}
+
+impl TickSim {
+	/// Assembles the graph, its tracks and its units from `blueprint`.
+	fn assembled(
+		blueprint: &Blueprint,
+		catalog: &Catalog,
+		scenario: &Scenario,
+	) -> (Graph, Vec<Track>, Vec<Unit>) {
+		let graph = graph::build(blueprint, catalog, scenario);
+		let tracks = graph
+			.wires
+			.iter()
+			.map(|wire| track_of(&graph, blueprint, wire))
+			.collect();
+		let units = graph
+			.nodes
+			.iter()
+			.map(|node| unit_of(node, blueprint, catalog))
+			.collect();
+		(graph, tracks, units)
+	}
+
+	pub fn new(blueprint: &Blueprint, catalog: &Catalog, scenario: &Scenario) -> Self {
+		let (graph, tracks, mut units) = Self::assembled(blueprint, catalog, scenario);
+		for (node, unit) in graph.nodes.iter().zip(&mut units) {
+			if let Some(prime) = scenario.primes.get(&node.id) {
+				unit.prime(&prime.item, prime.count);
+			}
+		}
+		Self {
+			graph,
+			tracks,
+			units,
+			environments: environment_map(blueprint, catalog),
+			tick: 0,
+		}
+	}
+
+	pub fn tick(&self) -> u64 {
+		self.tick
+	}
+
+	/// Plays one tick: every item moves on, then every facility acts, in blueprint order.
+	pub fn step(&mut self) {
+		self.tracks.iter_mut().for_each(Track::advance);
+		self.tick += 1;
+		let active: BTreeMap<FacilityId, ItemId> = self
+			.graph
+			.nodes
+			.iter()
+			.zip(&self.units)
+			.filter_map(|(node, unit)| Some((node.id, unit.environment(self.tick)?.clone())))
+			.collect();
+		for (node, unit) in self.graph.nodes.iter().zip(&mut self.units) {
+			let ready: Vec<bool> = match &node.role {
+				Role::Machine { machines, .. } => machines
+					.iter()
+					.map(|spec| {
+						spec.environment.as_ref().is_none_or(|gas| {
+							active.iter().any(|(&provider, active_gas)| {
+								active_gas == gas
+									&& self
+										.environments
+										.get(&node.id)
+										.and_then(|by_gas| by_gas.get(gas))
+										.is_some_and(|providers| providers.contains(&provider))
+							})
+						})
+					})
+					.collect(),
+				_ => Vec::new(),
+			};
+			unit.step(node, &mut self.tracks, self.tick, &ready);
+		}
+	}
+
+	pub fn run(&mut self, ticks: u64) {
+		(0..ticks).for_each(|_| self.step());
+	}
+
+	/// Applies a blueprint that changed under a running simulation: the tick and the cumulative tallies
+	/// stay, and so does as much item state as the surviving ids still support. Facilities and conduits
+	/// that are gone lose their state; new ones start at their own tick 0.
+	pub fn update(&mut self, blueprint: &Blueprint, catalog: &Catalog, scenario: &Scenario) {
+		let (graph, mut tracks, mut units) = Self::assembled(blueprint, catalog, scenario);
+		let old_units: BTreeMap<FacilityId, Unit> = std::mem::take(&mut self.units)
+			.into_iter()
+			.zip(self.graph.nodes.iter().map(|node| node.id))
+			.map(|(unit, id)| (id, unit))
+			.collect();
+		let old_tracks = std::mem::take(&mut self.tracks);
+
+		for track in &mut tracks {
+			track.admit(old_tracks.iter());
+		}
+		for old in &old_tracks {
+			let owner = old
+				.segments
+				.iter()
+				.find_map(|segment| tracks.iter().position(|track| track.holds(segment.conduit)));
+			if let Some(index) = owner {
+				tracks[index].add_entered(old);
+			}
+		}
+		for (node, unit) in graph.nodes.iter().zip(&mut units) {
+			if let Some(old) = old_units.get(&node.id) {
+				unit.inherit(old);
+			}
+		}
+
+		self.graph = graph;
+		self.tracks = tracks;
+		self.units = units;
+		self.environments = environment_map(blueprint, catalog);
+	}
+
+	pub fn state(&self) -> TickState {
+		let mut conduits = BTreeMap::new();
+		for track in &self.tracks {
+			let mut items: BTreeMap<ConduitId, Vec<CarriedItem>> = track
+				.segments
+				.iter()
+				.map(|segment| (segment.conduit, Vec::new()))
+				.collect();
+			for carried in track.carried() {
+				if let Some(Segment { conduit, start }) = track.segment_at(carried.at) {
+					items.entry(conduit).or_default().push(CarriedItem {
+						item: carried.item.clone(),
+						position: tiles(carried.at - start),
+					});
+				}
+			}
+			for (conduit, items) in items {
+				let entered = track.entered.clone();
+				conduits.insert(conduit, ConduitTick { items, entered });
+			}
+		}
+		let facilities = self
+			.graph
+			.nodes
+			.iter()
+			.zip(&self.units)
+			.map(|(node, unit)| (node.id, facility_tick(unit, self.tick)))
+			.collect();
+		let environments = self
+			.graph
+			.nodes
+			.iter()
+			.zip(&self.units)
+			.filter_map(|(node, unit)| Some((node.id, unit.environment(self.tick)?.clone())))
+			.collect();
+		TickState {
+			tick: self.tick,
+			conduits,
+			facilities,
+			environments,
+		}
+	}
+}
+
+/// Which providers cover each facility completely, by gas.
+fn environment_map(
+	blueprint: &Blueprint,
+	catalog: &Catalog,
+) -> BTreeMap<FacilityId, BTreeMap<ItemId, BTreeSet<FacilityId>>> {
+	let mut map: BTreeMap<FacilityId, BTreeMap<ItemId, BTreeSet<FacilityId>>> = BTreeMap::new();
+	for sheet in blueprint.sheets().values() {
+		let placed: Vec<(FacilityId, Placement<'_>)> = sheet
+			.facilities
+			.iter()
+			.filter_map(|(&id, facility)| {
+				let def = catalog.building(&facility.building)?;
+				Some((
+					id,
+					Placement {
+						def,
+						at: facility.at,
+						rotation: facility.rotation,
+					},
+				))
+			})
+			.collect();
+		let providers: Vec<(
+			FacilityId,
+			crate::geometry::Rect,
+			&crate::catalog::EnvironmentSpec,
+		)> = placed
+			.iter()
+			.filter_map(|(id, placement)| {
+				Some((
+					*id,
+					placement.environment_area()?,
+					placement.def.environment.as_ref()?,
+				))
+			})
+			.collect();
+		for (facility, placement) in &placed {
+			let footprint = placement.footprint();
+			for (provider, area, spec) in &providers {
+				if !area.contains_rect(footprint) {
+					continue;
+				}
+				for gas in &spec.gases {
+					map.entry(*facility)
+						.or_default()
+						.entry(gas.clone())
+						.or_default()
+						.insert(*provider);
+				}
+			}
+		}
+	}
+	map
+}
+
+fn facility_tick(unit: &Unit, now: u64) -> FacilityTick {
+	let (progress, inputs, outputs) = match unit.machines() {
+		[] => (0.0, BTreeMap::new(), BTreeMap::new()),
+		machines => {
+			let progress = machines.iter().map(Machine::progress).fold(0.0, f64::max);
+			let mut inputs: BTreeMap<ItemId, u32> = BTreeMap::new();
+			let mut outputs: BTreeMap<ItemId, u32> = BTreeMap::new();
+			for machine in machines {
+				for (item, &count) in &machine.inputs {
+					*inputs.entry(item.clone()).or_default() += count;
+				}
+				for item in &machine.outputs {
+					*outputs.entry(item.clone()).or_default() += 1;
+				}
+			}
+			(progress, inputs, outputs)
+		}
+	};
+	FacilityTick {
+		status: unit.status(now),
+		progress,
+		inputs,
+		outputs,
+		produced: unit.tally.produced.clone(),
+		consumed: unit.tally.consumed.clone(),
+		passed: unit.tally.passed,
+	}
+}
+
+fn find_conduit(blueprint: &Blueprint, id: ConduitId) -> Option<&Conduit> {
+	blueprint
+		.sheets()
+		.values()
+		.find_map(|sheet| sheet.conduits.get(&id))
+}
+
+/// The run of a wire: its conduits one after the other, with an underground gap, the tiles between
+/// the end of one conduit and the start of the next, added between them.
+fn track_of(graph: &Graph, blueprint: &Blueprint, wire: &graph::Wire) -> Track {
+	let mut segments = Vec::new();
+	let mut end = 0;
+	let mut last = None;
+	for &id in &wire.conduits {
+		let Some(conduit) = find_conduit(blueprint, id) else {
+			continue;
+		};
+		let path = &conduit.path;
+		if let Some(previous) = last {
+			let gap = spanned(path.first(), previous).saturating_sub(1);
+			end += gap as i32 * UNITS_PER_TILE;
+		}
+		segments.push(Segment {
+			conduit: id,
+			start: end,
+		});
+		end += path.tiles().len() as i32 * UNITS_PER_TILE;
+		last = Some(path.last());
+	}
+	let filter = match graph.node_of(wire.to).map(|node| &node.role) {
+		Some(Role::Control { item, .. }) if wire.conduits.is_empty() => item.clone(),
+		_ => None,
+	};
+	Track::new(wire.layer, end, segments, filter)
+}
+
+fn spanned(a: crate::Tile, b: crate::Tile) -> u32 {
+	a.x.abs_diff(b.x) + a.y.abs_diff(b.y)
+}
+
+fn unit_of(node: &graph::Node, blueprint: &Blueprint, catalog: &Catalog) -> Unit {
+	let kind = match &node.role {
+		Role::Unpowered => Kind::Inert(Status::Unpowered),
+		Role::Idle | Role::Link => Kind::Inert(Status::Idle),
+		Role::Source(_) if node.outs().is_empty() => Kind::Inert(Status::Unconnected),
+		Role::Source(lanes) => Kind::Source {
+			lanes: lanes
+				.iter()
+				.map(|lane| (lane.item.clone(), lane.layer, Pace::new(lane.rate)))
+				.collect(),
+			stalled: false,
+		},
+		Role::Sink => Kind::Sink,
+		Role::Environment(spec) => Kind::Environment {
+			spec: spec.clone(),
+			state: GasState::chosen(
+				blueprint
+					.facility(node.id)
+					.and_then(|(_, facility)| facility.settings.environment.clone()),
+			),
+		},
+		Role::Bridge => Kind::Bridge,
+		Role::Splitter | Role::Converger => Kind::Pass {
+			only: None,
+			gate: None,
+		},
+		Role::Control { item, limit } => Kind::Pass {
+			only: item.clone(),
+			gate: limit.map(Pace::new),
+		},
+		Role::Machine {
+			machines,
+			passthrough,
+			activation,
+		} => {
+			let placed = blueprint.facility(node.id).map(|(_, facility)| facility);
+			let recipes: Vec<crate::catalog::RecipeDef> = placed
+				.map(|facility| {
+					facility
+						.recipes()
+						.filter_map(|id| catalog.recipe(id))
+						.cloned()
+						.collect()
+				})
+				.unwrap_or_default();
+			if recipes.len() != machines.len() {
+				Kind::Inert(Status::Idle)
+			} else {
+				Kind::Machine {
+					machines: recipes
+						.into_iter()
+						.zip(machines)
+						.map(|(recipe, spec)| Machine::new(recipe, &spec.outputs, spec.environment.clone()))
+						.collect(),
+					passthrough: passthrough.map(PassthroughState::new),
+					activation: activation.clone().map(ActivationState::new),
+				}
+			}
+		}
+	};
+	Unit::new(kind)
+}

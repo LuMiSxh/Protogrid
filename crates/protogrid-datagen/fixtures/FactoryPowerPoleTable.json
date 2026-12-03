@@ -1,0 +1,14 @@
+{
+  "power_pole_2": {
+    "autoConnect": false,
+    "autoConnectLength": 80.0,
+    "defaultCanBeWireStart": true,
+    "defaultEnableDiffuser": false,
+    "id": "power_pole_2",
+    "rangeExtend": {
+      "x": 2,
+      "y": 10,
+      "z": 2
+    }
+  }
+}

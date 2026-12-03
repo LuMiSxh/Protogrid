@@ -1,0 +1,25 @@
+[package]
+name = "protogrid-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64.workspace = true
+flate2.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[[test]]
+name = "tick"
+path = "tests/tick/mod.rs"
+
+[[test]]
+name = "blueprint"
+path = "tests/blueprint/mod.rs"
+
+[lints]
+workspace = true

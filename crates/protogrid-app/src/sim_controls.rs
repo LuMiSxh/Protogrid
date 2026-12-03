@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: MPL-2.0
+//! The simulation's floating chrome: the bottom transport bar while Simulate is on. The top bar
+//! carries the toggle that turns it on. The overlay legend floats under the top bar's right end
+//! while the Power or Warnings overlay is on.
+
+use protogrid_core::sim::{Status, TICKS_PER_SECOND};
+use rune::{Color, El, row, text};
+
+use crate::app::State;
+use crate::input::{Command, Event, Overlay, Panel};
+use crate::shell;
+use crate::ticks::{Speed, TickRun};
+use crate::topbar;
+use crate::ui::{self, LABEL, colors, radius};
+
+/// The transport capsule's width in screen points, which keeps it centred whatever its counts show.
+const WIDTH: f32 = 548.0;
+/// The readout's width in screen points: seven mono characters such as `00:01.0`.
+const CLOCK_W: f32 = 60.0;
+/// The gap above the status bar in screen points.
+const LIFT: f32 = 44.0;
+/// The gap kept between the legend and the window or the right dock.
+const MARGIN: f32 = 8.0;
+
+/// The transport bar while Simulate runs, and the overlay legend when one is on.
+pub fn view(s: &State) -> Vec<El> {
+	let mut floating: Vec<El> = s
+		.editor
+		.ticks()
+		.map(|run| transport(s, run))
+		.into_iter()
+		.collect();
+	floating.extend(legend(s));
+	floating
+}
+
+fn bottom() -> f32 {
+	shell::STATUS_H + LIFT
+}
+
+fn transport(s: &State, run: &TickRun) -> El {
+	let command = |command: Command| {
+		move |s: &mut State| {
+			s.editor.handle(Event::Command(command.clone()));
+		}
+	};
+	let speeds = Speed::ALL
+		.into_iter()
+		.fold(row().key("sim-speeds").gap(2.0), |speeds, speed| {
+			speeds.child(
+				ui::chip(
+					&format!("sim-speed-{}", speed.factor()),
+					speed.label(),
+					run.speed() == speed,
+				)
+				.on_press(command(Command::TickSpeed(speed))),
+			)
+		});
+	let (starved, unpowered) = counts(run);
+	let [pane_w, _] = s.editor.viewport();
+	let left = ((pane_w - WIDTH) / 2.0).max(0.0);
+	ui::glass_row(radius::LG)
+		.key("sim-transport")
+		.role("group")
+		.label("Simulation transport")
+		.pin(Some(left), None, None, Some(bottom()))
+		.w(WIDTH)
+		.padding(6.0)
+		.gap(4.0)
+		.center_y()
+		.transition(ui::presence())
+		.child(ui::chip("sim-reset", "⏮", false).on_press(command(Command::TickReset)))
+		.child(
+			ui::chip("sim-play", if run.playing() { "⏸" } else { "▶" }, run.playing())
+				.on_press(command(Command::TickPlay)),
+		)
+		.child(ui::chip("sim-step", "⏭", false).on_press(command(Command::TickStep(1))))
+		.child(
+			ui::chip("sim-1s", "+1s", false)
+				.on_press(command(Command::TickStep(u64::from(TICKS_PER_SECOND)))),
+		)
+		.child(clock(run.state().tick))
+		.child(speeds)
+		.child(ui::spacer())
+		.children(count("sim-starved", "▲", starved, ui::warning()))
+		.children(count("sim-unpowered", "■", unpowered, colors().danger))
+}
+
+/// The tick time as `mm:ss.d`, tabular and zero padded so the readout never changes width.
+fn clock(tick: u64) -> El {
+	let tenths = tick * 10 / u64::from(TICKS_PER_SECOND);
+	let minutes = tenths / 600;
+	let seconds = (tenths / 10) % 60;
+	let tenth = tenths % 10;
+	row()
+		.key("sim-clock")
+		.w(CLOCK_W)
+		.center()
+		.child(ui::number(format!("{minutes:02}:{seconds:02}.{tenth}")))
+}
+
+/// How many facilities the tick state reads as starved and as unpowered.
+fn counts(run: &TickRun) -> (usize, usize) {
+	run.state()
+		.facilities
+		.values()
+		.fold((0, 0), |(starved, unpowered), facility| match facility.status {
+			Status::Starved { .. } | Status::Environment { .. } | Status::Activation { .. } => {
+				(starved + 1, unpowered)
+			}
+			Status::Unpowered => (starved, unpowered + 1),
+			_ => (starved, unpowered),
+		})
+}
+
+/// One aggregate count, hidden at zero; a press opens the Sheet tab where every warning jumps.
+fn count(key: &str, glyph: &str, count: usize, color: Color) -> Option<El> {
+	(count > 0).then(|| {
+		row()
+			.key(key)
+			.h(20.0)
+			.px(6.0)
+			.center_y()
+			.radius(radius::SM)
+			.fill(color.alpha(0.12))
+			.border(1.0, color.alpha(0.55))
+			.hover_fill(color.alpha(0.2))
+			.child(text(format!("{glyph} {count}")).font(LABEL).color(color))
+			.on_press(|s: &mut State| s.shell.open(Panel::Sheet))
+	})
+}
+
+/// The legend while the Power or Warnings overlay is on, just left of the right dock.
+fn legend(s: &State) -> Option<El> {
+	let power = s.editor.shows(Overlay::Power);
+	let warnings = s.editor.shows(Overlay::Warnings);
+	if !power && !warnings {
+		return None;
+	}
+	let mut lines = Vec::new();
+	if power {
+		lines.push(legend_line(
+			"Power",
+			&[(ui::power_cover(), "coverage"), (colors().danger, "unpowered")],
+		));
+	}
+	if warnings {
+		lines.push(legend_line("Warnings", &[(ui::warning(), "warned")]));
+	}
+	let right = if s.shell.is_open(s.shell.tab()) {
+		shell::RIGHT_W + 2.0 * MARGIN
+	} else {
+		MARGIN
+	};
+	Some(
+		ui::glass(radius::MD)
+			.key("sim-legend")
+			.role("group")
+			.label("Overlay legend")
+			.pin(None, Some(topbar::HEIGHT + MARGIN), Some(right), None)
+			.padding(4.0)
+			.child(ui::matte(radius::SM).padding(7.0).gap(4.0).children(lines)),
+	)
+}
+
+fn legend_line(title: &str, entries: &[(Color, &str)]) -> El {
+	let mut line = row().gap(6.0).center_y().child(ui::dim(title));
+	for &(color, name) in entries {
+		line = line
+			.child(rune::el().w(8.0).h(8.0).radius(2.0).fill(color))
+			.child(ui::dim(name));
+	}
+	line
+}

@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg3" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#14181e" />
+      <stop offset="100%" stop-color="#0c0f13" />
+    </linearGradient>
+  </defs>
+
+  <!-- Squircle base -->
+  <rect x="72" y="72" width="880" height="880" rx="196" fill="url(#bg3)" />
+
+  <!-- Pre-clipped 5x5 grid (no clipPath required) -->
+  <g fill="none" stroke="#1c2129" stroke-width="2">
+    <path d="M160 106V918 M336 74V950 M512 74V950 M688 74V950 M864 106V918" />
+    <path d="M106 160H918 M74 336H950 M74 512H950 M74 688H950 M106 864H918" />
+  </g>
+  <g fill="none" stroke="#272e39" stroke-width="3">
+    <path d="M248 76V948 M424 74V950 M600 74V950 M776 76V948" />
+    <path d="M76 248H948 M74 424H950 M74 600H950 M76 776H948" />
+  </g>
+
+  <!-- Explicit dashed cyan underground link (no stroke-dasharray) -->
+  <g fill="none" stroke="#58b6ff" stroke-width="10" stroke-linecap="butt">
+    <path
+            d="M688 338 L704 322 M714 312 L730 296 M739 287 L755 271 M765 261 L781 245 M790 236 L806 220 M816 210 L832 194"
+        />
+  </g>
+
+  <!-- Yellow belt loop as closed filled shapes (no stroked arcs) -->
+  <path
+        d="M432 262 H594 A170 170 0 0 1 594 602 H432 V478 H594 A46 46 0 0 0 594 386 H432 Z"
+        fill="#fbf08c"
+        fill-opacity="0.35"
+    />
+  <path d="M432 280 H594 A152 152 0 0 1 594 584 H432 V496 H594 A64 64 0 0 0 594 368 H432 Z" fill="#f6e85e" />
+
+  <!-- Belt directional arrows (explicit polygons, no rotate) -->
+  <!-- Top straight: East -->
+  <polygon points="556,324 502,311 502,337" fill="#2e3032" />
+  <rect x="485" y="319.5" width="9" height="9" fill="#2e3032" />
+  <!-- Right curve apex: South -->
+  <polygon points="702,462 689,408 715,408" fill="#2e3032" />
+  <rect x="697.5" y="391" width="9" height="9" fill="#2e3032" />
+  <!-- Bottom straight: West -->
+  <polygon points="496,540 550,527 550,553" fill="#2e3032" />
+  <rect x="558" y="535.5" width="9" height="9" fill="#2e3032" />
+
+  <!-- Vertical Stem Machine (1x3 tiles) -->
+  <rect x="262" y="248" width="176" height="528" rx="16" fill="#1b1f26" stroke="#d4d9e0" stroke-width="6" />
+  <!-- Left cyan active bar -->
+  <rect x="276" y="272" width="12" height="480" rx="6" fill="#58b6ff" />
+
+  <!-- Port sockets -->
+  <rect x="400" y="290" width="38" height="68" rx="4" fill="#12151a" stroke="#6d7582" stroke-width="3" />
+  <polygon points="410,311 428,324 410,337" fill="#f6e85e" />
+
+  <rect x="400" y="506" width="38" height="68" rx="4" fill="#12151a" stroke="#6d7582" stroke-width="3" />
+  <polygon points="428,527 410,540 428,553" fill="#f6e85e" />
+
+  <!-- Center badge in lower stem -->
+  <circle cx="356" cy="672" r="34" fill="#12151a" stroke="#58b6ff" stroke-width="5" />
+  <circle cx="356" cy="672" r="11" fill="#eef1f5" />
+
+  <!-- Underground node at 45° elbow (clear of arrows) -->
+  <circle cx="670" cy="356" r="20" fill="#13161b" stroke="#58b6ff" stroke-width="6" />
+
+  <!-- Squircle border + top rim -->
+  <rect x="72" y="72" width="880" height="880" rx="196" fill="none" stroke="#2c323c" stroke-width="4" />
+  <rect
+        x="75"
+        y="75"
+        width="874"
+        height="874"
+        rx="193"
+        fill="none"
+        stroke="#ffffff"
+        stroke-opacity="0.09"
+        stroke-width="2"
+    />
+</svg>

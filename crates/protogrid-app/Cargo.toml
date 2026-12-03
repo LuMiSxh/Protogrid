@@ -1,0 +1,62 @@
+[package]
+name = "protogrid-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "protogrid"
+path = "src/main.rs"
+
+[package.metadata.packager]
+product-name = "Protogrid"
+identifier = "io.github.lumisxh.protogrid"
+description = "A native factory and blueprint designer for Arknights: Endfield."
+long-description = "Plan and tune a factory floor by hand or alongside an agent. Protogrid carries every sheet, machine, belt and pipe, the simulation scenario and its share codes in one native app."
+homepage = "https://github.com/LuMiSxh/protogrid"
+authors = ["LuMiSxh"]
+license-file = "../../LICENSE"
+category = "GraphicsAndDesign"
+binaries = [
+	{ path = "protogrid", main = true },
+	{ path = "protogrid-mcp-stdio", main = false },
+]
+icons = [
+	"../../assets/icon/protogrid-1024.png",
+	"../../assets/icon/protogrid.icns",
+	"../../assets/icon/protogrid.ico",
+]
+resources = [
+	"../../LICENSE",
+	"../../assets/sprites/NOTICE.md",
+	"../../data/catalog.json",
+]
+before-packaging-command = "cargo build --release -p protogrid-app -p protogrid-mcp --bin protogrid --bin protogrid-mcp-stdio"
+
+[dependencies]
+dirs.workspace = true
+protogrid-core.workspace = true
+protogrid-mcp.workspace = true
+rune = { workspace = true, features = ["native-file-dialog"] }
+rune-kit.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+toml.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+tempfile.workspace = true
+rune = { workspace = true, features = ["frame-profile"] }
+
+[[bench]]
+name = "frames"
+harness = false
+
+[[test]]
+name = "editor"
+path = "tests/editor/mod.rs"
+
+[lints]
+workspace = true

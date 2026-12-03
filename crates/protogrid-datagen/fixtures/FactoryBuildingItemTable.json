@@ -1,0 +1,14 @@
+{
+ "item_port_air_dancer_1": {
+  "buildingId": "air_dancer_1",
+  "itemId": "item_port_air_dancer_1"
+ },
+ "item_port_furnance_1": {
+  "buildingId": "furnance_1",
+  "itemId": "item_port_furnance_1"
+ },
+ "item_port_power_pole_2": {
+  "buildingId": "power_pole_2",
+  "itemId": "item_port_power_pole_2"
+ }
+}

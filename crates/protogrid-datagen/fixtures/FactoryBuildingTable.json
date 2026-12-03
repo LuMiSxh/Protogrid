@@ -1,0 +1,226 @@
+{
+ "furnance_1": {
+  "name": {
+   "id": -503494240391317693,
+   "text": ""
+  },
+  "powerConsume": 5,
+  "range": {
+   "depth": 3,
+   "height": 4,
+   "width": 3,
+   "x": 0,
+   "y": 0,
+   "z": 0
+  },
+  "inputPorts": [
+   {
+    "index": 0,
+    "isOutput": 0,
+    "isPipe": false,
+    "trans": {
+     "position": {
+      "x": 0,
+      "y": 0,
+      "z": 2
+     },
+     "rotation": {
+      "x": 0,
+      "y": 180,
+      "z": 0
+     }
+    }
+   },
+   {
+    "index": 1,
+    "isOutput": 0,
+    "isPipe": false,
+    "trans": {
+     "position": {
+      "x": 1,
+      "y": 0,
+      "z": 2
+     },
+     "rotation": {
+      "x": 0,
+      "y": 180,
+      "z": 0
+     }
+    }
+   },
+   {
+    "index": 2,
+    "isOutput": 0,
+    "isPipe": false,
+    "trans": {
+     "position": {
+      "x": 2,
+      "y": 0,
+      "z": 2
+     },
+     "rotation": {
+      "x": 0,
+      "y": 180,
+      "z": 0
+     }
+    }
+   },
+   {
+    "index": 3,
+    "isOutput": 0,
+    "isPipe": true,
+    "trans": {
+     "position": {
+      "x": 0,
+      "y": 3,
+      "z": 1
+     },
+     "rotation": {
+      "x": 0,
+      "y": 90,
+      "z": 0
+     }
+    }
+   }
+  ],
+  "outputPorts": [
+   {
+    "index": 0,
+    "isOutput": 1,
+    "isPipe": false,
+    "trans": {
+     "position": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+     },
+     "rotation": {
+      "x": 0,
+      "y": 180,
+      "z": 0
+     }
+    }
+   },
+   {
+    "index": 1,
+    "isOutput": 1,
+    "isPipe": false,
+    "trans": {
+     "position": {
+      "x": 1,
+      "y": 0,
+      "z": 0
+     },
+     "rotation": {
+      "x": 0,
+      "y": 180,
+      "z": 0
+     }
+    }
+   },
+   {
+    "index": 2,
+    "isOutput": 1,
+    "isPipe": false,
+    "trans": {
+     "position": {
+      "x": 2,
+      "y": 0,
+      "z": 0
+     },
+     "rotation": {
+      "x": 0,
+      "y": 180,
+      "z": 0
+     }
+    }
+   },
+   {
+    "index": 3,
+    "isOutput": 1,
+    "isPipe": true,
+    "trans": {
+     "position": {
+      "x": 2,
+      "y": 3,
+      "z": 1
+     },
+     "rotation": {
+      "x": 0,
+      "y": 90,
+      "z": 0
+     }
+    }
+   }
+  ]
+ },
+ "power_pole_2": {
+  "name": {
+   "id": 7255157082925949345,
+   "text": ""
+  },
+  "powerConsume": 0,
+  "range": {
+   "depth": 3,
+   "height": 15,
+   "width": 3,
+   "x": 0,
+   "y": 0,
+   "z": 0
+  },
+  "inputPorts": [],
+  "outputPorts": []
+ },
+ "air_dancer_1": {
+  "name": {
+   "id": 7162007888815155369,
+   "text": ""
+  },
+  "powerConsume": 0,
+  "range": {
+   "depth": 2,
+   "height": 7,
+   "width": 2,
+   "x": 0,
+   "y": 0,
+   "z": 0
+  },
+  "inputPorts": [],
+  "outputPorts": []
+ },
+ "dumper_nop_1": {
+  "name": {
+   "id": -7346437998485234170,
+   "text": ""
+  },
+  "powerConsume": 0,
+  "range": {
+   "depth": 3,
+   "height": 4,
+   "width": 3,
+   "x": 0,
+   "y": 0,
+   "z": 0
+  },
+  "inputPorts": [
+   {
+    "index": 0,
+    "isOutput": 0,
+    "isPipe": true,
+    "trans": {
+     "position": {
+      "x": 0,
+      "y": 3,
+      "z": 1
+     },
+     "rotation": {
+      "x": 0,
+      "y": 90,
+      "z": 0
+     }
+    }
+   }
+  ],
+  "outputPorts": []
+ }
+}

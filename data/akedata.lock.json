@@ -1,0 +1,21 @@
+{
+  "version": "1.7.2@12286495-6",
+  "tables": {
+    "FactoryBoxValveTable": "ffc0fd4a83ead1e0bea17ad960496f505ee63eeb824d1dbc65eb31511453677b",
+    "FactoryBuildingItemTable": "dd690c6d00b79d9d5bb2dbd2e49078e970e37bf5b3962e1fd89a42a7bbdc9221",
+    "FactoryBuildingTable": "0ce0d90c821825f2f4cba4883933c27633db2e6ef60ed24df1afbc42e258ff33",
+    "FactoryFluidValveTable": "c2f72d61e87e1255a895fffb106cc31f40a7987687a328a29cd4384f5b3160b4",
+    "FactoryGasMinerTable": "49d01d61ec08eadbfd24564e3194a306e20c7d1a782a734bcc613c453964e34f",
+    "FactoryGridConnecterTable": "189f287571dd6d37f5d9fea165e91b3c2c0e27dd93215b567cb170a2a95a74d3",
+    "FactoryGridRouterTable": "edf8829cbc0f677c124087cb9a94a778fde1ce825876d3c042796377504f3033",
+    "FactoryItemTable": "a6d385e523e30bf3163d872a7c64e9edae5a1ece63675955d9808f5d27840b83",
+    "FactoryLiquidConnectorTable": "e819905539518464618c4f9749e92a7b7a72728ebba2c0c0efebf727550dac70",
+    "FactoryLiquidRouterTable": "6149b2f03bfed99531a3919b5842f65246899d1c2d62d86ff328eae010395d1a",
+    "FactoryMachineCraftTable": "708f3fdd58f8f187dbfc0dbd2a42eb7bae52127cc97ce18d0f80f984b8e5efb0",
+    "FactoryMinerTable": "aca27f73ddf742d96cf8de746fa55510bdf25c32dfc9b47fa814fc3ea792291a",
+    "FactoryPowerPoleTable": "afd8814b6eef106fab8dfc1d673f57c5cca89c0c781f472ee4cb3291adec127d",
+    "FactoryPowerStationTable": "cefed681b244da70a5450dfb38acca33b28ab9df9e71fea5ad7947d1174a1098",
+    "I18nTextTable_EN": "3168407e6bd11fd11148732a364c6bf9eb2e62471b06b0e9207e46b03d4aa392",
+    "ItemTable": "89113a58933aa37420d47367caa3d25ed1d5b14fed27f756d5ab383ac539c98b"
+  }
+}
