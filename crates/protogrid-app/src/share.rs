@@ -128,29 +128,33 @@ pub fn dialog(s: &State) -> El {
 
 fn share_card(code: &Result<String, CodecError>, summary: &Summary) -> El {
 	let body = match code {
-		Ok(code) => col()
-			.gap(8.0)
-			.child(
-				ui::matte(ui::radius::SM).padding(8.0).child(ui::scroll_list(
-					text(code.clone())
-						.font(ui::LABEL)
-						.color(colors().text)
-						.selectable(true)
-						.wrap_anywhere(),
-					CODE_HEIGHT,
-				)),
-			)
-			.child(ui::button("share-copy", "Copy code").on_press_tx(copy_share)),
+		Ok(code) => ui::matte(ui::radius::SM).padding(8.0).child(ui::scroll_list(
+			col().w_full().min_h(0.0).child(
+				text(code.clone())
+					.font(ui::LABEL)
+					.color(colors().text)
+					.selectable(true)
+					.wrap_anywhere(),
+			),
+			CODE_HEIGHT,
+		)),
 		Err(error) => error_text(error.to_string()),
 	};
+	let copy = code
+		.is_ok()
+		.then(|| ui::button("share-copy", "Copy code").on_press_tx(copy_share));
 	card("share-dialog", "Share blueprint")
-		.child(ui::label(
-			"A Protogrid code carries the whole blueprint: every sheet, facility, belt and pipe, Spawner, source rate and primed start. Only Protogrid can open it.",
-		))
+		.child(
+			ui::label(
+				"A Protogrid code carries the whole blueprint: every sheet, facility, belt and pipe, Spawner, source rate and primed start. Only Protogrid can open it.",
+			)
+			.w_full()
+			.wrap_anywhere(),
+		)
 		.child(version_line(summary))
 		.child(summary_line(summary))
 		.child(body)
-		.child(close())
+		.child(row().gap(8.0).child(ui::spacer()).children(copy).child(close()))
 }
 
 /// The versions a code was checked against, so a user can see an import mismatch coming.
@@ -247,9 +251,13 @@ fn import_card(s: &State, error: Option<&str>) -> El {
 		.on_edit(|s: &mut State| &mut s.code),
 	);
 	let card = card("import-dialog", "Import blueprint")
-		.child(ui::label(
-			"Paste a Protogrid share code. The blueprint replaces the open one, as File > Open does.",
-		))
+		.child(
+			ui::label(
+				"Paste a Protogrid share code. The blueprint replaces the open one, as File > Open does.",
+			)
+			.w_full()
+			.wrap_anywhere(),
+		)
 		.child(field)
 		.child(ui::button("import-confirm", "Import").on_press(|s: &mut State| s.import_code()))
 		.child(close());
