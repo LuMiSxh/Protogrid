@@ -5,7 +5,7 @@
 use protogrid_core::catalog::Layer;
 use rune::{El, TextStyle, el, row, text};
 
-use crate::app::State;
+use crate::app::{NoticeLevel, State};
 use crate::editor::Cue;
 use crate::shell::STATUS_H;
 use crate::ui::{self, colors, radius};
@@ -46,7 +46,7 @@ pub fn bar(s: &State) -> El {
 				.key("status-zoom")
 				.h(16.0)
 				.center_y()
-				.child(ui::number(zoom(s))),
+				.child(ui::number(zoom(s)).live_text(&s.zoom_live)),
 		)
 		.child(
 			row()
@@ -92,7 +92,7 @@ fn tile(s: &State) -> String {
 }
 
 fn zoom(s: &State) -> String {
-	format!("{:.0}%", s.editor.camera().scale * 100.0)
+	crate::app::zoom_text(s.editor.camera().scale)
 }
 
 fn selected(s: &State) -> String {
@@ -103,19 +103,29 @@ fn selected(s: &State) -> String {
 fn readout(s: &State) -> Option<El> {
 	let c = colors();
 	match (s.problem(), s.editor.readout()) {
-		(Some(problem), _) => Some(
-			text(problem.to_owned())
-				.key("status-readout")
-				.font(SMALL)
-				.color(c.danger)
-				.max_lines(1),
-		),
+		(Some(problem), _) => {
+			let color = match problem.level() {
+				NoticeLevel::Error => c.danger,
+				NoticeLevel::Warning => ui::warning(),
+			};
+			Some(
+				text(problem.line())
+					.key("status-readout")
+					.font(SMALL)
+					.color(color)
+					.max_lines(1)
+					.shrink_by(1.0)
+					.truncate_fade(),
+			)
+		}
 		(None, Some(readout)) => Some(
 			text(readout)
 				.key("status-readout")
 				.font(SMALL)
 				.color(c.dim)
-				.max_lines(1),
+				.max_lines(1)
+				.shrink_by(1.0)
+				.truncate_fade(),
 		),
 		(None, None) => None,
 	}

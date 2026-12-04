@@ -95,8 +95,25 @@ impl Session {
 
 	fn trial(&self, op: &Op) -> Result<(Blueprint, Outcome)> {
 		let mut work = self.blueprint.clone();
-		let outcome = op.apply(&self.catalog, &mut work)?;
-		work.validate(&self.catalog)?;
+		let outcome = match op {
+			Op::Batch { ops } => {
+				let mut outcome = Outcome::default();
+				for (index, op) in ops.iter().enumerate() {
+					let applied = op
+						.apply(&self.catalog, &mut work)
+						.map_err(|error| error.in_batch(index))?;
+					work.validate(&self.catalog)
+						.map_err(|error| error.in_batch(index))?;
+					outcome.absorb(applied);
+				}
+				outcome
+			}
+			_ => {
+				let outcome = op.apply(&self.catalog, &mut work)?;
+				work.validate(&self.catalog)?;
+				outcome
+			}
+		};
 		Ok((work, outcome))
 	}
 

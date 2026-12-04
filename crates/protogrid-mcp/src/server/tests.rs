@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 
+use std::collections::BTreeMap;
+
+use protogrid_core::{DiagnosticTarget, FacilityId};
+
 use super::*;
 use crate::ToolError;
 
@@ -35,12 +39,24 @@ fn a_tool_error_becomes_an_error_result_carrying_its_kind() {
 	let err = ToolError {
 		kind: "Overlap".to_owned(),
 		message: "no".to_owned(),
+		hint: Some("Move one of them.".to_owned()),
+		targets: vec![DiagnosticTarget::Facility(FacilityId(2))],
+		details: BTreeMap::from([("op_index".to_owned(), "1".to_owned())]),
 	};
 	let result = to_result(Err(err));
 	assert_eq!(result.is_error, Some(true));
 	let text = serde_json::to_value(&result.content).expect("content");
+	let body: Value = serde_json::from_str(text[0]["text"].as_str().expect("text")).expect("json");
 	assert_eq!(
-		text[0]["text"],
-		"{\n  \"error\": {\n    \"kind\": \"Overlap\",\n    \"message\": \"no\"\n  }\n}"
+		body,
+		json!({
+			"error": {
+				"kind": "Overlap",
+				"message": "no",
+				"hint": "Move one of them.",
+				"targets": [{ "facility": 2 }],
+				"details": { "op_index": "1" }
+			}
+		})
 	);
 }

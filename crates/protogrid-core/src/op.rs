@@ -199,7 +199,7 @@ pub struct Outcome {
 }
 
 impl Outcome {
-	fn absorb(&mut self, other: Self) {
+	pub(crate) fn absorb(&mut self, other: Self) {
 		self.sheets.extend(other.sheets);
 		self.facilities.extend(other.facilities);
 		self.conduits.extend(other.conduits);
@@ -393,8 +393,11 @@ impl Op {
 			Self::UpdateComment { comment, text } => comment_mut(bp, *comment)?.text = text.clone(),
 			Self::MoveComment { comment, at } => comment_mut(bp, *comment)?.at = *at,
 			Self::Batch { ops } => {
-				for op in ops {
-					outcome.absorb(op.apply(catalog, bp)?);
+				for (index, op) in ops.iter().enumerate() {
+					outcome.absorb(op.apply(catalog, bp).map_err(|source| Error::InBatch {
+						index,
+						source: Box::new(source),
+					})?);
 				}
 			}
 		}

@@ -103,9 +103,6 @@ pub struct Run {
 	pub id: ConduitId,
 	pub layer: Layer,
 	pub points: Vec<[f32; 2]>,
-	/// The index in `points` of the first path tile's centre. A port point before it reaches into a
-	/// facility and carries no items.
-	pub path_start: usize,
 	/// The path tiles, which a click picks one of; `points` also holds the port tiles at the ends.
 	pub tiles: Vec<Tile>,
 }
@@ -399,13 +396,11 @@ fn run(
 	};
 	let (start, finish) = (end(conduit.from)?, end(conduit.to)?);
 	let tiles = conduit.path.tiles();
-	let lead = start.filter(|tile| !tiles.contains(tile));
 	let points = polyline(tiles, start, finish);
 	Some(Run {
 		id,
 		layer: conduit.layer,
 		points,
-		path_start: usize::from(lead.is_some()),
 		tiles: tiles.to_vec(),
 	})
 }

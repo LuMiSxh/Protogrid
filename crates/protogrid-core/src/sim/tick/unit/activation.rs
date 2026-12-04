@@ -4,7 +4,7 @@ use crate::catalog::ItemId;
 use crate::sim::graph::Node;
 
 use super::super::track::Track;
-use super::super::{ENVIRONMENT_WINDOW_TICKS, Tally};
+use super::super::{ENVIRONMENT_WINDOW_TICKS, STARVE_AFTER_TICKS, Tally};
 
 /// A dedicated activation input, such as a transmuting unit's catalyst: the facility runs while it
 /// has received enough of the accepted item in the last minute.
@@ -15,6 +15,9 @@ pub(in crate::sim::tick) struct ActivationState {
 	min_rate: u8,
 	received: VecDeque<u64>,
 	last: Option<ItemId>,
+	/// The last tick the arrivals met the minimum rate, so a feed at exactly the minimum does not
+	/// blink when the oldest arrival leaves the window.
+	last_ready: Option<u64>,
 }
 
 impl ActivationState {
@@ -25,6 +28,7 @@ impl ActivationState {
 			min_rate: spec.min_rate,
 			received: VecDeque::new(),
 			last: None,
+			last_ready: None,
 		}
 	}
 
@@ -35,7 +39,21 @@ impl ActivationState {
 			.unwrap_or_else(|| ItemId(String::new()))
 	}
 
+	/// Notes the current tick when the arrivals in the window meet the minimum rate.
+	pub(super) fn refresh(&mut self, now: u64) {
+		if self.recent(now) {
+			self.last_ready = Some(now);
+		}
+	}
+
 	pub(super) fn ready(&self, now: u64) -> bool {
+		self.recent(now)
+			|| self
+				.last_ready
+				.is_some_and(|at| now.saturating_sub(at) < u64::from(STARVE_AFTER_TICKS))
+	}
+
+	fn recent(&self, now: u64) -> bool {
 		let recent = self
 			.received
 			.iter()

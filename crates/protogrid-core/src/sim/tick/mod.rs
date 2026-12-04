@@ -76,9 +76,11 @@ pub const STACK_SIZE: u32 = 50;
 pub const IDLE_AFTER_TICKS: u64 = 150;
 /// A machine reads starved only after wanting an input this many ticks without a craft, so a belt
 /// catching up for a tick or two does not flash the warning. The bundled blueprints show refill
-/// cycles of about 36 ticks (the seed and water loops), so 38 hides those while a machine that
-/// really lost its feed still warns within 0.8 s at [`TICKS_PER_SECOND`].
-pub const STARVE_AFTER_TICKS: u32 = 38;
+/// cycles of about 36 ticks (the seed and water loops), so 42 hides those while a machine that
+/// really lost its feed still warns within 0.85 s at [`TICKS_PER_SECOND`]. A gas or catalyst feed
+/// also holds its environment this long after its minimum rate last held, so an arrival at exactly
+/// the minimum does not blink when the oldest one leaves the one-minute window.
+pub const STARVE_AFTER_TICKS: u32 = 42;
 /// The window over which a Gas Dispersing Unit's accepted gas is counted: one minute.
 pub const ENVIRONMENT_WINDOW_TICKS: u64 = 60 * TICKS_PER_SECOND as u64;
 
@@ -202,11 +204,12 @@ impl TickSim {
 		let active: BTreeMap<FacilityId, ItemId> = if self.environments.is_empty() {
 			BTreeMap::new()
 		} else {
+			let now = self.tick;
 			self.graph
 				.nodes
 				.iter()
-				.zip(&self.units)
-				.filter_map(|(node, unit)| Some((node.id, unit.environment(self.tick)?.clone())))
+				.zip(self.units.iter_mut())
+				.filter_map(|(node, unit)| Some((node.id, unit.environment(now)?.clone())))
 				.collect()
 		};
 		for (node, unit) in self.graph.nodes.iter().zip(&mut self.units) {
@@ -313,7 +316,7 @@ impl TickSim {
 			.nodes
 			.iter()
 			.zip(&self.units)
-			.filter_map(|(node, unit)| Some((node.id, unit.environment(self.tick)?.clone())))
+			.filter_map(|(node, unit)| Some((node.id, unit.environment_now(self.tick)?.clone())))
 			.collect();
 		TickState {
 			tick: self.tick,

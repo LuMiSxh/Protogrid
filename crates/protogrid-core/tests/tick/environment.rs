@@ -68,6 +68,53 @@ fn a_starved_machine_stays_starved_when_its_environment_starts() {
 }
 
 #[test]
+fn a_pipe_filter_at_the_minimum_does_not_warn_facilities_inside_the_globe() {
+	let mut rig = Rig::new();
+	let forge = rig.place_at("xiranite_oven_1", (15, 25));
+	rig.place_at("power_pole_2", (20, 30));
+	rig.run(forge, "xiranite_oven_xiranite_powder_2");
+	let spawner = rig.place_at("protogrid_spawner", (21, 20));
+	let filter = rig.place_at("log_pipe_conditioner", (21, 21));
+	let _disperser = rig.place("vaporizer_1", (20, 22), Rotation::Deg90);
+	let settings = Settings {
+		item: Some(item("item_gas_inert")),
+		limit: Some(6),
+		environment: None,
+	};
+	rig.session
+		.call(
+			Origin::User,
+			Op::Configure {
+				facility: filter,
+				settings,
+			},
+		)
+		.expect("the filter takes the minimum");
+	let mut sim = rig.ticks(&[(spawner, "item_gas_inert", 20.0)]);
+	for _ in 0..12000 {
+		sim.step();
+		if !matches!(sim.state().facilities[&forge].status, Status::Environment { .. }) {
+			break;
+		}
+	}
+	assert!(
+		!matches!(sim.state().facilities[&forge].status, Status::Environment { .. }),
+		"the filtered feed starts the environment"
+	);
+
+	// The filter passes one item every ten seconds; the oldest arrival leaving the window must not
+	// turn the globe off for a tick and warn the forge inside it.
+	for tick in 0..2 * 60 * u64::from(TICKS_PER_SECOND) {
+		sim.step();
+		let status = &sim.state().facilities[&forge].status;
+		assert!(
+			!matches!(status, Status::Environment { .. }),
+			"the forge saw missing gas {tick} ticks after the feed started"
+		);
+	}
+}
+
+#[test]
 fn a_disperser_disperses_the_environment_chosen_on_its_card() {
 	let mut rig = Rig::new();
 	let disperser = rig.place_at("vaporizer_1", (20, 20));

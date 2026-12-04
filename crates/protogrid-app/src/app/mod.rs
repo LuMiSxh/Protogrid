@@ -14,12 +14,12 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use rune::{
-	Cx, Drag, El, Key as RuneKey, KeyEvent, Live, MagnifyEvent, Mods as RuneMods, Phase, PointerButton,
-	PointerEvent, PopupItem, PopupMenu, TextEdit, Tx, Waker, WheelEvent, el, row,
+	Cx, Drag, El, Key as RuneKey, KeyEvent, Live, LiveText, MagnifyEvent, Mods as RuneMods, Phase,
+	PointerButton, PointerEvent, PopupItem, PopupMenu, TextEdit, Tx, Waker, WheelEvent, el, row,
 };
 
 use protogrid_core::catalog::{BuildingId, Catalog, ItemStack};
-use protogrid_core::{FacilityId, Outcome, Session, SheetId, Tile};
+use protogrid_core::{ErrorInfo, FacilityId, Outcome, Session, SheetId, Tile};
 use protogrid_mcp::{Change, SharedSession};
 
 use crate::camera::WORLD;
@@ -57,6 +57,81 @@ struct Step {
 	again: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NoticeLevel {
+	Warning,
+	Error,
+}
+
+/// A file, settings or window message. Edits use [`ErrorInfo`] instead.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Notice {
+	pub level: NoticeLevel,
+	pub message: String,
+	pub hint: Option<String>,
+}
+
+impl Notice {
+	fn new(level: NoticeLevel, message: impl Into<String>) -> Self {
+		Self {
+			level,
+			message: message.into(),
+			hint: None,
+		}
+	}
+
+	fn warning(message: impl Into<String>) -> Self {
+		Self::new(NoticeLevel::Warning, message)
+	}
+
+	fn error(message: impl Into<String>) -> Self {
+		Self::new(NoticeLevel::Error, message)
+	}
+
+	fn with_hint(mut self, hint: impl Into<String>) -> Self {
+		self.hint = Some(hint.into());
+		self
+	}
+}
+
+/// What the status bar shows: an edit rejection takes precedence over a file notice.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Problem<'a> {
+	Error(&'a ErrorInfo),
+	Notice(&'a Notice),
+}
+
+impl Problem<'_> {
+	pub(crate) fn message(&self) -> &str {
+		match self {
+			Self::Error(error) => &error.message,
+			Self::Notice(notice) => &notice.message,
+		}
+	}
+
+	pub(crate) fn hint(&self) -> Option<&str> {
+		match self {
+			Self::Error(error) => error.hint,
+			Self::Notice(notice) => notice.hint.as_deref(),
+		}
+	}
+
+	pub(crate) fn level(&self) -> NoticeLevel {
+		match self {
+			Self::Error(_) => NoticeLevel::Error,
+			Self::Notice(notice) => notice.level,
+		}
+	}
+
+	/// The one status-bar line: the message, then its hint when there is one.
+	pub(crate) fn line(&self) -> String {
+		match self.hint() {
+			Some(hint) => format!("{} — {hint}", self.message()),
+			None => self.message().to_owned(),
+		}
+	}
+}
+
 pub struct State {
 	pub(crate) editor: Editor,
 	/// The game's images, decoding in the background.
@@ -65,6 +140,8 @@ pub struct State {
 	pan_live: Live<[f32; 2]>,
 	/// The camera's scale as a live value, which a zoom eases without building the view.
 	scale_live: Live<f32>,
+	/// The zoom percentage under a live text binding, so easing updates the status bar without a view.
+	pub(crate) zoom_live: LiveText,
 	/// The app clock at the last zoom step, while one is easing.
 	zoom_clock: Option<f64>,
 	/// The app clock at the last tick-simulation step, while it plays.
@@ -96,7 +173,7 @@ pub struct State {
 	/// The title the view was last built with, so a change to it rebuilds the view.
 	shown_title: String,
 	/// What the last file command could not do, until the next one that works.
-	notice: Option<String>,
+	notice: Option<Notice>,
 	/// The sheet whose tab is being renamed, and the field holding its new name.
 	pub(crate) renaming: Option<SheetId>,
 	pub(crate) sheet_name: TextEdit,
@@ -178,6 +255,7 @@ impl State {
 		State {
 			pan_live: Live::new(editor.camera().pan),
 			scale_live: Live::new(editor.camera().scale),
+			zoom_live: LiveText::new(zoom_text(editor.camera().scale)),
 			zoom_clock: None,
 			tick_clock: None,
 			connection_clock: None,
@@ -243,6 +321,7 @@ impl State {
 		let camera = self.editor.camera();
 		self.pan_live.set(camera.pan);
 		self.scale_live.set(camera.scale);
+		self.zoom_live.set(zoom_text(camera.scale));
 	}
 
 	/// Moves an easing zoom on to the app clock `seconds`; true when it landed and the view must be
@@ -540,6 +619,11 @@ impl State {
 	}
 }
 
+/// The status bar's zoom text; shared by the live binding and the view's initial text.
+pub(crate) fn zoom_text(scale: f32) -> String {
+	format!("{:.0}%", scale * 100.0)
+}
+
 /// Rune's one-time hook: hands the waker to the session and starts the MCP server. A server that
 /// cannot start leaves the editor working on its own.
 pub fn setup(s: &mut State, waker: Waker) {
@@ -736,9 +820,13 @@ fn sheet(s: &State) -> El {
 		})
 	}))
 	.children(editor.ticks().map(|run| {
-		layers::tick_flow(editor.scene(), run.state(), editor.catalog(), |overlay| {
-			editor.shows(overlay)
-		})
+		layers::tick_flow(
+			editor.scene(),
+			run.state(),
+			editor.catalog(),
+			&s.sprites,
+			|overlay| editor.shows(overlay),
+		)
 	}))
 	.child(layers::notes(editor.scene(), comments::editing(editor)))
 	.child(layers::overlay(editor, &s.sprites))

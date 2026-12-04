@@ -9,7 +9,10 @@ impl Editor {
 	pub fn configured(mut self, keymap: Keymap, notices: &[String]) -> Editor {
 		self.keymap = keymap;
 		if !notices.is_empty() {
-			self.error = Some(notices.join("; "));
+			self.error = Some(
+				ErrorInfo::new("Settings", notices.join("; "))
+					.with_hint("Check settings.toml and fix the listed keys."),
+			);
 		}
 		self
 	}
@@ -18,7 +21,10 @@ impl Editor {
 	/// start.
 	pub fn failed(error: &StartError, shared: SharedSession, viewport: [f32; 2]) -> Editor {
 		let mut editor = Editor::new(shared, SheetId(0), viewport);
-		editor.error = Some(format!("Could not start: {error}"));
+		editor.error = Some(
+			ErrorInfo::new("Startup", format!("Could not start: {error}"))
+				.with_hint("Check the catalog and the data files."),
+		);
 		editor
 	}
 
@@ -431,7 +437,12 @@ impl Editor {
 	}
 
 	pub fn error(&self) -> Option<&str> {
-		self.error.as_deref()
+		self.error.as_ref().map(|error| error.message.as_str())
+	}
+
+	/// The structured form for the status bar and any detail view.
+	pub fn error_info(&self) -> Option<&ErrorInfo> {
+		self.error.as_ref()
 	}
 
 	/// The controls of the current gesture or armed tool: at most [`MAX_CUES`] key and verb pairs.

@@ -2,24 +2,31 @@
 //! The tools an agent calls. Ops cross the boundary through their own serde shape, so a new op
 //! needs no change here.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use protogrid_core::calc::{self, CalcError, InputPolicy, Plan, PlanStep, Rates, RecipeChoices, Target};
 use protogrid_core::catalog::{BuildingDef, Catalog, ItemDef, ItemId, Layer, RecipeDef};
 use protogrid_core::sim;
 use protogrid_core::sim::{TickSim, TickState};
-use protogrid_core::{Blueprint, Error, JournalEntry, Op, Origin, PortRef, Session, SheetId, Tile, analysis};
+use protogrid_core::{
+	Blueprint, DiagnosticTarget, Error, ErrorInfo, JournalEntry, Op, Origin, PortRef, Session, SheetId, Tile,
+	analysis,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::shared::{Change, SharedSession, Step};
 
-/// A tool failure the agent can act on: `kind` is the `protogrid_core::Error` variant name.
+/// A tool failure the agent can act on: a stable code, a message, an optional next action, the
+/// blueprint targets, and small machine-readable details.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ToolError {
 	pub kind: String,
 	pub message: String,
+	pub hint: Option<String>,
+	pub targets: Vec<DiagnosticTarget>,
+	pub details: BTreeMap<String, String>,
 }
 
 impl ToolError {
@@ -27,6 +34,23 @@ impl ToolError {
 		Self {
 			kind: kind.to_owned(),
 			message: message.into(),
+			hint: None,
+			targets: Vec::new(),
+			details: BTreeMap::new(),
+		}
+	}
+
+	fn from_info(info: ErrorInfo) -> Self {
+		Self {
+			kind: info.code.to_owned(),
+			message: info.message,
+			hint: info.hint.map(str::to_owned),
+			targets: info.targets,
+			details: info
+				.details
+				.into_iter()
+				.map(|(key, value)| (key.to_owned(), value))
+				.collect(),
 		}
 	}
 
@@ -35,35 +59,48 @@ impl ToolError {
 	}
 
 	fn to_issue(&self) -> Value {
-		json!({ "kind": self.kind, "message": self.message })
+		let mut issue = serde_json::Map::new();
+		issue.insert("kind".to_owned(), json!(self.kind));
+		issue.insert("message".to_owned(), json!(self.message));
+		if let Some(hint) = &self.hint {
+			issue.insert("hint".to_owned(), json!(hint));
+		}
+		if !self.targets.is_empty() {
+			issue.insert("targets".to_owned(), json!(&self.targets));
+		}
+		if !self.details.is_empty() {
+			issue.insert("details".to_owned(), json!(&self.details));
+		}
+		Value::Object(issue)
 	}
 }
 
 impl From<Error> for ToolError {
 	fn from(err: Error) -> Self {
-		let debug = format!("{err:?}");
-		let kind = debug
-			.split(|c: char| !c.is_alphanumeric())
-			.next()
-			.unwrap_or_default();
-		Self::new(kind, err.to_string())
+		Self::from_info(err.info())
 	}
 }
 
 impl From<CalcError> for ToolError {
 	fn from(err: CalcError) -> Self {
-		let (kind, message) = match err {
-			CalcError::UnknownItem(item) => ("UnknownItem", format!("`{}` is not in the catalog", item.0)),
+		let (kind, message, hint) = match err {
+			CalcError::UnknownItem(item) => (
+				"UnknownItem",
+				format!("`{}` is not in the catalog", item.0),
+				"Search the catalog for the current item.",
+			),
 			CalcError::InvalidRate(item) => (
 				"InvalidRate",
 				format!(
 					"the target rate of `{}` must be a positive, finite number",
 					item.0
 				),
+				"Use a positive finite rate.",
 			),
 			CalcError::InvalidChoice { item, recipe } => (
 				"InvalidChoice",
 				format!("recipe `{}` does not make `{}`", recipe.0, item.0),
+				"Choose a recipe that makes the target item.",
 			),
 			CalcError::Unsupplied(items) => (
 				"Unsupplied",
@@ -71,6 +108,7 @@ impl From<CalcError> for ToolError {
 					"the inputs lack {}",
 					joined(items.iter().map(|item| item.0.as_str()))
 				),
+				"Add the missing input or a recipe that makes it.",
 			),
 			CalcError::Cycle(recipes) => (
 				"Cycle",
@@ -78,13 +116,21 @@ impl From<CalcError> for ToolError {
 					"recipes {} feed each other without making a surplus",
 					joined(recipes.iter().map(|recipe| recipe.0.as_str()))
 				),
+				"Break the loop with a seed or a raw input.",
 			),
 			CalcError::NoEnvironmentProvider { gas } => (
 				"NoEnvironmentProvider",
 				format!("no building can disperse an environment of `{}`", gas.0),
+				"Add a Gas Dispersing Unit.",
 			),
 		};
-		Self::new(kind, message)
+		ToolError {
+			kind: kind.to_owned(),
+			message,
+			hint: Some(hint.to_owned()),
+			targets: Vec::new(),
+			details: BTreeMap::new(),
+		}
 	}
 }
 

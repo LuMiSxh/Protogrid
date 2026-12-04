@@ -15,7 +15,7 @@ impl Editor {
 		match copied {
 			Ok(clip) => Some(clip),
 			Err(error) => {
-				self.error = Some(error.to_string());
+				self.error = Some(error.info());
 				None
 			}
 		}
@@ -37,7 +37,12 @@ impl Editor {
 	pub(super) fn arm_paste(&mut self) {
 		match self.clipboard.clone() {
 			Some(clip) => self.arm(Tool::Paste { clip, turns: 0 }),
-			None => self.error = Some("Nothing to paste: copy something first.".to_owned()),
+			None => {
+				self.error = Some(
+					ErrorInfo::new("NothingToPaste", "Nothing to paste: copy something first.")
+						.with_hint("Copy a selection first."),
+				)
+			}
 		}
 	}
 

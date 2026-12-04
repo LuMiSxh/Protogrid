@@ -4,7 +4,7 @@
 //! rejected ones show before the pointer reaches them.
 
 use protogrid_core::catalog::Logistics;
-use protogrid_core::{FacilityId, Op, Rect, Tile};
+use protogrid_core::{ErrorInfo, FacilityId, Op, Rect, Tile};
 
 use super::{Editor, Gesture, Verdict};
 use crate::camera::{rect_world, tile_at};
@@ -53,7 +53,13 @@ impl Editor {
 			return;
 		};
 		let Some(role) = placed.logistics.filter(|_| placed.is_underground()) else {
-			self.error = Some("Press on an underground inlet or outlet to link it".to_owned());
+			self.error = Some(
+				ErrorInfo::new(
+					"NothingToPair",
+					"Press on an underground inlet or outlet to link it",
+				)
+				.with_hint("Start a link from an underground inlet or outlet."),
+			);
 			return;
 		};
 		let source = placed.id;

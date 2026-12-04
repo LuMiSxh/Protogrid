@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use protogrid_core::catalog::Catalog;
-use protogrid_core::{Origin, Session};
+use protogrid_core::{DiagnosticTarget, Origin, Session, Tile};
 use protogrid_mcp::{AgentTools, Change, SharedSession};
 use serde_json::{Value, json};
 
@@ -87,6 +87,19 @@ fn a_rejected_batch_changes_nothing_even_when_its_first_op_is_valid() {
 	assert_eq!(
 		err.message,
 		"facilities FacilityId(2) and FacilityId(4) overlap at Tile { x: 1, y: 1 }"
+	);
+	assert_eq!(err.details["op_index"], "1");
+	assert_eq!(
+		err.hint.as_deref(),
+		Some("Move one of them or route around the tile.")
+	);
+	assert_eq!(
+		err.targets,
+		[
+			DiagnosticTarget::Facility(protogrid_core::FacilityId(2)),
+			DiagnosticTarget::Facility(protogrid_core::FacilityId(4)),
+			DiagnosticTarget::Tile(Tile::new(1, 1)),
+		]
 	);
 	assert_eq!(blueprint(&fx.tools), before);
 	assert_eq!(journal(&fx.tools, 0)["revision"], 1);

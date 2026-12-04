@@ -5,7 +5,9 @@
 //! drawing pins the path so far; the router then runs from the last pin, so the pinned tile is a corner.
 
 use protogrid_core::catalog::{Flow, Layer};
-use protogrid_core::{ConduitEnd, ConduitId, FacilityId, Op, PortPlacement, PortRef, Tile, TilePath};
+use protogrid_core::{
+	ConduitEnd, ConduitId, ErrorInfo, FacilityId, Op, PortPlacement, PortRef, Tile, TilePath,
+};
 
 use super::{Editor, Gesture, PORT_DROP, Preview, Tool, Verdict};
 use crate::pieces::polyline;
@@ -313,7 +315,12 @@ impl Editor {
 					self.shown.insert(layer.into());
 				}
 			}
-			(None, Verdict::Invalid(reason)) => self.error = Some(reason),
+			(None, Verdict::Invalid(reason)) => {
+				self.error = Some(
+					ErrorInfo::new("InvalidRoute", reason)
+						.with_hint("Check the route: an output joins an input on the same layer."),
+				)
+			}
 			(None, _) => {}
 		}
 	}

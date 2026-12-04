@@ -4,7 +4,7 @@
 
 # Protogrid
 
-**Design, simulate and share Arknights: Endfield factories with another person and an agent on one live blueprint.** Protogrid, from protocol and grid, is a free native Rust desktop app built on Rune.
+**Design, simulate and share Arknights: Endfield factories with another person and an agent on one live blueprint.** Protogrid is a free native Rust desktop app built on Rune.
 
 [![Version](https://img.shields.io/badge/version-0.1.0-477acc?style=flat-square&labelColor=23252a)](#)
 [![Rust 1.100](https://img.shields.io/badge/rust-1.100-477acc?style=flat-square&labelColor=23252a)](rust-toolchain.toml)
@@ -42,11 +42,11 @@ Point a stdio MCP client at the shim inside the bundle:
 
 ```json
 {
-  "mcpServers": {
-    "protogrid": {
-      "command": "/Applications/Protogrid.app/Contents/MacOS/protogrid-mcp-stdio"
+    "mcpServers": {
+        "protogrid": {
+            "command": "/Applications/Protogrid.app/Contents/MacOS/protogrid-mcp-stdio"
+        }
     }
-  }
 }
 ```
 
@@ -73,16 +73,16 @@ cd protogrid
 just check
 ```
 
-| Command            | Purpose                                                          |
-| ------------------ | ---------------------------------------------------------------- |
-| `just check`       | Run rustfmt, clippy with warnings denied, and the test suite     |
-| `just run`         | Build and open the desktop app                                   |
-| `just test [ARGS]` | Run the tests, through nextest when it is installed              |
-| `just mcp`         | Test the MCP tool surface in-process                             |
-| `just datagen`     | Regenerate `data/catalog.json` from the pinned AKEData tables    |
-| `just sprites`     | Regenerate the game icons and blueprint pieces                   |
-| `just icons`       | Build the Icon Composer source into the bundle icons             |
-| `just package`     | Build the app bundle and installers for this platform            |
+| Command            | Purpose                                                       |
+| ------------------ | ------------------------------------------------------------- |
+| `just check`       | Run rustfmt, clippy with warnings denied, and the test suite  |
+| `just run`         | Build and open the desktop app                                |
+| `just test [ARGS]` | Run the tests, through nextest when it is installed           |
+| `just mcp`         | Test the MCP tool surface in-process                          |
+| `just datagen`     | Regenerate `data/catalog.json` from the pinned AKEData tables |
+| `just sprites`     | Regenerate the game icons and blueprint pieces                |
+| `just icons`       | Build the Icon Composer source into the bundle icons          |
+| `just package`     | Build the app bundle and installers for this platform         |
 
 `just icons` needs macOS 26, Xcode 26 and Icon Composer; the generated icon files are committed, so a normal build does not need them. `just package` additionally needs `cargo-packager`.
 

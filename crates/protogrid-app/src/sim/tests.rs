@@ -56,7 +56,7 @@ fn tick_markers_put_each_item_at_its_position() {
 		],
 		entered: BTreeMap::new().into(),
 	};
-	let found = tick_markers(&run, 0, &conduit);
+	let found = tick_markers(&run, 4, &conduit);
 	assert_eq!(
 		found
 			.iter()
@@ -85,17 +85,18 @@ fn tick_markers_follow_a_corner_that_turns_into_the_facility() {
 		],
 		entered: BTreeMap::new().into(),
 	};
-	let found = tick_markers(&run, 1, &conduit);
+	let found = tick_markers(&run, 3, &conduit);
+	let round = |at: [f32; 2]| [(at[0] * 100.0).round() / 100.0, (at[1] * 100.0).round() / 100.0];
 	assert_eq!(
 		found
 			.iter()
-			.map(|(marker, item)| (marker.at, item.0.as_str()))
+			.map(|(marker, item)| (round(marker.at), item.0.as_str()))
 			.collect::<Vec<_>>(),
 		[
-			([8.0, 8.0], "e"),
-			([24.0, 8.0], "d"),
-			([40.0, 8.0], "c"),
-			([40.0, 16.0], "b"),
+			([8.0, 24.0], "e"),
+			([14.49, 8.15], "d"),
+			([33.51, 8.15], "c"),
+			([39.85, 14.49], "b"),
 			([40.0, 24.0], "a"),
 		]
 	);

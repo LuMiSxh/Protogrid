@@ -249,10 +249,9 @@ fn tick_markers_follow_a_belt_that_turns_into_a_facility() {
 	release(&mut ed);
 	command(&mut ed, Command::Cancel);
 	let run = ed.scene().conduits().first().expect("the belt").id;
-	let (points, path_start) = {
+	let (points, track_tiles) = {
 		let belt = ed.scene().conduit(run).expect("the belt");
-		assert_eq!(belt.path_start, 1, "the source port is not a path tile");
-		(belt.points.clone(), belt.path_start)
+		(belt.points.clone(), belt.tiles.len())
 	};
 	assert_eq!(
 		points,
@@ -295,18 +294,24 @@ fn tick_markers_follow_a_belt_that_turns_into_a_facility() {
 	let conduit = &state.conduits[&run];
 	let head = conduit.items.first().expect("head first");
 	assert_eq!(head.position, 4.0);
-	let found = protogrid_app::sim::tick_markers(&points, path_start, conduit);
+	let found = protogrid_app::sim::tick_markers(&points, track_tiles, conduit);
+	let on_arc = |[x, y]: [f32; 2], (cx, cy): (f32, f32)| {
+		let (dx, dy) = (x - cx, y - cy);
+		((dx * dx + dy * dy).sqrt() - 8.0).abs() < 0.1
+	};
 	let (corner, _) = found.last().expect("markers");
-	assert_eq!(
-		corner.at,
-		[152.0, 104.0],
-		"the head is on the corner tile's centre, not a tile behind it"
+	assert!(
+		on_arc(corner.at, (144.0, 112.0)) && corner.at[0] < 152.0 && corner.at[1] > 104.0,
+		"the head has started the turn into the loader: {:?}",
+		corner.at
 	);
 	for (marker, _) in &found {
 		let [x, y] = marker.at;
+		let source = x == 88.0 && y == 88.0;
 		let east = y == 104.0 && (88.0..=152.0).contains(&x);
 		let south = x == 152.0 && (104.0..=120.0).contains(&y);
-		assert!(east || south, "{marker:?} is off the belt");
+		let corner = on_arc(marker.at, (96.0, 96.0)) || on_arc(marker.at, (144.0, 112.0));
+		assert!(source || east || south || corner, "{marker:?} is off the belt");
 	}
 
 	// Half a tile on, the head follows the turn into the loader instead of staying on the belt.
@@ -314,7 +319,15 @@ fn tick_markers_follow_a_belt_that_turns_into_a_facility() {
 	let state = ed.ticks().expect("ticks mode").state();
 	let conduit = &state.conduits[&run];
 	assert_eq!(conduit.items[0].position, 4.5);
-	let found = protogrid_app::sim::tick_markers(&points, path_start, conduit);
+	let found = protogrid_app::sim::tick_markers(&points, track_tiles, conduit);
 	let (turning, _) = found.last().expect("markers");
-	assert_eq!(turning.at, [152.0, 112.0], "the head turns south into the loader");
+	assert_eq!(
+		[
+			(turning.at[0] * 100.0).round() / 100.0,
+			(turning.at[1] * 100.0).round() / 100.0
+		],
+		[151.91, 111.1],
+		"the head follows the corner arc into the loader: {:?}",
+		turning.at
+	);
 }

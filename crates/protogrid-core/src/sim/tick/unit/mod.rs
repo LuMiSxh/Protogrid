@@ -8,7 +8,7 @@ mod passthrough;
 use super::machine::Machine;
 use super::pace::Pace;
 use super::track::{HandOut, Track, hand_out};
-use super::{ENVIRONMENT_WINDOW_TICKS, IDLE_AFTER_TICKS, Tally};
+use super::{IDLE_AFTER_TICKS, Tally};
 use crate::catalog::{EnvironmentSpec, ItemId, Layer};
 use crate::sim::Status;
 use crate::sim::graph::Node;
@@ -155,7 +155,7 @@ impl Unit {
 			Kind::Source { stalled: true, .. } => Status::Clogged,
 			Kind::Source { .. } => Status::Running,
 			Kind::Environment { spec, state } => {
-				if state.received.len() >= usize::from(spec.min_rate) {
+				if state.sustained(spec, now) {
 					Status::Running
 				} else {
 					Status::Idle
@@ -177,17 +177,21 @@ impl Unit {
 	}
 
 	/// The gas this unit actively disperses, if it is an environment provider that has received enough.
-	pub(super) fn environment(&self, now: u64) -> Option<&ItemId> {
+	pub(super) fn environment(&mut self, now: u64) -> Option<&ItemId> {
+		let Kind::Environment { spec, state } = &mut self.kind else {
+			return None;
+		};
+		state.refresh(spec, now);
+		state.sustained(spec, now).then_some(state.gas.as_ref()).flatten()
+	}
+
+	/// The gas this unit disperses at `now` without advancing the rate window, for drawing a state
+	/// the last step already settled.
+	pub(super) fn environment_now(&self, now: u64) -> Option<&ItemId> {
 		let Kind::Environment { spec, state } = &self.kind else {
 			return None;
 		};
-		let recent = state
-			.received
-			.iter()
-			.filter(|at| now.saturating_sub(**at) < ENVIRONMENT_WINDOW_TICKS);
-		(recent.count() >= usize::from(spec.min_rate))
-			.then_some(state.gas.as_ref())
-			.flatten()
+		state.sustained(spec, now).then_some(state.gas.as_ref()).flatten()
 	}
 
 	pub(super) fn step(&mut self, node: &Node, tracks: &mut [Track], now: u64, environment_ready: &[bool]) {
@@ -208,6 +212,7 @@ impl Unit {
 			} => {
 				if let Some(activation) = activation {
 					activation.consume(node, tracks, now, &mut self.tally);
+					activation.refresh(now);
 				}
 				let activated = activation.as_ref().is_none_or(|activation| activation.ready(now));
 				for (index, machine) in machines.iter_mut().enumerate() {

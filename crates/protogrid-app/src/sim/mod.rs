@@ -29,6 +29,9 @@ struct Path<'a> {
 	start: f64,
 }
 
+/// How many segments approximate one rounded corner.
+const CORNER_SAMPLES: usize = 8;
+
 impl<'a> Path<'a> {
 	fn new(points: &'a [[f32; 2]]) -> Path<'a> {
 		let length = points.windows(2).map(|pair| span(pair[0], pair[1])).sum();
@@ -60,6 +63,58 @@ impl<'a> Path<'a> {
 			from[0] + (to[0] - from[0]) * share,
 			from[1] + (to[1] - from[1]) * share,
 		]
+	}
+}
+
+/// The lane the tile centres in `points` draw: straight stretches, with each quarter turn replaced by
+/// the same half-tile-radius arc the corner sprite uses, so an item follows the belt rather than
+/// cutting across the corner tile.
+fn curved(points: &[[f32; 2]]) -> Vec<[f32; 2]> {
+	let mut path = Vec::with_capacity(points.len() + CORNER_SAMPLES);
+	let Some((&first, _)) = points.split_first() else {
+		return path;
+	};
+	path.push(first);
+	for index in 1..points.len().saturating_sub(1) {
+		let (previous, corner, next) = (points[index - 1], points[index], points[index + 1]);
+		let (Some(before), Some(after)) = (axis(previous, corner), axis(corner, next)) else {
+			path.push(corner);
+			continue;
+		};
+		if before[0] * after[0] + before[1] * after[1] != 0.0 {
+			path.push(corner);
+			continue;
+		}
+		let half = TILE / 2.0;
+		let entry = [corner[0] - before[0] * half, corner[1] - before[1] * half];
+		let centre = [entry[0] + after[0] * half, entry[1] + after[1] * half];
+		let start = (entry[1] - centre[1]).atan2(entry[0] - centre[0]);
+		let cross = before[0] * after[1] - before[1] * after[0];
+		let sweep = if cross > 0.0 {
+			std::f32::consts::FRAC_PI_2
+		} else {
+			-std::f32::consts::FRAC_PI_2
+		};
+		for step in 0..=CORNER_SAMPLES {
+			let angle = start + sweep * step as f32 / CORNER_SAMPLES as f32;
+			path.push([centre[0] + half * angle.cos(), centre[1] + half * angle.sin()]);
+		}
+	}
+	if let Some(&last) = points.last() {
+		path.push(last);
+	}
+	path
+}
+
+/// The unit direction of an axis-aligned segment, or `None` when it is not one.
+fn axis(from: [f32; 2], to: [f32; 2]) -> Option<[f32; 2]> {
+	let (dx, dy) = (to[0] - from[0], to[1] - from[1]);
+	if dx != 0.0 && dy == 0.0 {
+		Some([dx.signum(), 0.0])
+	} else if dy != 0.0 && dx == 0.0 {
+		Some([0.0, dy.signum()])
+	} else {
+		None
 	}
 }
 
@@ -224,28 +279,30 @@ pub fn tick_conduit_line(
 }
 
 /// The items of a tick-simulation conduit that sit on a run through `points`: where each is drawn and its
-/// item. An item's `position` is in tiles along the conduit path from the first path tile's centre;
-/// `path_start` is the index of that centre in `points`, because a port point before it reaches into a
-/// facility and carries no items. An item in an underground gap, past the run's drawn end, is hidden.
+/// item. An item's `position` is in tiles along the conduit path; the drawn polyline also reaches
+/// into the port at either end, so the simulation span is spread across that full drawn length. An
+/// item in an underground gap, past the run's drawn end, is hidden.
 pub fn tick_markers<'a>(
 	points: &[[f32; 2]],
-	path_start: usize,
+	track_tiles: usize,
 	conduit: &'a ConduitTick,
 ) -> Vec<(Marker, &'a ItemId)> {
-	if points.len() < 2 || path_start + 1 >= points.len() {
+	if points.len() < 2 || track_tiles == 0 || conduit.items.is_empty() {
 		return Vec::new();
 	}
-	let mut path = Path::new(points);
+	let drawn = curved(points);
+	let mut path = Path::new(&drawn);
 	let length = path.length;
-	let lead = path_start as f64 * f64::from(TILE);
+	let track = track_tiles as f64 * f64::from(TILE);
+	let scale = length / track;
 	// Items come head first, the farthest along first; a path reads from the start.
 	conduit
 		.items
 		.iter()
 		.rev()
-		.map(|carried| (carried, carried.position * f64::from(TILE) + lead))
-		.filter(|&(_, along)| along <= length)
-		.map(|(carried, along)| {
+		.filter(|carried| carried.position * f64::from(TILE) <= track)
+		.map(|carried| {
+			let along = (carried.position * f64::from(TILE) * scale).clamp(0.0, length);
 			let marker = Marker {
 				at: path.at(along),
 				item: 0,

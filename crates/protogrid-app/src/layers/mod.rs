@@ -13,8 +13,10 @@ use crate::ui;
 use protogrid_core::catalog::{Catalog, Flow, ItemId, Layer, Rarity, Side};
 use protogrid_core::sim::TickState;
 use protogrid_core::{CommentId, ConduitId, PortPlacement, Rotation, Tile};
-use rune::tok::type_;
-use rune::{Color, El, ImageFilter, LineCap, Shape, canvas, canvas_with, el, memo, oklch, text};
+use rune::tok::{motion, type_};
+use rune::{
+	Color, El, ImageFilter, LineCap, Shape, Spring, Transition, canvas, canvas_with, el, memo, oklch, text,
+};
 
 use crate::camera::{GRID, TILE, WORLD, WorldRect, on_sheet, rect_world, tile_rect};
 use crate::editor::{Editor, PairPreview, PortArrow, Verdict};
@@ -187,7 +189,9 @@ fn conduits(scene: Rc<Scene>, sprites: Rc<Sprites>, wanted: Layer, small: bool) 
 		.iter()
 		.filter(|run| run.layer == wanted)
 		.flat_map(|run| pieces(&run.points));
-	pieces.fold(layer(el()), |world, piece| world.child(piece_el(piece, tiles)))
+	pieces.fold(layer(el()).instant_changes(), |world, piece| {
+		world.child(piece_el(piece, tiles))
+	})
 }
 
 fn piece_el(piece: Piece, tiles: &Tiles) -> El {
@@ -231,6 +235,13 @@ pub fn layer_of(placed: &Placed) -> Overlay {
 	}
 }
 
+/// Building parts keep their place and turn instantly, and fade out when the building is removed.
+fn building_el(el: El) -> El {
+	el.motion(Spring::NONE).rotate_motion(Spring::NONE).transition(
+		Transition::asymmetric(Transition::none(), Transition::opacity()).springs(motion::pair::SNAP),
+	)
+}
+
 /// Each facility of `wanted` as its composed image turned to its rotation, with its glyph and item badge
 /// upright on top. A facility with no image shows as a plain outlined rectangle.
 fn facilities(scene: Rc<Scene>, sprites: Rc<Sprites>, wanted: Overlay) -> El {
@@ -239,14 +250,20 @@ fn facilities(scene: Rc<Scene>, sprites: Rc<Sprites>, wanted: Overlay) -> El {
 		.iter()
 		.filter(|placed| layer_of(placed) == wanted)
 		.partition(|placed| sprites.building(&placed.building).is_some());
-	let world = drawn.iter().fold(layer(el()).instant_changes(), |world, placed| {
+	let world = drawn.iter().fold(layer(el()), |world, placed| {
 		let rect = rect_world(placed.rect);
-		let body = facility_body(&sprites, &placed.building, rect, placed.rotation);
+		let body = facility_body(&sprites, &placed.building, rect, placed.rotation)
+			.map(|body| body.key(format!("facility-{}-body", placed.id.0)))
+			.map(building_el);
 		let badge = placed
 			.badge
 			.as_deref()
-			.and_then(|item| badge_el(&sprites, item, placed.badge_rarity, rect));
-		let glyph = glyph_el(&sprites, &placed.building, rect);
+			.and_then(|item| badge_el(&sprites, item, placed.badge_rarity, rect))
+			.map(|badge| badge.key(format!("facility-{}-badge", placed.id.0)))
+			.map(building_el);
+		let glyph = glyph_el(&sprites, &placed.building, rect)
+			.map(|glyph| glyph.key(format!("facility-{}-glyph", placed.id.0)))
+			.map(building_el);
 		body.into_iter().chain(glyph).chain(badge).fold(world, El::child)
 	});
 	let shape = bare.iter().fold(Shape::new(), |shape, placed| {
@@ -264,6 +281,8 @@ fn facilities(scene: Rc<Scene>, sprites: Rc<Sprites>, wanted: Overlay) -> El {
 	let badges = bare.iter().filter(|placed| placed.sim_only).filter_map(|placed| {
 		let item = placed.badge.as_deref()?;
 		badge_el(&sprites, item, placed.badge_rarity, rect_world(placed.rect))
+			.map(|badge| badge.key(format!("facility-{}-badge", placed.id.0)))
+			.map(building_el)
 	});
 	world.child(layer(canvas(shape))).children(badges)
 }
@@ -421,12 +440,15 @@ pub fn tick_tint(scene: &Scene, sprites: &Sprites, state: &TickState, shows: imp
 		};
 		let area = rect_world(placed.rect);
 		if let Some(body) = facility_body(sprites, &placed.building, area, placed.rotation) {
-			marks.push(body.pixels_tint(color.alpha(TINT)));
+			marks.push(
+				body.key(format!("sim-tint-{}", placed.id.0))
+					.pixels_tint(color.alpha(TINT)),
+			);
 		}
-		marks.push(status_badge(sprites, area, tone, color));
+		marks.push(status_badge(sprites, area, tone, color).key(format!("sim-badge-{}", placed.id.0)));
 		marks
 	});
-	layer(el()).children(marks)
+	layer(el()).instant_changes().children(marks)
 }
 
 /// The corner badge an abnormal facility carries: the game's mark for its tone in dark ink on a solid
@@ -459,22 +481,56 @@ fn status_role(tone: sim::Tone) -> Option<&'static str> {
 }
 
 /// The items of the tick simulation on every belt and pipe on a shown layer, each where it really is.
-pub fn tick_flow(scene: &Scene, state: &TickState, catalog: &Catalog, shows: impl Fn(Overlay) -> bool) -> El {
-	let shape = scene
-		.conduits()
-		.iter()
-		.filter(|run| shows(overlay_of(run.layer)))
-		.filter_map(|run| Some((run, state.conduits.get(&run.id)?)))
-		.fold(Shape::new(), |shape, (run, carried)| {
-			let items = sim::tick_markers(&run.points, run.path_start, carried);
-			dots(
-				shape,
-				items
-					.iter()
-					.map(|(marker, item)| (marker.at, item_color(catalog, item))),
-			)
-		});
-	layer(canvas(shape))
+pub fn tick_flow(
+	scene: &Scene,
+	state: &TickState,
+	catalog: &Catalog,
+	sprites: &Sprites,
+	shows: impl Fn(Overlay) -> bool,
+) -> El {
+	let mut flow = layer(el()).instant_changes();
+	for run in scene.conduits().iter().filter(|run| shows(overlay_of(run.layer))) {
+		let Some(carried) = state.conduits.get(&run.id) else {
+			continue;
+		};
+		let tokens: Vec<El> = sim::tick_markers(&run.points, run.tiles.len(), carried)
+			.into_iter()
+			.map(|(marker, item)| item_token(sprites, catalog, item, marker.at))
+			.collect();
+		if !tokens.is_empty() {
+			// Keyed per run: an item that leaves at a bridge must not be reused for the item that
+			// enters on another run, or it slides across the bridge instead of despawning.
+			flow = flow.child(layer(el()).key(format!("sim-run-{}", run.id.0)).children(tokens));
+		}
+	}
+	flow
+}
+
+/// One item on a run: its game icon on a dark disc, or a coloured bead when it has no icon.
+fn item_token(sprites: &Sprites, catalog: &Catalog, item: &ItemId, at: [f32; 2]) -> El {
+	const DIAMETER: f32 = TILE * 0.55;
+	const INSET: f32 = TILE * 0.075;
+	let color = item_color(catalog, item);
+	let [x, y] = at;
+	let token = el()
+		.absolute(x - DIAMETER / 2.0, y - DIAMETER / 2.0)
+		.size(DIAMETER, DIAMETER)
+		.fill(oklch(0.15, 0.01, 250.0))
+		.corners([DIAMETER / 2.0; 4])
+		.border(1.0, color.alpha(0.9));
+	match sprites.item_icon(&item.0) {
+		Some(icon) => token.child(
+			el().absolute(INSET, INSET)
+				.size(DIAMETER - 2.0 * INSET, DIAMETER - 2.0 * INSET)
+				.pixels(icon),
+		),
+		None => token.child(
+			el().absolute(DIAMETER * 0.2, DIAMETER * 0.2)
+				.size(DIAMETER * 0.6, DIAMETER * 0.6)
+				.corners([DIAMETER * 0.3; 4])
+				.fill(color),
+		),
+	}
 }
 
 /// The colour of an item's dot: its catalogue colour, or white when the item has none.
@@ -491,25 +547,6 @@ fn overlay_of(layer: Layer) -> Overlay {
 		Layer::Belt => Overlay::Belts,
 		Layer::Pipe => Overlay::Pipes,
 	}
-}
-
-/// A dot in each colour at each point, every one on a rim in the background colour.
-fn dots(shape: Shape, dots: impl Iterator<Item = ([f32; 2], Color)> + Clone) -> Shape {
-	const DOT: f32 = TILE * 0.165;
-	const RIM: f32 = TILE * 0.05;
-	let disc = |shape: Shape, at: [f32; 2], radius: f32, color: Color| {
-		let [x, y] = at;
-		shape.rounded_rect(
-			[x - radius, y - radius, 2.0 * radius, 2.0 * radius],
-			radius,
-			color,
-		)
-	};
-	let rim = ui::colors().bg;
-	let shape = dots
-		.clone()
-		.fold(shape, |shape, (at, _)| disc(shape, at, DOT + RIM, rim));
-	dots.fold(shape, |shape, (at, color)| disc(shape, at, DOT, color))
 }
 
 /// The accent flash on what an agent just edited, drawn while the pulse is lit; `None` while dark or over.

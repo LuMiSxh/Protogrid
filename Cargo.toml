@@ -11,8 +11,8 @@ publish = false
 
 [workspace.dependencies]
 # Rune at one dev revision. The `[patch.crates-io]` table below must name the same rev.
-rune = { git = "https://github.com/anomalyco/rune", rev = "cbe95190fa10cd69a309ffa26fa9ed92f47721e7" }
-rune-kit = { git = "https://github.com/anomalyco/rune", rev = "cbe95190fa10cd69a309ffa26fa9ed92f47721e7", default-features = false }
+rune = { git = "https://github.com/anomalyco/rune", rev = "46ec775d78839c3e127aae14e4743512809850fb" }
+rune-kit = { git = "https://github.com/anomalyco/rune", rev = "46ec775d78839c3e127aae14e4743512809850fb", default-features = false }
 protogrid-core = { path = "crates/protogrid-core" }
 protogrid-mcp = { path = "crates/protogrid-mcp" }
 axum = "0.8"
@@ -50,14 +50,15 @@ unwrap_used = "warn"
 # Cargo doesn't inherit a dependency's patches, so the workspace patches each crate Rune's own
 # `[patch.crates-io]` lists, at the same rev (Rune's README, "Depending on Rune").
 [patch.crates-io]
-winit = { git = "https://github.com/anomalyco/rune", rev = "cbe95190fa10cd69a309ffa26fa9ed92f47721e7" }
-sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "cbe95190fa10cd69a309ffa26fa9ed92f47721e7" }
-parley_engine = { git = "https://github.com/anomalyco/rune", rev = "cbe95190fa10cd69a309ffa26fa9ed92f47721e7" }
-wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "cbe95190fa10cd69a309ffa26fa9ed92f47721e7" }
-naga = { git = "https://github.com/anomalyco/rune", rev = "cbe95190fa10cd69a309ffa26fa9ed92f47721e7" }
-accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "cbe95190fa10cd69a309ffa26fa9ed92f47721e7" }
-accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "cbe95190fa10cd69a309ffa26fa9ed92f47721e7" }
-accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "cbe95190fa10cd69a309ffa26fa9ed92f47721e7" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "46ec775d78839c3e127aae14e4743512809850fb" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "46ec775d78839c3e127aae14e4743512809850fb" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "46ec775d78839c3e127aae14e4743512809850fb" }
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "46ec775d78839c3e127aae14e4743512809850fb" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "46ec775d78839c3e127aae14e4743512809850fb" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "46ec775d78839c3e127aae14e4743512809850fb" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "46ec775d78839c3e127aae14e4743512809850fb" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "46ec775d78839c3e127aae14e4743512809850fb" }
+accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "46ec775d78839c3e127aae14e4743512809850fb" }
 
 # `panic` stays at its `unwind` default, which Rune's host glue's `catch_unwind` relies on.
 [profile.release]

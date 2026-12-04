@@ -657,6 +657,32 @@ fn wheel_and_pinch_zoom_about_the_cursor_and_a_precise_wheel_pans() {
 	assert_eq!(rt.state.editor().camera().pan, [pan[0] + 10.0, pan[1] + 20.0]);
 }
 
+#[test]
+fn the_status_zoom_follows_the_easing_zoom() {
+	let mut rt = runtime();
+	let start = rt.state.editor().camera().scale;
+	rt.wheel_event(
+		WheelEvent::new(0.0, -100.0)
+			.at(400.0, 300.0)
+			.mods(cmd(false))
+			.precise(true),
+	);
+	let mut scale = start;
+	for _ in 0..20 {
+		rt.frame(DT);
+		scale = rt.state.editor().camera().scale;
+		if scale > start {
+			break;
+		}
+	}
+	assert!(scale > start, "the zoom started easing");
+	assert_eq!(
+		texts_in(&rt, rect_of(&rt, "status-zoom")),
+		vec![format!("{:.0}%", scale * 100.0)],
+		"the status text follows the easing camera"
+	);
+}
+
 fn ghost_size(rt: &Runtime<State>) -> Option<(i32, i32)> {
 	let ghost = rt.state.editor().ghost()?;
 	let rect = ghost.shown.first()?.rect;
@@ -910,6 +936,22 @@ fn a_starved_machine_counts_on_the_transport_chip_and_jumps_to_the_sheet() {
 	let [x, y, w, h] = rect_of(&rt, "sim-1s");
 	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
 	assert_eq!(texts_in(&rt, rect_of(&rt, "sim-starved")), vec!["▲ 1".to_owned()]);
+	let tint = rt
+		.elements()
+		.into_iter()
+		.find(|element| {
+			element
+				.key
+				.as_deref()
+				.is_some_and(|key| key.starts_with("sim-tint-"))
+		})
+		.expect("the starved facility has a status tint");
+	let scale = rt.state.editor().camera().scale;
+	assert_eq!(
+		(tint.rect[2].round(), tint.rect[3].round()),
+		((3.0 * 16.0 * scale).round(), (3.0 * 16.0 * scale).round()),
+		"the tint covers the facility, not the canvas"
+	);
 
 	let [x, y, w, h] = rect_of(&rt, "sim-starved");
 	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);

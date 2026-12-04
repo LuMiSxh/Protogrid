@@ -10,7 +10,7 @@ use rune::{
 
 use protogrid_core::{Session, SheetId};
 
-use super::{State, key_of, shortcut_group};
+use super::{Notice, Problem, State, key_of, shortcut_group};
 use crate::editor::blank_session;
 use crate::input::{Command, Event};
 use crate::persist;
@@ -56,8 +56,11 @@ impl State {
 	}
 
 	/// What the last file command could not do, if it has not worked since.
-	pub(crate) fn problem(&self) -> Option<&str> {
-		self.notice.as_deref().or(self.editor.error())
+	pub(crate) fn problem(&self) -> Option<Problem<'_>> {
+		if let Some(notice) = &self.notice {
+			return Some(Problem::Notice(notice));
+		}
+		self.editor.error_info().map(Problem::Error)
 	}
 
 	/// The title of the file with a dirty marker.
@@ -90,7 +93,10 @@ impl State {
 	pub(crate) fn may_replace(&mut self) -> bool {
 		let dirty = self.file.is_dirty();
 		if dirty {
-			self.notice = Some("Unsaved changes: save first".to_owned());
+			self.notice = Some(
+				Notice::warning("Unsaved changes: save first")
+					.with_hint("Save before opening another blueprint."),
+			);
 		}
 		!dirty
 	}
@@ -102,7 +108,7 @@ impl State {
 		let catalog = self.editor.session().shared_catalog();
 		match blank_session(catalog) {
 			Ok((session, sheet)) => self.show(session, sheet, None),
-			Err(error) => self.notice = Some(error.to_string()),
+			Err(error) => self.notice = Some(Notice::error(error.to_string())),
 		}
 	}
 
@@ -131,7 +137,7 @@ impl State {
 			|s: &mut State, result: FileDialogResult, _: &mut Tx| match result {
 				Ok(Some(path)) => s.load(path),
 				Ok(None) => {}
-				Err(error) => s.notice = Some(error.to_string()),
+				Err(error) => s.notice = Some(Notice::error(error.to_string())),
 			},
 		);
 	}
@@ -247,7 +253,12 @@ impl State {
 		let catalog = self.editor.session().shared_catalog();
 		match persist::load(&path, catalog) {
 			Ok((session, sheet)) => self.show(session, sheet, Some(path)),
-			Err(error) => self.notice = Some(format!("cannot open {}: {error}", path.display())),
+			Err(error) => {
+				self.notice = Some(
+					Notice::error(format!("cannot open {}: {error}", path.display()))
+						.with_hint("Check the path and the blueprint version."),
+				)
+			}
 		}
 	}
 
@@ -278,7 +289,7 @@ impl State {
 					after(s, tx);
 				}
 				Ok(None) => {}
-				Err(error) => s.notice = Some(error.to_string()),
+				Err(error) => s.notice = Some(Notice::error(error.to_string())),
 			},
 		);
 	}
@@ -291,7 +302,12 @@ impl State {
 				self.file.settle(Some(path), document);
 				self.notice = None;
 			}
-			Err(error) => self.notice = Some(format!("cannot save {}: {error}", path.display())),
+			Err(error) => {
+				self.notice = Some(
+					Notice::error(format!("cannot save {}: {error}", path.display()))
+						.with_hint("Check the path and the blueprint version."),
+				)
+			}
 		}
 	}
 }

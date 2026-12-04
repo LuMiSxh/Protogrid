@@ -3,6 +3,8 @@
 
 use super::*;
 
+use protogrid_core::DiagnosticTarget;
+
 #[test]
 fn the_status_names_route_and_follows_the_medium_it_is_switched_to() {
 	let mut ed = editor();
@@ -101,4 +103,19 @@ fn a_simulation_warning_appears_in_the_sheet_report() {
 	let lines = protogrid_app::review::sim_warnings(run.state(), sheet, ed.catalog());
 	assert!(lines.iter().any(|line| line.facilities == [A]
 		&& line.text == "Forge of the Sky #2 is starved, short of Stabilized Carbon, Clean Water"));
+}
+
+#[test]
+fn a_rejected_edit_exposes_targets_and_a_hint() {
+	let mut ed = editor();
+	place_building(&mut ed, "furnance_1", 10, 10);
+	place_building(&mut ed, "furnance_1", 11, 11);
+	let info = ed.error_info().expect("the overlap is rejected");
+	assert_eq!(info.code, "Overlap");
+	assert_eq!(info.hint, Some("Move one of them or route around the tile."));
+	assert!(
+		info.targets
+			.iter()
+			.any(|target| matches!(target, DiagnosticTarget::Facility(_)))
+	);
 }

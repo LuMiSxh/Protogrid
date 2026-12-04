@@ -25,7 +25,7 @@ mod validate;
 
 pub use clip::{Clip, ClipConduit, ClipPort, ClipUnderground, ConduitPart};
 pub use document::{Document, FORMAT_VERSION};
-pub use error::Error;
+pub use error::{DiagnosticTarget, Error, ErrorInfo};
 pub use geometry::{InvalidRotation, Placement, PortPlacement, Rect, Rotation, Tile};
 pub use model::{
 	Blueprint, Comment, CommentId, Conduit, ConduitEnd, ConduitId, Facility, FacilityId, PortRef, Settings,

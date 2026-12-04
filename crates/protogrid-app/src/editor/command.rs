@@ -317,7 +317,7 @@ impl Editor {
 		let stepped = step(&mut self.shared.lock());
 		match stepped {
 			Ok(()) => self.changed(),
-			Err(error) => self.error = Some(error.to_string()),
+			Err(error) => self.error = Some(error.info()),
 		}
 	}
 
@@ -407,7 +407,7 @@ impl Editor {
 				Some(outcome)
 			}
 			Err(error) => {
-				self.error = Some(error.to_string());
+				self.error = Some(error.info());
 				None
 			}
 		}

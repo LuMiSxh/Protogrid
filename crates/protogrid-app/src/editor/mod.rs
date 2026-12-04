@@ -13,8 +13,8 @@ use protogrid_core::catalog::{
 };
 use protogrid_core::sim::TickSim;
 use protogrid_core::{
-	Clip, ClipPort, CommentId, Conduit, ConduitId, ConduitPart, Error, FacilityId, Op, Origin, Outcome,
-	Placement, PortPlacement, PortRef, Rect, Rotation, Session, Settings, SheetId, Tile,
+	Clip, ClipPort, CommentId, Conduit, ConduitId, ConduitPart, Error, ErrorInfo, FacilityId, Op, Origin,
+	Outcome, Placement, PortPlacement, PortRef, Rect, Rotation, Session, Settings, SheetId, Tile,
 };
 use protogrid_mcp::SharedSession;
 
@@ -319,7 +319,7 @@ pub struct Editor {
 	space: bool,
 	keymap: Keymap,
 	clipboard: Option<Clip>,
-	error: Option<String>,
+	error: Option<ErrorInfo>,
 	/// The layers and overlays the canvas shows; the four layers start shown.
 	shown: BTreeSet<Overlay>,
 	/// The dropdown of the facility toolbar that is open.
