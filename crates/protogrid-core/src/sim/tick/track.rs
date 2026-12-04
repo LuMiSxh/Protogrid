@@ -160,12 +160,29 @@ impl Track {
 	}
 }
 
+/// Where a facility's next hand-out to an output starts on each layer. A belt and a pipe output
+/// rotate independently, so an item on one layer does not skip the other layer's turn.
+#[derive(Debug, Default, Clone, Copy)]
+pub(super) struct HandOut {
+	next: [usize; 2],
+}
+
+impl HandOut {
+	fn of(&mut self, layer: Layer) -> &mut usize {
+		&mut self.next[match layer {
+			Layer::Belt => 0,
+			Layer::Pipe => 1,
+		}]
+	}
+}
+
 /// Puts `item` on the next run of `layer` among `outs` that takes it, starting after the one served
-/// last, which is how a splitter or a machine hands out evenly; `next` remembers where to start.
+/// last; each layer keeps its own hand-out position. This is how a splitter hands out evenly and how
+/// a machine gives several buffered products to several outputs in parallel.
 pub(super) fn hand_out(
 	tracks: &mut [Track],
 	outs: &[usize],
-	next: &mut usize,
+	next: &mut HandOut,
 	layer: Layer,
 	item: &ItemId,
 ) -> bool {
@@ -174,6 +191,7 @@ pub(super) fn hand_out(
 		.copied()
 		.filter(|&wire| tracks[wire].layer() == layer)
 		.collect();
+	let next = next.of(layer);
 	for step in 0..open.len() {
 		let slot = (*next + step) % open.len();
 		if tracks[open[slot]].accepts(item) {

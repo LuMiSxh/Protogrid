@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 
 use super::machine::Machine;
 use super::pace::Pace;
-use super::track::{Track, hand_out};
+use super::track::{HandOut, Track, hand_out};
 use super::{ENVIRONMENT_WINDOW_TICKS, IDLE_AFTER_TICKS, Tally};
 use crate::catalog::{EnvironmentSpec, ItemId, Layer};
 use crate::sim::Status;
@@ -48,8 +48,8 @@ pub(super) enum Kind {
 pub(super) struct Unit {
 	pub kind: Kind,
 	pub tally: Tally,
-	/// Where the next hand-out to an output starts.
-	next_out: usize,
+	/// Where the next hand-out to an output starts, per layer.
+	next_out: HandOut,
 	/// The input served last, so convergers alternate.
 	next_in: usize,
 	active: Option<u64>,
@@ -96,7 +96,7 @@ impl Unit {
 		Self {
 			kind,
 			tally: Tally::default(),
-			next_out: 0,
+			next_out: HandOut::default(),
 			next_in: 0,
 			active: None,
 		}
@@ -246,7 +246,7 @@ fn emit(
 	lanes: &mut [(ItemId, Layer, Pace)],
 	node: &Node,
 	tracks: &mut [Track],
-	next: &mut usize,
+	next: &mut HandOut,
 	tally: &mut Tally,
 ) -> bool {
 	let outs: Vec<usize> = node.outs().iter().map(|&(_, wire)| wire).collect();
@@ -411,7 +411,7 @@ impl PassthroughState {
 	}
 
 	/// Hands the pending materials on to an output of their layer.
-	fn give(&mut self, node: &Node, tracks: &mut [Track], next: &mut usize, tally: &mut Tally) {
+	fn give(&mut self, node: &Node, tracks: &mut [Track], next: &mut HandOut, tally: &mut Tally) {
 		let outs: Vec<usize> = node.outs().iter().map(|&(_, wire)| wire).collect();
 		let mut index = 0;
 		while let Some((item, layer)) = self.pending.get(index).cloned() {
@@ -476,7 +476,7 @@ fn pass_on(
 	only: Option<&ItemId>,
 	mut gate: Option<&mut Pace>,
 	next_in: &mut usize,
-	next_out: &mut usize,
+	next_out: &mut HandOut,
 ) -> u64 {
 	let ins = node.ins();
 	let outs: Vec<usize> = node.outs().iter().map(|&(_, wire)| wire).collect();

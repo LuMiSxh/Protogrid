@@ -40,6 +40,48 @@ fn an_output_stack_of_fifty_clogs_a_machine_for_good() {
 }
 
 #[test]
+fn each_output_item_keeps_its_own_stack_of_fifty() {
+	let mut rig = Rig::new();
+	let source = rig.place_at("unloader_1", (10, 2));
+	let pump = rig.place_at("protogrid_spawner", (2, 7));
+	let furnace = rig.place_at("furnance_1", (10, 6));
+	rig.run(furnace, COPPER_RECIPE);
+	rig.place_at("power_pole_2", (10, 10));
+	rig.link((source, UNLOADER_OUT), (furnace, MACHINE_IN));
+	rig.link((pump, SPAWNER_PIPE_OUT), (furnace, 3));
+	let nugget = ItemId(NUGGET.to_owned());
+	let sewage = ItemId(SEWAGE.to_owned());
+
+	let mut sim = rig.ticks(&[(source, COPPER_ORE, 30.0), (pump, WATER, 120.0)]);
+	let mut full = None;
+	for _ in 0..12_000 {
+		sim.step();
+		let machine = &sim.state().facilities[&furnace];
+		let held = |item: &ItemId| machine.outputs.get(item).copied().unwrap_or(0);
+		assert!(
+			held(&nugget) <= 50 && held(&sewage) <= 50,
+			"each output stack holds at most 50"
+		);
+		if held(&nugget) == 50 && held(&sewage) == 50 {
+			full = Some(machine.status.clone());
+			break;
+		}
+	}
+	assert_eq!(
+		full,
+		Some(Status::Clogged),
+		"both output stacks fill and the machine clogs"
+	);
+
+	sim.run(1000);
+	let machine = &sim.state().facilities[&furnace];
+	assert_eq!(machine.outputs[&nugget], 50);
+	assert_eq!(machine.outputs[&sewage], 50);
+	assert_eq!(machine.produced[&nugget], 50);
+	assert_eq!(machine.produced[&sewage], 50);
+}
+
+#[test]
 fn an_input_stack_of_fifty_while_crafts_go_on_is_overfed() {
 	let mut rig = Rig::new();
 	let (first, second) = (

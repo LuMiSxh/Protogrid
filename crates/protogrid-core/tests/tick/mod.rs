@@ -246,6 +246,7 @@ mod buffers;
 mod environment;
 mod machines;
 mod movement;
+mod outputs;
 mod splitters;
 mod starvation;
 mod updates;

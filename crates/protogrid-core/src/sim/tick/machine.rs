@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
-use super::track::{Track, hand_out};
+use super::track::{HandOut, Track, hand_out};
 use super::{STACK_SIZE, STARVE_AFTER_TICKS, TICKS_PER_SECOND, Tally};
 use crate::catalog::{ItemId, Layer, RecipeDef};
 use crate::sim::Status;
@@ -193,11 +193,12 @@ impl Machine {
 			.any(|stack| stack.item == *item && self.held_in(item) < STACK_SIZE)
 	}
 
+	/// Takes what it can, advances its craft and hands its products out.
 	pub(super) fn step(
 		&mut self,
 		node: &Node,
 		tracks: &mut [Track],
-		next: &mut usize,
+		next: &mut HandOut,
 		tally: &mut Tally,
 		environment_ready: bool,
 	) {
@@ -277,7 +278,9 @@ impl Machine {
 		}
 	}
 
-	fn give_out(&mut self, node: &Node, tracks: &mut [Track], next: &mut usize) {
+	/// Hands out every product that finds a free output, one per output, so several buffered products
+	/// leave on their own belts in the same tick.
+	fn give_out(&mut self, node: &Node, tracks: &mut [Track], next: &mut HandOut) {
 		let outs: Vec<usize> = node.outs().iter().map(|&(_, wire)| wire).collect();
 		let mut index = 0;
 		while let Some(item) = self.outputs.get(index) {
