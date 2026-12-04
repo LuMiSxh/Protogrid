@@ -80,3 +80,25 @@ fn the_sheet_tab_lists_a_warning_with_the_facilities_it_names() {
 			.any(|line| line.text == "Forge of the Sky #2 has no recipe" && line.facilities == [A])
 	);
 }
+
+#[test]
+fn a_simulation_warning_appears_in_the_sheet_report() {
+	let mut ed = editor();
+	place_building(&mut ed, OVEN, 10, 10);
+	place_building(&mut ed, "power_diffuser_1", 15, 10);
+	command(
+		&mut ed,
+		Command::SetRecipe {
+			facility: A,
+			recipe: recipe("xiranite_oven_xiranite_powder_1"),
+		},
+	);
+	command(&mut ed, Command::ToggleSimulate);
+	command(&mut ed, Command::TickStep(50));
+	let run = ed.ticks().expect("ticks mode");
+	let session = ed.session();
+	let sheet = session.blueprint().sheet(SHEET).expect("the sheet");
+	let lines = protogrid_app::review::sim_warnings(run.state(), sheet, ed.catalog());
+	assert!(lines.iter().any(|line| line.facilities == [A]
+		&& line.text == "Forge of the Sky #2 is starved, short of Stabilized Carbon, Clean Water"));
+}

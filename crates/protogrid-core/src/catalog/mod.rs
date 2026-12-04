@@ -309,7 +309,8 @@ impl BuildingDef {
 		) || self.control_layer().is_some()
 	}
 
-	/// The recipes this facility may run at once: one, or a host's cache slots.
+	/// The recipes this facility may run at once: one for a normal facility, or a cache-slot host's
+	/// slots (the Expanded Crucible is the only such host).
 	pub fn max_recipes(&self) -> u8 {
 		self.cache_slots.as_ref().map_or(1, |slots| slots.max.max(1))
 	}

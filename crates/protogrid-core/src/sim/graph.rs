@@ -66,16 +66,38 @@ pub(super) struct Node {
 	pub id: FacilityId,
 	pub role: Role,
 	pub ports: Vec<Port>,
+	/// The wired ports of each flow, in port order, cached when the graph is built.
+	inputs: Vec<(usize, usize)>,
+	outputs: Vec<(usize, usize)>,
+	/// The output wires of each layer, in port order, so the tick loop does not filter per item.
+	belt_outputs: Vec<usize>,
+	pipe_outputs: Vec<usize>,
 }
 
 impl Node {
 	/// The wires into this node and the ports they end on, in port order.
-	pub(super) fn ins(&self) -> Vec<(usize, usize)> {
-		self.wired(Flow::Input)
+	pub(super) fn ins(&self) -> &[(usize, usize)] {
+		&self.inputs
 	}
 
-	pub(super) fn outs(&self) -> Vec<(usize, usize)> {
-		self.wired(Flow::Output)
+	pub(super) fn outs(&self) -> &[(usize, usize)] {
+		&self.outputs
+	}
+
+	/// The output wires of one layer, in port order.
+	pub(super) fn outs_on(&self, layer: Layer) -> &[usize] {
+		match layer {
+			Layer::Belt => &self.belt_outputs,
+			Layer::Pipe => &self.pipe_outputs,
+		}
+	}
+
+	/// Fills the cached wire lists from the ports, after every wire has been attached.
+	fn cache_wires(&mut self) {
+		self.inputs = self.wired(Flow::Input);
+		self.outputs = self.wired(Flow::Output);
+		self.belt_outputs = self.output_wires(Layer::Belt);
+		self.pipe_outputs = self.output_wires(Layer::Pipe);
 	}
 
 	fn wired(&self, flow: Flow) -> Vec<(usize, usize)> {
@@ -83,6 +105,14 @@ impl Node {
 		wired
 			.filter(|(_, port)| port.def.flow == flow)
 			.filter_map(|(index, port)| Some((index, port.wire?)))
+			.collect()
+	}
+
+	fn output_wires(&self, layer: Layer) -> Vec<usize> {
+		self.outputs
+			.iter()
+			.filter(|(port, _)| self.ports[*port].def.layer == layer)
+			.map(|&(_, wire)| wire)
 			.collect()
 	}
 
@@ -141,7 +171,15 @@ pub(super) fn build(blueprint: &Blueprint, catalog: &Catalog, scenario: &Scenari
 			);
 			let ports = def.ports.iter().map(|&def| Port { def, wire: None }).collect();
 			graph.index.insert(id, graph.nodes.len());
-			graph.nodes.push(Node { id, role, ports });
+			graph.nodes.push(Node {
+				id,
+				role,
+				ports,
+				inputs: Vec::new(),
+				outputs: Vec::new(),
+				belt_outputs: Vec::new(),
+				pipe_outputs: Vec::new(),
+			});
 		}
 		let (wires, links) = sheet_wires(sheet, catalog);
 		let base = graph.wires.len();
@@ -156,6 +194,9 @@ pub(super) fn build(blueprint: &Blueprint, catalog: &Catalog, scenario: &Scenari
 			}
 		}
 		graph.wires.extend(wires);
+	}
+	for node in &mut graph.nodes {
+		node.cache_wires();
 	}
 	graph
 }

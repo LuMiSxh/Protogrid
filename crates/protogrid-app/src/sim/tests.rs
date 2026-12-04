@@ -6,7 +6,7 @@ fn a_tick_conduit_line_lists_rates_or_what_a_stalled_lane_holds() {
 	let catalog = Catalog::default();
 	let carried = ConduitTick {
 		items: Vec::new(),
-		entered: BTreeMap::new(),
+		entered: BTreeMap::new().into(),
 	};
 	let rates = [("item_carbon", 7.56), ("item_iron_ore", 12.0)]
 		.into_iter()
@@ -32,7 +32,7 @@ fn a_tick_conduit_line_lists_rates_or_what_a_stalled_lane_holds() {
 				position: 1.0,
 			},
 		],
-		entered: BTreeMap::new(),
+		entered: BTreeMap::new().into(),
 	};
 	assert_eq!(
 		tick_conduit_line(&catalog, Layer::Belt, &held, &[]),
@@ -54,7 +54,7 @@ fn tick_markers_put_each_item_at_its_position() {
 				position: 0.5,
 			},
 		],
-		entered: BTreeMap::new(),
+		entered: BTreeMap::new().into(),
 	};
 	let found = tick_markers(&run, 0, &conduit);
 	assert_eq!(
@@ -83,7 +83,7 @@ fn tick_markers_follow_a_corner_that_turns_into_the_facility() {
 			carried("d", 1.0),
 			carried("e", 0.0),
 		],
-		entered: BTreeMap::new(),
+		entered: BTreeMap::new().into(),
 	};
 	let found = tick_markers(&run, 1, &conduit);
 	assert_eq!(

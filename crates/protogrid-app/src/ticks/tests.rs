@@ -1,6 +1,20 @@
 // SPDX-License-Identifier: MPL-2.0
 use super::*;
 
+use protogrid_core::sim::TickSim;
+
+#[test]
+fn rate_samples_are_spaced_by_ten_ticks() {
+	let (session, _) = crate::editor::bundled_session().expect("bundled catalog");
+	let blueprint = session.blueprint();
+	let sim = TickSim::new(blueprint, session.catalog(), blueprint.scenario());
+	let mut run = TickRun::new(sim);
+	for _ in 0..500 {
+		run.run(1);
+	}
+	assert_eq!(run.sample_count(), 51, "one sample per ten ticks, not per frame");
+}
+
 #[test]
 fn a_frame_owes_speed_times_elapsed_times_the_tick_rate_and_keeps_the_fraction() {
 	let mut pacer = Pacer::default();

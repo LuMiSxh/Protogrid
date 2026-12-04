@@ -4,6 +4,7 @@
 //! clock: the shell injects the elapsed seconds.
 
 use std::collections::{BTreeMap, VecDeque};
+use std::sync::Arc;
 
 use protogrid_core::catalog::{Catalog, ItemId};
 use protogrid_core::sim::{TICKS_PER_SECOND, TickSim, TickState};
@@ -13,6 +14,8 @@ use protogrid_core::{Blueprint, ConduitId, FacilityId, Scenario};
 pub const MAX_TICKS_PER_FRAME: u64 = 200;
 /// How many ticks back the measured rates look: ten seconds of game time.
 pub const RATE_WINDOW_TICKS: u64 = 500;
+/// How many ticks between rate samples: memory stays bounded without making the rate display coarse.
+const SAMPLE_INTERVAL_TICKS: u64 = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Speed {
@@ -117,7 +120,7 @@ struct Sample {
 	tick: u64,
 	facilities: BTreeMap<FacilityId, Counters>,
 	/// Items put onto each conduit so far.
-	conduits: BTreeMap<ConduitId, BTreeMap<ItemId, u64>>,
+	conduits: BTreeMap<ConduitId, Arc<BTreeMap<ItemId, u64>>>,
 }
 
 impl Sample {
@@ -139,7 +142,7 @@ impl Sample {
 			conduits: state
 				.conduits
 				.iter()
-				.map(|(&id, conduit)| (id, conduit.entered.clone()))
+				.map(|(&id, conduit)| (id, Arc::clone(&conduit.entered)))
 				.collect(),
 		}
 	}
@@ -195,7 +198,7 @@ impl TickRun {
 	pub fn update(&mut self, blueprint: &Blueprint, catalog: &Catalog, scenario: &Scenario) {
 		self.sim.update(blueprint, catalog, scenario);
 		self.state = self.sim.state();
-		self.sample();
+		self.sample(true);
 	}
 
 	pub fn state(&self) -> &TickState {
@@ -225,12 +228,21 @@ impl TickRun {
 		}
 		self.sim.run(ticks);
 		self.state = self.sim.state();
-		self.sample();
+		self.sample(false);
 	}
 
-	/// Records the state as a sample, replacing the newest one at the same tick, and drops the samples
-	/// older than the rate window.
-	fn sample(&mut self) {
+	/// Records the state as a sample when enough ticks passed, replacing the newest one at the same
+	/// tick, and drops the samples older than the rate window. `force` records an edit's state even
+	/// when the tick did not move, so rates measure across the edit.
+	fn sample(&mut self, force: bool) {
+		let due = force
+			|| self
+				.samples
+				.back()
+				.is_none_or(|last| self.state.tick.saturating_sub(last.tick) >= SAMPLE_INTERVAL_TICKS);
+		if !due {
+			return;
+		}
 		let sample = Sample::of(&self.state);
 		match self.samples.back_mut() {
 			Some(last) if last.tick == sample.tick => *last = sample,
@@ -244,6 +256,11 @@ impl TickRun {
 		{
 			self.samples.pop_front();
 		}
+	}
+
+	#[cfg(test)]
+	pub fn sample_count(&self) -> usize {
+		self.samples.len()
 	}
 
 	/// Plays what `elapsed` seconds owe while playing; true when ticks were played.

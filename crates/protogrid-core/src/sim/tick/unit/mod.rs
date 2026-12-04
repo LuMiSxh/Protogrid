@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 //! What each kind of facility does in one tick.
 
-use std::collections::VecDeque;
+mod activation;
+mod gas;
+mod passthrough;
 
 use super::machine::Machine;
 use super::pace::Pace;
@@ -10,6 +12,21 @@ use super::{ENVIRONMENT_WINDOW_TICKS, IDLE_AFTER_TICKS, Tally};
 use crate::catalog::{EnvironmentSpec, ItemId, Layer};
 use crate::sim::Status;
 use crate::sim::graph::Node;
+use activation::ActivationState;
+use gas::{GasState, consume_gas};
+use passthrough::PassthroughState;
+
+pub(super) fn activation_state(spec: crate::catalog::Activation) -> ActivationState {
+	ActivationState::new(spec)
+}
+
+pub(super) fn passthrough_state(spec: crate::catalog::Passthrough) -> PassthroughState {
+	PassthroughState::new(spec)
+}
+
+pub(super) fn gas_state(chosen: Option<ItemId>) -> GasState {
+	GasState::chosen(chosen)
+}
 
 #[derive(Debug)]
 pub(super) enum Kind {
@@ -209,14 +226,17 @@ impl Unit {
 				}
 			}
 			Kind::Bridge => {
-				for (port, wire) in node.ins() {
-					let across: Vec<usize> = node.across(port).into_iter().collect();
-					if let Some(item) = tracks[wire].head().cloned() {
-						let layer = tracks[wire].layer();
-						if hand_out(tracks, &across, &mut self.next_out, layer, &item) {
-							tracks[wire].pop_head();
-							self.tally.passed += 1;
-						}
+				for &(port, wire) in node.ins() {
+					let Some(into) = node.across(port) else {
+						continue;
+					};
+					let Some(item) = tracks[wire].head().cloned() else {
+						continue;
+					};
+					if tracks[into].accepts(&item) {
+						tracks[into].push(item);
+						tracks[wire].pop_head();
+						self.tally.passed += 1;
 					}
 				}
 			}
@@ -249,14 +269,13 @@ fn emit(
 	next: &mut HandOut,
 	tally: &mut Tally,
 ) -> bool {
-	let outs: Vec<usize> = node.outs().iter().map(|&(_, wire)| wire).collect();
 	let mut stalled = false;
 	for (item, layer, pace) in lanes {
 		pace.tick();
 		if !pace.ready() {
 			continue;
 		}
-		if hand_out(tracks, &outs, next, *layer, item) {
+		if hand_out(tracks, node.outs_on(*layer), next, *layer, item) {
 			pace.spend();
 			*tally.produced.entry(item.clone()).or_default() += 1;
 		} else {
@@ -299,173 +318,10 @@ fn aggregate(machines: &[Machine]) -> Status {
 }
 
 fn consume(node: &Node, tracks: &mut [Track], tally: &mut Tally) {
-	for (_, wire) in node.ins() {
+	for &(_, wire) in node.ins() {
 		if let Some(item) = tracks[wire].pop_head() {
 			*tally.consumed.entry(item).or_default() += 1;
 		}
-	}
-}
-
-/// A dedicated activation input, such as a transmuting unit's catalyst: the facility runs while it
-/// has received enough of the accepted item in the last minute.
-#[derive(Debug)]
-pub(super) struct ActivationState {
-	port: usize,
-	items: Vec<ItemId>,
-	min_rate: u8,
-	received: VecDeque<u64>,
-	last: Option<ItemId>,
-}
-
-impl ActivationState {
-	pub(super) fn new(spec: crate::catalog::Activation) -> Self {
-		Self {
-			port: usize::from(spec.port),
-			items: spec.items,
-			min_rate: spec.min_rate,
-			received: VecDeque::new(),
-			last: None,
-		}
-	}
-
-	fn item(&self) -> ItemId {
-		self.last
-			.clone()
-			.or_else(|| self.items.first().cloned())
-			.unwrap_or_else(|| ItemId(String::new()))
-	}
-
-	fn ready(&self, now: u64) -> bool {
-		let recent = self
-			.received
-			.iter()
-			.filter(|at| now.saturating_sub(**at) < ENVIRONMENT_WINDOW_TICKS);
-		recent.count() >= usize::from(self.min_rate)
-	}
-
-	/// Takes accepted catalyst at the activation port; a wrong item stays and jams that run.
-	fn consume(&mut self, node: &Node, tracks: &mut [Track], now: u64, tally: &mut Tally) {
-		self.received
-			.retain(|at| now.saturating_sub(*at) < ENVIRONMENT_WINDOW_TICKS);
-		let Some((_, wire)) = node.ins().into_iter().find(|(port, _)| *port == self.port) else {
-			return;
-		};
-		let Some(item) = tracks[wire].head().cloned() else {
-			return;
-		};
-		if !self.items.contains(&item) {
-			return;
-		}
-		tracks[wire].pop_head();
-		self.received.push_back(now);
-		self.last = Some(item.clone());
-		*tally.consumed.entry(item).or_default() += 1;
-	}
-}
-
-/// The materials a crucible forwards without reacting: one solid and up to two fluids.
-#[derive(Debug)]
-pub(super) struct PassthroughState {
-	solid: u8,
-	fluid: u8,
-	materials: Vec<(ItemId, Layer)>,
-	pending: Vec<(ItemId, Layer)>,
-}
-
-impl PassthroughState {
-	pub(super) fn new(spec: crate::catalog::Passthrough) -> Self {
-		Self {
-			solid: spec.solid,
-			fluid: spec.fluid,
-			materials: Vec::new(),
-			pending: Vec::new(),
-		}
-	}
-
-	/// Takes the head of each input that no machine wants, up to the material limits.
-	fn take(&mut self, node: &Node, tracks: &mut [Track], machines: &[Machine]) {
-		for (_, wire) in node.ins() {
-			let Some(item) = tracks[wire].head().cloned() else {
-				continue;
-			};
-			if machines.iter().any(|machine| machine.wants(&item)) {
-				continue;
-			}
-			let layer = tracks[wire].layer();
-			let limit = if layer == Layer::Belt {
-				self.solid
-			} else {
-				self.fluid
-			};
-			let known = self.materials.iter().any(|(held, _)| *held == item);
-			let distinct = self.materials.iter().filter(|(_, on)| *on == layer).count();
-			if !known && distinct >= usize::from(limit) {
-				continue;
-			}
-			tracks[wire].pop_head();
-			if !known {
-				self.materials.push((item.clone(), layer));
-			}
-			self.pending.push((item, layer));
-		}
-	}
-
-	/// Hands the pending materials on to an output of their layer.
-	fn give(&mut self, node: &Node, tracks: &mut [Track], next: &mut HandOut, tally: &mut Tally) {
-		let outs: Vec<usize> = node.outs().iter().map(|&(_, wire)| wire).collect();
-		let mut index = 0;
-		while let Some((item, layer)) = self.pending.get(index).cloned() {
-			if hand_out(tracks, &outs, next, layer, &item) {
-				self.pending.remove(index);
-				tally.passed += 1;
-			} else {
-				index += 1;
-			}
-		}
-	}
-}
-
-/// Takes every accepted gas at the head of the inputs and remembers when it arrived; a gas the
-/// environment does not accept stays on its run and jams it.
-/// A Gas Dispersing Unit's chosen gas, the gas currently dispersed and the arrivals that keep it on.
-#[derive(Debug, Default)]
-pub(super) struct GasState {
-	received: VecDeque<u64>,
-	chosen: Option<ItemId>,
-	gas: Option<ItemId>,
-}
-
-impl GasState {
-	pub(super) fn chosen(chosen: Option<ItemId>) -> Self {
-		Self {
-			chosen,
-			..Self::default()
-		}
-	}
-}
-
-fn consume_gas(
-	node: &Node,
-	tracks: &mut [Track],
-	spec: &EnvironmentSpec,
-	state: &mut GasState,
-	now: u64,
-	tally: &mut Tally,
-) {
-	state
-		.received
-		.retain(|at| now.saturating_sub(*at) < ENVIRONMENT_WINDOW_TICKS);
-	for (_, wire) in node.ins() {
-		let Some(item) = tracks[wire].head().cloned() else {
-			continue;
-		};
-		if !spec.accepts(&item) || state.chosen.as_ref().is_some_and(|chosen| *chosen != item) {
-			continue;
-		}
-		tracks[wire].pop_head();
-		state.received.push_back(now);
-		state.gas = Some(item.clone());
-		*tally.consumed.entry(item).or_default() += 1;
 	}
 }
 
@@ -479,7 +335,6 @@ fn pass_on(
 	next_out: &mut HandOut,
 ) -> u64 {
 	let ins = node.ins();
-	let outs: Vec<usize> = node.outs().iter().map(|&(_, wire)| wire).collect();
 	let mut moved = 0;
 	for step in 0..ins.len() {
 		let slot = (*next_in + step) % ins.len();
@@ -489,7 +344,7 @@ fn pass_on(
 		};
 		let allowed = only.is_none_or(|only| *only == item) && gate.as_deref().is_none_or(Pace::ready);
 		let layer = tracks[wire].layer();
-		if allowed && hand_out(tracks, &outs, next_out, layer, &item) {
+		if allowed && hand_out(tracks, node.outs_on(layer), next_out, layer, &item) {
 			tracks[wire].pop_head();
 			if let Some(gate) = gate.as_deref_mut() {
 				gate.spend();

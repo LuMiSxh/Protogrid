@@ -43,6 +43,7 @@ mod track;
 mod unit;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use serde::Serialize;
 
@@ -55,8 +56,8 @@ use crate::model::{Blueprint, Conduit, ConduitId, FacilityId};
 use machine::Machine;
 use pace::Pace;
 use track::{Segment, Track, tiles};
-use unit::{ActivationState, GasState, PassthroughState};
 use unit::{Kind, Unit};
+use unit::{activation_state, gas_state, passthrough_state};
 
 /// Ticks in one second of game time.
 pub const TICKS_PER_SECOND: u32 = 50;
@@ -111,7 +112,7 @@ pub struct ConduitTick {
 	pub items: Vec<CarriedItem>,
 	/// Items put on the run so far, per item. A run through an underground link is one run, so its
 	/// conduits share the count.
-	pub entered: BTreeMap<ItemId, u64>,
+	pub entered: Arc<BTreeMap<ItemId, u64>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -131,7 +132,9 @@ pub struct FacilityTick {
 	pub passed: u64,
 }
 
-/// Everything a caller needs to draw the simulation at one tick.
+/// Everything a caller needs to draw the simulation at one tick. It owns its items and counters,
+/// sharing only the cumulative run counts, so a caller can hold it while the simulation advances;
+/// build it once per frame, not per tick.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct TickState {
 	pub tick: u64,
@@ -196,30 +199,35 @@ impl TickSim {
 	pub fn step(&mut self) {
 		self.tracks.iter_mut().for_each(Track::advance);
 		self.tick += 1;
-		let active: BTreeMap<FacilityId, ItemId> = self
-			.graph
-			.nodes
-			.iter()
-			.zip(&self.units)
-			.filter_map(|(node, unit)| Some((node.id, unit.environment(self.tick)?.clone())))
-			.collect();
+		let active: BTreeMap<FacilityId, ItemId> = if self.environments.is_empty() {
+			BTreeMap::new()
+		} else {
+			self.graph
+				.nodes
+				.iter()
+				.zip(&self.units)
+				.filter_map(|(node, unit)| Some((node.id, unit.environment(self.tick)?.clone())))
+				.collect()
+		};
 		for (node, unit) in self.graph.nodes.iter().zip(&mut self.units) {
 			let ready: Vec<bool> = match &node.role {
-				Role::Machine { machines, .. } => machines
-					.iter()
-					.map(|spec| {
-						spec.environment.as_ref().is_none_or(|gas| {
-							active.iter().any(|(&provider, active_gas)| {
-								active_gas == gas
-									&& self
-										.environments
-										.get(&node.id)
-										.and_then(|by_gas| by_gas.get(gas))
-										.is_some_and(|providers| providers.contains(&provider))
+				Role::Machine { machines, .. } if machines.iter().any(|spec| spec.environment.is_some()) => {
+					machines
+						.iter()
+						.map(|spec| {
+							spec.environment.as_ref().is_none_or(|gas| {
+								active.iter().any(|(&provider, active_gas)| {
+									active_gas == gas
+										&& self
+											.environments
+											.get(&node.id)
+											.and_then(|by_gas| by_gas.get(gas))
+											.is_some_and(|providers| providers.contains(&provider))
+								})
 							})
 						})
-					})
-					.collect(),
+						.collect()
+				}
 				_ => Vec::new(),
 			};
 			unit.step(node, &mut self.tracks, self.tick, &ready);
@@ -282,9 +290,15 @@ impl TickSim {
 					});
 				}
 			}
+			let entered = Arc::new(track.entered.clone());
 			for (conduit, items) in items {
-				let entered = track.entered.clone();
-				conduits.insert(conduit, ConduitTick { items, entered });
+				conduits.insert(
+					conduit,
+					ConduitTick {
+						items,
+						entered: Arc::clone(&entered),
+					},
+				);
 			}
 		}
 		let facilities = self
@@ -449,7 +463,7 @@ fn unit_of(node: &graph::Node, blueprint: &Blueprint, catalog: &Catalog) -> Unit
 		Role::Sink => Kind::Sink,
 		Role::Environment(spec) => Kind::Environment {
 			spec: spec.clone(),
-			state: GasState::chosen(
+			state: gas_state(
 				blueprint
 					.facility(node.id)
 					.and_then(|(_, facility)| facility.settings.environment.clone()),
@@ -488,8 +502,8 @@ fn unit_of(node: &graph::Node, blueprint: &Blueprint, catalog: &Catalog) -> Unit
 						.zip(machines)
 						.map(|(recipe, spec)| Machine::new(recipe, &spec.outputs, spec.environment.clone()))
 						.collect(),
-					passthrough: passthrough.map(PassthroughState::new),
-					activation: activation.clone().map(ActivationState::new),
+					passthrough: passthrough.map(passthrough_state),
+					activation: activation.clone().map(activation_state),
 				}
 			}
 		}

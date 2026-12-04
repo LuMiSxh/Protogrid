@@ -13,6 +13,8 @@ use crate::sim::graph::{Lane, Node};
 pub(super) struct Machine {
 	recipe: RecipeDef,
 	layers: BTreeMap<ItemId, Layer>,
+	/// The aggregated product counts one craft adds, before the chance byproduct.
+	makes: Vec<(ItemId, u32)>,
 	pub inputs: BTreeMap<ItemId, u32>,
 	pub outputs: VecDeque<ItemId>,
 	duration: u32,
@@ -33,11 +35,16 @@ impl Machine {
 		let duration = (recipe.duration_seconds * f64::from(TICKS_PER_SECOND))
 			.round()
 			.max(1.0) as u32;
+		let mut makes: BTreeMap<ItemId, u32> = BTreeMap::new();
+		for stack in &recipe.outputs {
+			*makes.entry(stack.item.clone()).or_default() += stack.count;
+		}
 		Self {
 			layers: outputs
 				.iter()
 				.map(|lane| (lane.item.clone(), lane.layer))
 				.collect(),
+			makes: makes.into_iter().collect(),
 			recipe,
 			inputs: BTreeMap::new(),
 			outputs: VecDeque::new(),
@@ -166,23 +173,23 @@ impl Machine {
 		(self.byproduct + expected).floor().min(f64::from(extra.count)) as u32
 	}
 
-	/// What the next craft adds to the output buffer, per item.
-	fn craft_adds(&self) -> BTreeMap<ItemId, u32> {
-		let mut adds: BTreeMap<ItemId, u32> = BTreeMap::new();
-		for stack in &self.recipe.outputs {
-			*adds.entry(stack.item.clone()).or_default() += stack.count;
-		}
-		if let Some(extra) = &self.recipe.byproduct {
-			*adds.entry(extra.item.clone()).or_default() += self.byproduct_pending();
-		}
-		adds
-	}
-
 	/// Whether every item the next craft adds still fits its stack.
 	fn room(&self) -> bool {
-		self.craft_adds()
-			.iter()
-			.all(|(item, &count)| self.held_out(item) + count <= STACK_SIZE)
+		let extra = self
+			.recipe
+			.byproduct
+			.as_ref()
+			.map(|extra| (&extra.item, self.byproduct_pending()));
+		let fits = |item: &ItemId, count: u32| {
+			let extra = extra
+				.filter(|(extra, _)| *extra == item)
+				.map_or(0, |(_, count)| count);
+			self.held_out(item) + count + extra <= STACK_SIZE
+		};
+		self.makes.iter().all(|(item, count)| fits(item, *count))
+			&& extra.is_none_or(|(item, count)| {
+				self.makes.iter().any(|(made, _)| made == item) || self.held_out(item) + count <= STACK_SIZE
+			})
 	}
 
 	/// Whether an item of the recipe's inputs has room for one more on its stack.
@@ -209,7 +216,7 @@ impl Machine {
 	}
 
 	fn take_in(&mut self, node: &Node, tracks: &mut [Track]) {
-		for (_, wire) in node.ins() {
+		for &(_, wire) in node.ins() {
 			if tracks[wire].head().is_some_and(|item| self.wants(item))
 				&& let Some(item) = tracks[wire].pop_head()
 			{
@@ -281,11 +288,10 @@ impl Machine {
 	/// Hands out every product that finds a free output, one per output, so several buffered products
 	/// leave on their own belts in the same tick.
 	fn give_out(&mut self, node: &Node, tracks: &mut [Track], next: &mut HandOut) {
-		let outs: Vec<usize> = node.outs().iter().map(|&(_, wire)| wire).collect();
 		let mut index = 0;
 		while let Some(item) = self.outputs.get(index) {
 			let layer = self.layers.get(item).copied().unwrap_or(Layer::Belt);
-			if hand_out(tracks, &outs, next, layer, item) {
+			if hand_out(tracks, node.outs_on(layer), next, layer, item) {
 				self.outputs.remove(index);
 			} else {
 				index += 1;

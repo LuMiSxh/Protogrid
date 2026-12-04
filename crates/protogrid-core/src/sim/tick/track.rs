@@ -176,9 +176,9 @@ impl HandOut {
 	}
 }
 
-/// Puts `item` on the next run of `layer` among `outs` that takes it, starting after the one served
-/// last; each layer keeps its own hand-out position. This is how a splitter hands out evenly and how
-/// a machine gives several buffered products to several outputs in parallel.
+/// Puts `item` on the next run among `outs`, which must all be of `layer`, that takes it, starting
+/// after the one served last; each layer keeps its own hand-out position. This is how a splitter hands
+/// out evenly and how a machine gives several buffered products to several outputs in parallel.
 pub(super) fn hand_out(
 	tracks: &mut [Track],
 	outs: &[usize],
@@ -186,16 +186,11 @@ pub(super) fn hand_out(
 	layer: Layer,
 	item: &ItemId,
 ) -> bool {
-	let open: Vec<usize> = outs
-		.iter()
-		.copied()
-		.filter(|&wire| tracks[wire].layer() == layer)
-		.collect();
 	let next = next.of(layer);
-	for step in 0..open.len() {
-		let slot = (*next + step) % open.len();
-		if tracks[open[slot]].accepts(item) {
-			tracks[open[slot]].push(item.clone());
+	for step in 0..outs.len() {
+		let slot = (*next + step) % outs.len();
+		if tracks[outs[slot]].accepts(item) {
+			tracks[outs[slot]].push(item.clone());
 			*next = slot + 1;
 			return true;
 		}

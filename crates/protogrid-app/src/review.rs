@@ -5,6 +5,7 @@
 use protogrid_core::analysis::{Layout, Warning, analyze};
 use protogrid_core::calc::{Rates, SheetThroughput, sheet_throughput};
 use protogrid_core::catalog::{Catalog, Flow};
+use protogrid_core::sim::{Status, TickState};
 use protogrid_core::{ConduitEnd, FacilityId, Sheet, SheetId, Tile, power_report};
 use rune::{Color, El, ScrollSpec, TextStyle, col, el, icon, row};
 
@@ -94,14 +95,7 @@ fn warning_lines_of(warnings: &[Warning], sheet: &Sheet, catalog: &Catalog) -> V
 }
 
 fn describe(warning: &Warning, sheet: &Sheet, catalog: &Catalog) -> String {
-	let name = |facility: &FacilityId| {
-		let building = sheet
-			.facilities
-			.get(facility)
-			.and_then(|placed| catalog.building(&placed.building))
-			.map_or("Facility", |def| def.name.as_str());
-		format!("{building} #{}", facility.0)
-	};
+	let name = |facility: &FacilityId| facility_name(sheet, catalog, facility);
 	match warning {
 		Warning::Unpowered { facility } => format!("{} is outside power coverage", name(facility)),
 		Warning::NoRecipe { facility } => format!("{} has no recipe", name(facility)),
@@ -141,12 +135,65 @@ fn describe(warning: &Warning, sheet: &Sheet, catalog: &Catalog) -> String {
 	}
 }
 
+fn facility_name(sheet: &Sheet, catalog: &Catalog, facility: &FacilityId) -> String {
+	let building = sheet
+		.facilities
+		.get(facility)
+		.and_then(|placed| catalog.building(&placed.building))
+		.map_or("Facility", |def| def.name.as_str());
+	format!("{building} #{}", facility.0)
+}
+
+/// The warnings that only exist while the tick simulation runs: a facility starved, clogged, overfed,
+/// or waiting for its gas or activation input. Static analysis warnings stay in [`Report::lines`].
+pub fn sim_warnings(state: &TickState, sheet: &Sheet, catalog: &Catalog) -> Vec<Line> {
+	let mut lines = Vec::new();
+	for (&facility, tick) in &state.facilities {
+		let name = || facility_name(sheet, catalog, &facility);
+		let text = match &tick.status {
+			Status::Starved { missing } if missing.is_empty() => format!("{} is starved", name()),
+			Status::Starved { missing } => {
+				let items: Vec<&str> = missing.iter().map(|item| item_name(catalog, item)).collect();
+				format!("{} is starved, short of {}", name(), items.join(", "))
+			}
+			Status::Clogged => format!("{} is clogged", name()),
+			Status::Overfed => format!("{} is overfed", name()),
+			Status::Environment { gas } => {
+				format!(
+					"{} needs an active {} environment",
+					name(),
+					item_name(catalog, gas)
+				)
+			}
+			Status::Activation { item } => format!(
+				"{} needs {} on its activation port",
+				name(),
+				item_name(catalog, item)
+			),
+			_ => continue,
+		};
+		lines.push(Line {
+			text,
+			facilities: vec![facility],
+			tile: None,
+		});
+	}
+	lines
+}
+
 /// The report for the sheet on the canvas: power, flow, layout and warnings, in that order.
 pub fn view(s: &State) -> El {
 	let Some(report) = s.review.report() else {
 		return col().key("sheet-tab").grow(1.0);
 	};
 	let catalog = s.editor.catalog();
+	let mut lines = report.lines.clone();
+	if let Some(run) = s.editor.ticks() {
+		let session = s.editor.session();
+		if let Some(sheet) = session.blueprint().sheet(s.editor.sheet_id()) {
+			lines.extend(sim_warnings(run.state(), sheet, catalog));
+		}
+	}
 	let power = &report.power;
 	col()
 		.key("sheet-report")
@@ -186,7 +233,7 @@ pub fn view(s: &State) -> El {
 			),
 		))
 		.child(section("Layout", layout_body(&report.layout)))
-		.child(warnings(&report.lines))
+		.child(warnings(&lines))
 		.scroll(ScrollSpec::default())
 }
 
