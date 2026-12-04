@@ -2,6 +2,16 @@ name: Package
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Tag to release, e.g. v0.1.0; empty uses the workspace version"
+        required: false
+        type: string
+      release:
+        description: "Create the tag and GitHub release after the packages build"
+        required: true
+        type: boolean
+        default: true
   push:
     tags:
       - "v*"
@@ -93,12 +103,25 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)
     needs: package
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+
+      - name: Choose the tag
+        id: tag
+        shell: bash
+        run: |
+          tag="${{ inputs.version }}"
+          if [ -z "$tag" ]; then
+            tag="v$(awk -F'"' '/^version = / { print $2; exit }' Cargo.toml)"
+          fi
+          case "$tag" in v*) ;; *) tag="v$tag" ;; esac
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -106,5 +129,7 @@ jobs:
 
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.tag.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           files: dist/*
           generate_release_notes: true
