@@ -56,6 +56,19 @@ jobs:
         with:
           tool: cargo-packager@0.11.8
 
+      # cargo-packager 0.11.8 caches AppRun as 0764, and its plain cp under the runner's umask
+      # leaves 0744. appimagetool now refuses that, so prime the cached file executable instead.
+      - name: Prime the AppImage AppRun
+        if: runner.os == 'Linux'
+        run: |
+          tools="${XDG_CACHE_HOME:-$HOME/.cache}/.cargo-packager/AppImage"
+          mkdir -p "$tools"
+          if [ ! -f "$tools/AppRun-x86_64" ]; then
+            curl -fsSL -o "$tools/AppRun-x86_64" \
+              https://github.com/tauri-apps/binary-releases/releases/download/apprun-old/AppRun-x86_64
+          fi
+          chmod 755 "$tools/AppRun-x86_64"
+
       # build.rs embeds data/catalog.json and every sprite under assets/sprites into the binary, so a
       # checkout of this commit is the whole payload. cargo-packager adds the icon, the licence and
       # the sprite notice to the bundle.
