@@ -508,7 +508,7 @@ fn dragging_from_the_first_tile_extends_the_start_of_a_run() {
 }
 
 #[test]
-fn moving_a_facility_leaves_its_half_attached_conduit_in_place_and_frees_it() {
+fn moving_a_facility_carries_its_free_ended_run() {
 	let mut ed = pump_and_loader();
 	key(&mut ed, Key::Char('h'), NONE);
 	press(&mut ed, PUMP_PORT, Button::Primary, NONE);
@@ -520,7 +520,14 @@ fn moving_a_facility_leaves_its_half_attached_conduit_in_place_and_frees_it() {
 	drag(&mut ed, (5, 5), (5, 8), NONE);
 
 	let run = &ed.scene().conduits()[0];
-	assert_eq!(run.tiles, tiles(&[(7, 5), (8, 5), (9, 5)]));
+	assert_eq!(run.tiles, tiles(&[(7, 8), (8, 8), (9, 8)]));
+	let session = ed.session();
+	let sheet = session.blueprint().sheet(SHEET).expect("sheet");
+	let conduit = &sheet.conduits[&CONDUIT];
+	assert_eq!(
+		(conduit.from, conduit.to),
+		(Some(PortRef { facility: A, port: 0 }), None)
+	);
 }
 
 #[test]

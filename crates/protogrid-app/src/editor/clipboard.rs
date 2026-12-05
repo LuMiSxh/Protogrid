@@ -188,9 +188,9 @@ impl Editor {
 				connections,
 			)
 		} else {
-			let (ops, pasted) = self.move_selection(drag, dx, dy)?;
+			let (ops, pasted, connections) = self.move_selection(drag, dx, dy)?;
 			let conduits = self.moved_conduits(drag, dx, dy);
-			(ops, pasted, conduits, Vec::new())
+			(ops, pasted, conduits, connections)
 		};
 		ops.extend(self.turn_ops(drag));
 		Some(Pending {
@@ -250,8 +250,8 @@ impl Editor {
 			.conduits
 			.values()
 			.filter(|run| {
-				let moving = |end: Option<PortRef>| end.is_some_and(|port| drag.ids.contains(&port.facility));
-				moving(run.from) && moving(run.to)
+				let mut ports = run.ports();
+				ports.next().is_some() && run.ports().all(|port| drag.ids.contains(&port.facility))
 			})
 			.map(|run| ConduitGhost {
 				layer: run.layer,
@@ -348,11 +348,16 @@ impl Editor {
 	}
 
 	/// Moves the facilities, which carry the runs between them along. Any other selected run or run tile
-	/// is cut out and pasted at the new place, so it keeps no port.
-	fn move_selection(&self, drag: &Drag, dx: i32, dy: i32) -> Option<(Vec<Op>, usize)> {
+	/// is cut out and pasted at the new place, wired to any ports it lands on.
+	fn move_selection(&self, drag: &Drag, dx: i32, dy: i32) -> Option<(Vec<Op>, usize, Vec<Tile>)> {
 		let loose = self.loose_parts(drag);
 		let clip = self.shared.lock().copy_parts(&[], &loose).ok()?;
 		let pasted = clip.conduits.len();
+		let connections = if pasted > 0 {
+			self.moved_connections(drag, &clip, dx, dy)
+		} else {
+			Vec::new()
+		};
 		let mut ops = removal_ops(&loose);
 		if !drag.ids.is_empty() {
 			ops.push(Op::Move {
@@ -369,7 +374,31 @@ impl Editor {
 				clip,
 			});
 		}
-		Some((ops, pasted))
+		Some((ops, pasted, connections))
+	}
+
+	/// The tiles where a moved run would wire to a port once the drag lands: the sheet with the
+	/// dragged facilities already at their new place, so the preview matches the paste after the move.
+	fn moved_connections(&self, drag: &Drag, clip: &Clip, dx: i32, dy: i32) -> Vec<Tile> {
+		let session = self.shared.lock();
+		let Some(sheet) = session.blueprint().sheet(self.sheet) else {
+			return Vec::new();
+		};
+		let mut after = sheet.clone();
+		for &id in &drag.ids {
+			if let Some(facility) = after.facilities.get_mut(&id) {
+				facility.at = facility.at.shifted(dx, dy);
+			}
+		}
+		for part in &drag.parts {
+			if let ConduitPart::Line(id) = part {
+				after.conduits.remove(id);
+			}
+		}
+		clip.connections(&after, &self.catalog, dx, dy)
+			.into_iter()
+			.map(|connection| connection.tile)
+			.collect()
 	}
 
 	/// The parts of a drag that no moved facility carries: all but the runs whose ports are all on

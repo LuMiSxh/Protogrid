@@ -261,6 +261,45 @@ fn a_pasted_pipe_marks_and_wires_the_port_it_lands_on() {
 }
 
 #[test]
+fn moving_a_free_belt_between_two_ports_wires_both_ends() {
+	let mut ed = editor();
+	place_building(&mut ed, "protogrid_spawner", 2, 6);
+	place_building(&mut ed, "log_conditioner", 10, 7);
+	command(&mut ed, Command::ArmDraw(Layer::Belt));
+	draw_run(&mut ed, (3, 10), (10, 10));
+	command(&mut ed, Command::Cancel);
+	click(&mut ed, 6, 10, CMD);
+
+	hover(&mut ed, 6, 10);
+	press(&mut ed, px(6, 10), Button::Primary, NONE);
+	hover(&mut ed, 6, 6);
+	let connections = ed.ghost_connection_tiles();
+	assert!(
+		connections.contains(&Tile::new(3, 6)) && connections.contains(&Tile::new(10, 6)),
+		"both ports are marked: {connections:?}"
+	);
+	release(&mut ed);
+
+	let spawner = ed.scene().facility_at(Tile::new(2, 6)).expect("the spawner");
+	let conditioner = ed.scene().facility_at(Tile::new(10, 7)).expect("the conditioner");
+	let session = ed.session();
+	let sheet = session.blueprint().sheet(ed.sheet()).expect("sheet");
+	assert!(
+		sheet.conduits.values().any(|run| run.from
+			== Some(PortRef {
+				facility: spawner,
+				port: 0
+			})
+			&& run.to
+				== Some(PortRef {
+					facility: conditioner,
+					port: 0
+				})),
+		"the moved belt connects both ends"
+	);
+}
+
+#[test]
 fn rotating_a_paste_turns_the_ghost_and_not_the_copied_facility() {
 	let mut ed = editor();
 	place_building(&mut ed, "unloader_1", 10, 10);

@@ -410,6 +410,48 @@ fn selecting_the_tiles_of_a_run_into_a_building_left_behind_keeps_the_copied_end
 }
 
 #[test]
+fn moving_a_facility_carries_its_free_ended_run() {
+	let mut session = session();
+	let source = place_building(&mut session, "pump_1", Tile::new(5, 5), Rotation::Deg0);
+	let path = TilePath::new(tiles(&[(8, 6), (9, 6), (10, 6)])).expect("a path");
+	let draw = Op::Draw {
+		sheet: SHEET,
+		layer: Layer::Pipe,
+		from: Some(PortRef {
+			facility: source,
+			port: 0,
+		}),
+		to: None,
+		path,
+	};
+	let run = session.call(Origin::User, draw).expect("draws").conduits[0];
+
+	session
+		.call(
+			Origin::User,
+			Op::Move {
+				facilities: vec![source],
+				dx: 2,
+				dy: 3,
+			},
+		)
+		.expect("moves the pump");
+	let sheet = session.blueprint().sheet(SHEET).expect("sheet");
+	let conduit = &sheet.conduits[&run];
+	assert_eq!(conduit.path.tiles(), tiles(&[(10, 9), (11, 9), (12, 9)]));
+	assert_eq!(
+		(conduit.from, conduit.to),
+		(
+			Some(PortRef {
+				facility: source,
+				port: 0
+			}),
+			None
+		)
+	);
+}
+
+#[test]
 fn copying_a_splitter_leaves_its_cut_stubs_behind() {
 	let mut session = session();
 	let run = draw(&mut session, Layer::Pipe, &[(1, 1), (2, 1), (3, 1)]);

@@ -643,8 +643,13 @@ fn move_facilities(bp: &mut Blueprint, moving: &BTreeSet<FacilityId>, dx: i32, d
 	require_facilities(bp, moving)?;
 	for sheet in bp.sheets.values_mut() {
 		for conduit in sheet.conduits.values_mut() {
-			let carried = |end: Option<PortRef>| end.is_some_and(|port| moving.contains(&port.facility));
-			if carried(conduit.from) && carried(conduit.to) {
+			// A run follows when every wired end is on a moving facility; free ends do not hold it
+			// back. A run tied to a facility left behind stays and loses its moving end.
+			let carried = {
+				let mut ports = conduit.ports();
+				ports.next().is_some() && conduit.ports().all(|port| moving.contains(&port.facility))
+			};
+			if carried {
 				conduit.path = conduit.path.shifted(dx, dy);
 			} else {
 				conduit.detach(|port| moving.contains(&port.facility));

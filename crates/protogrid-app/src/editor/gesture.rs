@@ -210,6 +210,7 @@ impl Editor {
 
 	fn is_selected(&self, part: ConduitPart) -> bool {
 		self.selection.contains(part_item(part))
+			|| matches!(part, ConduitPart::Tile(id, _) if self.selection.contains(Item::Conduit(id)))
 	}
 
 	fn commit_tool(&mut self, mods: Mods) {
