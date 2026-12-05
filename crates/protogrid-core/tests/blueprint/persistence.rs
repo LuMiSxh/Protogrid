@@ -37,6 +37,59 @@ fn save_and_load_round_trip() {
 }
 
 #[test]
+fn an_invalid_document_opens_editable_and_turns_strict_once_fixed() {
+	let json = serde_json::json!({
+		"version": 1,
+		"catalog_version": "test@1",
+		"blueprint": {
+			"sheets": {
+				"1": {
+					"name": "main",
+					"w": 10,
+					"h": 10,
+					"facilities": {
+						"2": { "building": "crusher", "at": { "x": 0, "y": 0 }, "rotation": 0 },
+						"3": { "building": "bin", "at": { "x": 3, "y": 0 }, "rotation": 0 }
+					},
+					"conduits": {},
+					"comments": {}
+				}
+			},
+			"scenario": { "sources": {} },
+			"next_id": 3
+		}
+	})
+	.to_string();
+	let document = Document::from_json(&json).expect("parse");
+	let mut session = Session::open(catalog(), document).expect("an invalid document still opens");
+	assert_matches!(session.validation_error(), Some(Error::PortsTouch { .. }));
+
+	session
+		.call(
+			Origin::User,
+			Op::Move {
+				facilities: vec![FacilityId(3)],
+				dx: 2,
+				dy: 0,
+			},
+		)
+		.expect("a lenient session accepts the fix");
+	assert!(session.validation_error().is_none());
+
+	assert_matches!(
+		session.call(
+			Origin::User,
+			Op::Move {
+				facilities: vec![FacilityId(3)],
+				dx: -2,
+				dy: 0,
+			},
+		),
+		Err(Error::PortsTouch { .. })
+	);
+}
+
+#[test]
 fn a_sheet_margin_survives_save_and_load() {
 	let mut session = new_session();
 	session

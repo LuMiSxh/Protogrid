@@ -461,12 +461,13 @@ impl Editor {
 	}
 
 	pub fn new(shared: SharedSession, sheet: SheetId, viewport: [f32; 2]) -> Editor {
-		let (catalog, scene, bounds) = {
+		let (catalog, scene, bounds, error) = {
 			let session = shared.lock();
 			let catalog = session.shared_catalog();
 			let scene = Rc::new(Scene::build(session.blueprint(), &catalog, sheet));
 			let bounds = scene.bounds();
-			(catalog, scene, bounds)
+			let error = session.validation_error().map(|error| error.info());
+			(catalog, scene, bounds, error)
 		};
 		Editor {
 			shared,
@@ -494,7 +495,7 @@ impl Editor {
 			space: false,
 			keymap: Keymap::default(),
 			clipboard: None,
-			error: None,
+			error,
 			shown: [
 				Overlay::Underground,
 				Overlay::Gas,

@@ -132,6 +132,13 @@ fn describe(warning: &Warning, sheet: &Sheet, catalog: &Catalog) -> String {
 		Warning::MissingActivation { facility } => {
 			format!("{} has no activation input connected", name(facility))
 		}
+		Warning::DirectContact { first, second } => format!(
+			"{} port {} touches {} port {} without a belt or pipe",
+			name(&first.facility),
+			first.port,
+			name(&second.facility),
+			second.port
+		),
 	}
 }
 

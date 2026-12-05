@@ -166,6 +166,9 @@ pub fn stack(
 		let power_scene = Rc::clone(scene);
 		built.push(memo("power", revision, move || power(power_scene)));
 	}
+	// Placement and validation errors stay visible whatever the layer toggles say.
+	let invalid_scene = Rc::clone(scene);
+	built.push(memo("invalid", revision, move || invalid(invalid_scene)));
 	if shows(Overlay::Warnings) {
 		let warned = Rc::clone(scene);
 		built.push(memo("warnings", revision, move || warnings(warned)));
@@ -773,6 +776,15 @@ fn warnings(scene: Rc<Scene>) -> El {
 		scene.warned_conduits().fold(outlined, |shape, run| {
 			let (_, width) = conduit_style(run.layer);
 			shape.stroke(run.points.clone(), width + 2.0 * MARK, amber.alpha(0.45))
+		})
+	}))
+}
+
+/// A red outline on each facility a validation error names.
+fn invalid(scene: Rc<Scene>) -> El {
+	layer(canvas_with(move |_, _| {
+		scene.invalid().fold(Shape::new(), |shape, placed| {
+			ring(shape, rect_world(placed.rect), MARK, ui::colors().danger)
 		})
 	}))
 }

@@ -44,6 +44,9 @@ pub struct Session {
 	next_entry: u64,
 	/// A temporary region an agent is working in. It is neither saved nor undone.
 	focus: Option<(SheetId, Rect)>,
+	/// An invalid document opens in this mode so its errors can be fixed; an edit that makes the
+	/// blueprint valid turns it off again.
+	lenient: bool,
 }
 
 impl Session {
@@ -60,8 +63,10 @@ impl Session {
 			});
 		}
 		document.blueprint.migrate();
-		document.blueprint.validate(&catalog)?;
-		Ok(Self::with_blueprint(catalog, document.blueprint))
+		let lenient = document.blueprint.validate(&catalog).is_err();
+		let mut session = Self::with_blueprint(catalog, document.blueprint);
+		session.lenient = lenient;
+		Ok(session)
 	}
 
 	fn with_blueprint(catalog: Arc<Catalog>, blueprint: Blueprint) -> Self {
@@ -72,12 +77,14 @@ impl Session {
 			redo: Vec::new(),
 			next_entry: 0,
 			focus: None,
+			lenient: false,
 		}
 	}
 
 	/// Applies `op` atomically: on error nothing changes. Clears the redo history.
 	pub fn call(&mut self, origin: Origin, op: Op) -> Result<Outcome> {
 		let (work, outcome) = self.trial(&op)?;
+		self.lenient = work.validate(&self.catalog).is_err();
 		self.install(origin, op, work);
 		Ok(outcome)
 	}
@@ -90,6 +97,7 @@ impl Session {
 		F: FnMut(&Outcome) -> std::result::Result<Option<Op>, E>,
 	{
 		let (work, outcome, ops) = self.trial_incremental(&mut next)?;
+		self.lenient = work.validate(&self.catalog).is_err();
 		self.install(origin, Op::Batch { ops }, work);
 		Ok(outcome)
 	}
@@ -140,14 +148,16 @@ impl Session {
 			created = op
 				.apply(&self.catalog, &mut work)
 				.map_err(|error| E::from(error.in_batch(index)))?;
-			match work.validate(&self.catalog) {
-				Ok(()) => pending = None,
-				Err(
-					error @ (Error::DepotNeedsBus { .. }
-					| Error::DepotFacesBus { .. }
-					| Error::DepotSectionNeedsLink { .. }),
-				) => pending = Some(error.in_batch(index)),
-				Err(error) => return Err(E::from(error.in_batch(index))),
+			if !self.lenient {
+				match work.validate(&self.catalog) {
+					Ok(()) => pending = None,
+					Err(
+						error @ (Error::DepotNeedsBus { .. }
+						| Error::DepotFacesBus { .. }
+						| Error::DepotSectionNeedsLink { .. }),
+					) => pending = Some(error.in_batch(index)),
+					Err(error) => return Err(E::from(error.in_batch(index))),
+				}
 			}
 			outcome.absorb(created.clone());
 			applied.push(op);
@@ -170,16 +180,18 @@ impl Session {
 					let applied = op
 						.apply(&self.catalog, &mut work)
 						.map_err(|error| error.in_batch(index))?;
-					match work.validate(&self.catalog) {
-						Ok(()) => pending = None,
-						Err(
-							error @ (Error::DepotNeedsBus { .. }
-							| Error::DepotFacesBus { .. }
-							| Error::DepotSectionNeedsLink { .. }),
-						) => {
-							pending = Some(error.in_batch(index));
+					if !self.lenient {
+						match work.validate(&self.catalog) {
+							Ok(()) => pending = None,
+							Err(
+								error @ (Error::DepotNeedsBus { .. }
+								| Error::DepotFacesBus { .. }
+								| Error::DepotSectionNeedsLink { .. }),
+							) => {
+								pending = Some(error.in_batch(index));
+							}
+							Err(error) => return Err(error.in_batch(index)),
 						}
-						Err(error) => return Err(error.in_batch(index)),
 					}
 					outcome.absorb(applied);
 				}
@@ -190,7 +202,9 @@ impl Session {
 			}
 			_ => {
 				let outcome = op.apply(&self.catalog, &mut work)?;
-				work.validate(&self.catalog)?;
+				if !self.lenient {
+					work.validate(&self.catalog)?;
+				}
 				outcome
 			}
 		};
@@ -229,6 +243,11 @@ impl Session {
 
 	pub fn blueprint(&self) -> &Blueprint {
 		&self.blueprint
+	}
+
+	/// Why the blueprint would be rejected, or `None` when it is valid.
+	pub fn validation_error(&self) -> Option<Error> {
+		self.blueprint.validate(&self.catalog).err()
 	}
 
 	pub fn catalog(&self) -> &Catalog {

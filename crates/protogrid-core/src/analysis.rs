@@ -46,6 +46,8 @@ pub enum Warning {
 	EnvironmentUnfed { facility: FacilityId },
 	/// A facility whose dedicated activation port has no conduit.
 	MissingActivation { facility: FacilityId },
+	/// Two production ports that touch without a belt, pipe or support unit between them.
+	DirectContact { first: PortRef, second: PortRef },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -90,6 +92,7 @@ pub fn analyze(sheet: &Sheet, catalog: &Catalog) -> Analysis {
 		power_warnings(&power),
 		facility_warnings(sheet, catalog, &touching),
 		environment_warnings(sheet, catalog, &touching),
+		direct_contact_warnings(sheet, catalog),
 		feed_warnings(sheet, catalog),
 		dangling_warnings(sheet),
 	]
@@ -331,6 +334,24 @@ pub fn touching_links(sheet: &Sheet, catalog: &Catalog) -> Vec<(PortRef, PortRef
 	}
 	links.sort_unstable();
 	links
+}
+
+/// Every direct touch between production ports; supports and underground ends are allowed to touch.
+fn direct_contact_warnings(sheet: &Sheet, catalog: &Catalog) -> Vec<Warning> {
+	touching_links(sheet, catalog)
+		.into_iter()
+		.filter(|(first, second)| {
+			let direct = |port: PortRef| {
+				sheet
+					.facilities
+					.get(&port.facility)
+					.and_then(|facility| catalog.building(&facility.building))
+					.is_some_and(|def| def.joins_directly())
+			};
+			!direct(*first) && !direct(*second)
+		})
+		.map(|(first, second)| Warning::DirectContact { first, second })
+		.collect()
 }
 
 /// A conduit into a facility whose recipe takes nothing the conduit carries. An item the catalog does

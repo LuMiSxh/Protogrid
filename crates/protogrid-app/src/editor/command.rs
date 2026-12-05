@@ -537,17 +537,20 @@ impl Editor {
 
 	fn changed(&mut self) {
 		self.revision += 1;
-		self.error = None;
 		self.fall_back_to_first_sheet();
 		// Ids captured by a running box or drag may be gone or moved.
 		if !matches!(self.gesture, Gesture::Idle | Gesture::Pan { .. }) {
 			self.gesture = Gesture::Idle;
 		}
-		self.scene = Rc::new(Scene::build(
-			self.shared.lock().blueprint(),
-			&self.catalog,
-			self.sheet,
-		));
+		let (scene, error) = {
+			let session = self.shared.lock();
+			(
+				Rc::new(Scene::build(session.blueprint(), &self.catalog, self.sheet)),
+				session.validation_error().map(|error| error.info()),
+			)
+		};
+		self.scene = scene;
+		self.error = error;
 		let scene = Rc::clone(&self.scene);
 		self.selection.retain(|item| match item {
 			Item::Facility(id) => scene.get(id).is_some(),

@@ -584,7 +584,7 @@ impl AgentTools {
 			},
 			ToolSpec {
 				name: "apply_ops",
-				description: "Applies ops as one atomic, undoable step; nothing changes if any is rejected. Each op is an object tagged by \"op\"; unknown fields and unknown refs are rejected. \
+				description: "Applies ops as one atomic, undoable step; nothing changes if any is rejected. An invalid blueprint (for example one saved before a validation rule was added) opens editable so its errors can be fixed; while it is invalid, a successful apply returns an `issues` list. Each op is an object tagged by \"op\"; unknown fields and unknown refs are rejected. \
 					Any op that creates something may add \"ref\":\"name\"; later ops in the same batch use that name wherever an id is expected, e.g. {\"op\":\"place\",...,\"ref\":\"s\"} then {\"op\":\"configure\",\"facility\":\"s\",...}. ref works on place/insert (facility), draw/connect/auto_connect (conduit), add_comment (comment) and add_sheet (sheet). \
 					Sheets: add_sheet {name,w,h}, resize_sheet {sheet,w,h,margin}, rename_sheet {sheet,name}, set_sheet_depot {sheet,enabled}, remove_sheet {sheet}. \
 					Facilities: place {sheet,building,at,rotation,recipe?}, insert {conduit,building,at,rotation} to drop a bridge/splitter/converger/control port onto a belt or pipe, move {facilities,dx,dy}, rotate {facility,rotation}, delete {facilities,conduits} (attached conduits go with a facility; either list may be empty), set_recipe {facility,recipe|null}, set_recipes {facility,recipes}, set_variant {facility,building}, configure {facility,settings}, set_storage_mode {facility,mode}, set_port_item {facility,port,item|null}, set_source_rate {facility,rate|null}, set_prime {facility,prime:{item,count}|null}, set_formation_kind {facility,slot,kind}. Rotation is 0, 90, 180 or 270. \
@@ -886,11 +886,20 @@ impl AgentTools {
 		let mut session = self.shared.lock();
 		let outcome = session.call_incremental(Origin::Agent, |created| batch.next(created))?;
 		let entry = latest_entry(&session);
+		let issues = session
+			.blueprint()
+			.validate(session.catalog())
+			.err()
+			.map(|error| ToolError::from(error).to_issue());
 		let created = serde_json::to_value(&outcome).map_err(Error::from)?;
 		let revision = self
 			.shared
 			.record(Step::Applied { entry }, Change::Applied(outcome));
-		Ok(json!({ "created": created, "revision": revision }))
+		let mut answer = json!({ "created": created, "revision": revision });
+		if let Some(issue) = issues {
+			answer["issues"] = json!([issue]);
+		}
+		Ok(answer)
 	}
 
 	fn check_ops(&self, args: OpsArgs) -> Result<Value, ToolError> {

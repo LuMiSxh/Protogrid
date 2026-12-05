@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use protogrid_core::Settings;
 use protogrid_core::catalog::{BuildingId, FormationKind, RecipeId};
-use protogrid_core::{Op, Origin, PortRef, Session, SheetId, TilePath};
+use protogrid_core::{Document, Op, Origin, PortRef, Session, SheetId, TilePath};
 
 use super::*;
 
@@ -112,6 +112,38 @@ fn a_conduit_unit_takes_the_layer_of_its_control_port_or_ports_and_other_facilit
 	assert_eq!(unit_layer("log_pipe_conditioner"), Some(Layer::Pipe));
 	assert_eq!(unit_layer("log_splitter"), Some(Layer::Belt));
 	assert_eq!(unit_layer("furnance_1"), None);
+}
+
+#[test]
+fn direct_production_contacts_are_marked_invalid() {
+	let catalog = Arc::new(Catalog::bundled().expect("bundled catalog parses"));
+	let json = serde_json::json!({
+		"version": 1,
+		"catalog_version": catalog.version.clone(),
+		"blueprint": {
+			"sheets": {
+				"1": {
+					"name": "main",
+					"w": 20,
+					"h": 20,
+					"facilities": {
+						"2": { "building": "furnance_1", "at": { "x": 5, "y": 5 }, "rotation": 0 },
+						"3": { "building": "furnance_1", "at": { "x": 5, "y": 8 }, "rotation": 0 }
+					},
+					"conduits": {},
+					"comments": {}
+				}
+			},
+			"scenario": { "sources": {} },
+			"next_id": 3
+		}
+	})
+	.to_string();
+	let document = Document::from_json(&json).expect("parse");
+	let session = Session::open(Arc::clone(&catalog), document).expect("invalid opens");
+	let scene = Scene::build(session.blueprint(), &catalog, SHEET);
+	let invalid: Vec<FacilityId> = scene.invalid().map(|placed| placed.id).collect();
+	assert_eq!(invalid, [FacilityId(2), FacilityId(3)]);
 }
 
 #[test]

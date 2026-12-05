@@ -10,8 +10,8 @@ use protogrid_core::catalog::{
 	BuildingDef, Catalog, EnvironmentSpec, FormationKind, ItemId, Layer, Logistics, Rarity, RecipeId,
 };
 use protogrid_core::{
-	Blueprint, CommentId, Conduit, ConduitId, Facility, FacilityId, Placement, PortPlacement, PortRef, Rect,
-	Rotation, SheetId, Tile, Underground, power_report,
+	Blueprint, CommentId, Conduit, ConduitId, DiagnosticTarget, Facility, FacilityId, Placement,
+	PortPlacement, PortRef, Rect, Rotation, SheetId, Tile, Underground, power_report,
 };
 
 use crate::camera::{MAX_GRID, TILE, WorldRect, rect_world, tile_at, tile_rect};
@@ -153,6 +153,8 @@ pub struct Scene {
 	/// Facilities and conduits that a warning names.
 	warned_facilities: BTreeSet<FacilityId>,
 	warned_conduits: BTreeSet<ConduitId>,
+	/// Facilities a validation error names, including every production-to-production port contact.
+	invalid: BTreeSet<FacilityId>,
 	/// Underground pairs as the world centres of their two ports.
 	undergrounds: Vec<[[f32; 2]; 2]>,
 	/// The array areas the sheet's forges project.
@@ -174,6 +176,7 @@ impl Default for Scene {
 			unpowered: BTreeSet::new(),
 			warned_facilities: BTreeSet::new(),
 			warned_conduits: BTreeSet::new(),
+			invalid: BTreeSet::new(),
 			undergrounds: Vec::new(),
 			arrays: Vec::new(),
 			bounds: Rect {
@@ -243,6 +246,24 @@ impl Scene {
 		let warnings = analysis.warnings;
 		let warned_facilities = warnings.iter().flat_map(facilities_named).collect();
 		let warned_conduits = warnings.iter().filter_map(conduit_named).collect();
+		let mut invalid: BTreeSet<FacilityId> = blueprint
+			.validate(catalog)
+			.err()
+			.into_iter()
+			.flat_map(|error| error.targets())
+			.filter_map(|target| match target {
+				DiagnosticTarget::Facility(id) => Some(id),
+				DiagnosticTarget::Port(port) => Some(port.facility),
+				_ => None,
+			})
+			.collect();
+		invalid.extend(
+			warnings
+				.iter()
+				.filter(|warning| matches!(warning, Warning::DirectContact { .. }))
+				.flat_map(facilities_named),
+		);
+		invalid.retain(|id| slot.contains_key(id));
 		let buckets = index(&facilities);
 		Scene {
 			facilities,
@@ -253,6 +274,7 @@ impl Scene {
 			unpowered: power_report(sheet, catalog).unpowered,
 			warned_facilities,
 			warned_conduits,
+			invalid,
 			undergrounds,
 			arrays,
 			bounds: Rect {
@@ -343,6 +365,11 @@ impl Scene {
 	/// The facilities that a warning names.
 	pub fn warned_facilities(&self) -> impl Iterator<Item = &Placed> + '_ {
 		self.warned_facilities.iter().filter_map(|&id| self.get(id))
+	}
+
+	/// The facilities a validation error names.
+	pub fn invalid(&self) -> impl Iterator<Item = &Placed> + '_ {
+		self.invalid.iter().filter_map(|&id| self.get(id))
 	}
 
 	/// The conduits that a warning names.
@@ -544,6 +571,7 @@ pub(crate) fn facilities_named(warning: &Warning) -> Vec<FacilityId> {
 			vec![*facility]
 		}
 		Warning::EnvironmentOverlap { first, second } => vec![*first, *second],
+		Warning::DirectContact { first, second } => vec![first.facility, second.facility],
 		Warning::DanglingEnd { .. } => Vec::new(),
 	}
 }
