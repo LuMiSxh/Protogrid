@@ -15,8 +15,8 @@ pub(in crate::sim::tick) struct ActivationState {
 	port: usize,
 	items: Vec<ItemId>,
 	min_rate: u8,
-	/// The catalyst it takes a minute, so a feed faster than the minimum backs up instead of being
-	/// consumed.
+	/// The most it takes a minute; the feed backs up beyond this, while only [`min_rate`] keeps it
+	/// running.
 	pace: Pace,
 	received: VecDeque<u64>,
 	last: Option<ItemId>,
@@ -31,7 +31,7 @@ impl ActivationState {
 			port: usize::from(spec.port),
 			items: spec.items,
 			min_rate: spec.min_rate,
-			pace: Pace::new(f64::from(spec.min_rate)),
+			pace: Pace::new(f64::from(spec.max_rate)),
 			received: VecDeque::new(),
 			last: None,
 			last_ready: None,
@@ -66,7 +66,7 @@ impl ActivationState {
 	}
 
 	/// Takes the catalyst it is due at the activation port; a wrong item stays and jams that run, and
-	/// a feed faster than the minimum backs up.
+	/// a feed faster than [`max_rate`] backs up.
 	pub(super) fn consume(&mut self, node: &Node, tracks: &mut [Track], now: u64, tally: &mut Tally) {
 		self.pace.tick();
 		self.received

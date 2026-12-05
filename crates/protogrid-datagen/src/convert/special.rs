@@ -38,19 +38,21 @@ pub(super) fn environment_of(id: &str) -> Option<EnvironmentSpec> {
 }
 
 /// A dedicated catalyst input: the transmuting units need one special gas, apart from their recipe.
-/// The forges of luminance take 6 Xiragen a minute to run, whatever arrays they project: checked
-/// in game, both the single and the Bipolar forge.
+/// The forges of luminance take 6 Xiragen a minute to run but burn up to 30, whatever arrays they
+/// project: checked in game, both the single and the Bipolar forge. The transmuting units take their
+/// catalyst at the minimum rate the rules give.
 pub(super) fn activation_of(id: &str) -> Option<Activation> {
-	let (items, port) = match id {
-		"transmuter_1" => (vec![ItemId("item_liquid_xiranite".to_owned())], 2),
-		"transmuter_2" => (vec![ItemId("item_gas_xiranite".to_owned())], 2),
-		"magic_spawner_1" | "magic_spawner_2" => (vec![ItemId("item_gas_xiranite".to_owned())], 0),
+	let (items, port, max_rate) = match id {
+		"transmuter_1" => (vec![ItemId("item_liquid_xiranite".to_owned())], 2, 6),
+		"transmuter_2" => (vec![ItemId("item_gas_xiranite".to_owned())], 2, 6),
+		"magic_spawner_1" | "magic_spawner_2" => (vec![ItemId("item_gas_xiranite".to_owned())], 0, 30),
 		_ => return None,
 	};
 	Some(Activation {
 		port,
 		items,
 		min_rate: 6,
+		max_rate,
 	})
 }
 

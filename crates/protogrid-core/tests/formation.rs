@@ -81,6 +81,7 @@ fn the_bundled_catalog_equips_the_forges_with_arrays_and_a_xiragen_activation() 
 		let activation = def.activation.as_ref().expect("activation");
 		assert_eq!(activation.port, 0);
 		assert_eq!(activation.min_rate, 6);
+		assert_eq!(activation.max_rate, 30);
 		assert_eq!(activation.items.len(), 1);
 	}
 	assert_eq!(

@@ -254,24 +254,57 @@ fn a_belt_that_dead_ends_inside_an_array_holds_its_items_until_they_convert() {
 }
 
 #[test]
-fn a_forge_takes_only_the_six_a_minute_its_activation_needs() {
+fn a_forge_burns_the_feed_up_to_thirty_a_minute() {
 	let mut rig = Rig::new();
 	let forge = rig.place_at("magic_spawner_1", (10, 20));
 	let gas = rig.place_at("protogrid_spawner", (12, 17));
 	pipe(&mut rig.session, gas, forge);
 
-	// The Spawner offers thirty a minute; the forge should take only its activation minimum, leaving
-	// the rest to back up on the pipe.
-	let mut sim = rig.ticks(&[(gas, XIRAGEN, 30.0)]);
+	// The Spawner offers sixty a minute; the forge takes its thirty and leaves the rest to back up.
+	let mut sim = rig.ticks(&[(gas, XIRAGEN, 60.0)]);
 	sim.run(WARM_UP);
 	let before = consumed(&sim, forge, XIRAGEN);
 	sim.run(WINDOW);
 	let after = consumed(&sim, forge, XIRAGEN);
 	let rate = (after - before) as f64 / (WINDOW as f64 / (60.0 * f64::from(TICKS_PER_SECOND)));
 	assert!(
-		(rate - 6.0).abs() <= 1.0,
-		"the forge took {rate} a minute, not its six"
+		(rate - 30.0).abs() <= 1.0,
+		"the forge burned {rate} a minute, not its thirty"
 	);
+}
+
+#[test]
+fn a_forge_takes_a_feed_below_thirty_in_full() {
+	let mut rig = Rig::new();
+	let forge = rig.place_at("magic_spawner_1", (10, 20));
+	let gas = rig.place_at("protogrid_spawner", (12, 17));
+	pipe(&mut rig.session, gas, forge);
+
+	let mut sim = rig.ticks(&[(gas, XIRAGEN, 12.0)]);
+	sim.run(WARM_UP);
+	let before = consumed(&sim, forge, XIRAGEN);
+	sim.run(WINDOW);
+	let after = consumed(&sim, forge, XIRAGEN);
+	let rate = (after - before) as f64 / (WINDOW as f64 / (60.0 * f64::from(TICKS_PER_SECOND)));
+	assert!(
+		(rate - 12.0).abs() <= 1.0,
+		"the forge burned {rate} a minute of twelve"
+	);
+}
+
+#[test]
+fn a_forge_below_six_a_minute_reads_inactive() {
+	let mut rig = Rig::new();
+	let forge = rig.place_at("magic_spawner_1", (10, 20));
+	let gas = rig.place_at("protogrid_spawner", (12, 17));
+	pipe(&mut rig.session, gas, forge);
+
+	let mut sim = rig.ticks(&[(gas, XIRAGEN, 4.0)]);
+	sim.run(WARM_UP);
+	assert!(matches!(
+		sim.state().facilities[&forge].status,
+		Status::Activation { .. }
+	));
 }
 
 /// A pipe between two ports over the given tiles.
@@ -292,7 +325,7 @@ fn pipe_path(session: &mut Session, from: (FacilityId, usize), to: (FacilityId, 
 }
 
 #[test]
-fn a_pipe_conditioner_at_thirty_still_feeds_a_forge_only_six() {
+fn a_pipe_conditioner_at_thirty_feeds_a_forge_thirty() {
 	for building in ["magic_spawner_1", "magic_spawner_2"] {
 		let mut rig = Rig::new();
 		let forge = rig.place_at(building, (10, 20));
@@ -337,8 +370,8 @@ fn a_pipe_conditioner_at_thirty_still_feeds_a_forge_only_six() {
 		let after = consumed(&sim, forge, XIRAGEN);
 		let rate = (after - before) as f64 / (WINDOW as f64 / (60.0 * f64::from(TICKS_PER_SECOND)));
 		assert!(
-			(rate - 6.0).abs() <= 1.0,
-			"{building} took {rate} a minute behind a thirty a minute conditioner"
+			(rate - 30.0).abs() <= 1.0,
+			"{building} burned {rate} a minute behind a thirty a minute conditioner"
 		);
 	}
 }
@@ -349,13 +382,13 @@ fn rebuilding_the_simulation_keeps_the_activation_credit() {
 	let forge = rig.place_at("magic_spawner_1", (10, 20));
 	let gas = rig.place_at("protogrid_spawner", (12, 17));
 	pipe(&mut rig.session, gas, forge);
-	let scenario = rig.scenario(&[(gas, XIRAGEN, 30.0)]);
+	let scenario = rig.scenario(&[(gas, XIRAGEN, 60.0)]);
 
 	let mut sim = TickSim::new(rig.session.blueprint(), rig.session.catalog(), &scenario);
 	sim.run(WARM_UP);
 	let before = consumed(&sim, forge, XIRAGEN);
 	// The app rebuilds the simulation on every edit; replaying edits must not hand the forge a fresh
-	// credit and let it burn the feed faster than its six a minute.
+	// credit and let it burn the feed faster than its thirty a minute.
 	for _ in 0..(WINDOW / 50) {
 		sim.update(rig.session.blueprint(), rig.session.catalog(), &scenario);
 		sim.run(50);
@@ -363,7 +396,7 @@ fn rebuilding_the_simulation_keeps_the_activation_credit() {
 	let after = consumed(&sim, forge, XIRAGEN);
 	let rate = (after - before) as f64 / (WINDOW as f64 / (60.0 * f64::from(TICKS_PER_SECOND)));
 	assert!(
-		(rate - 6.0).abs() <= 1.0,
-		"the forge took {rate} a minute across the edits"
+		(rate - 30.0).abs() <= 1.0,
+		"the forge burned {rate} a minute across the edits"
 	);
 }

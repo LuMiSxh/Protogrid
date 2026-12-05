@@ -1154,7 +1154,8 @@
         "items": [
           "item_gas_xiranite"
         ],
-        "min_rate": 6
+        "min_rate": 6,
+        "max_rate": 30
       },
       "formation_slots": [
         "North"
@@ -1185,7 +1186,8 @@
         "items": [
           "item_gas_xiranite"
         ],
-        "min_rate": 6
+        "min_rate": 6,
+        "max_rate": 30
       },
       "formation_slots": [
         "North",
@@ -2487,7 +2489,8 @@
         "items": [
           "item_liquid_xiranite"
         ],
-        "min_rate": 6
+        "min_rate": 6,
+        "max_rate": 6
       }
     },
     "transmuter_2": {
@@ -2563,7 +2566,8 @@
         "items": [
           "item_gas_xiranite"
         ],
-        "min_rate": 6
+        "min_rate": 6,
+        "max_rate": 6
       }
     },
     "udpipe_loader_1": {

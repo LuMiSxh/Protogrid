@@ -177,12 +177,14 @@ impl EnvironmentSpec {
 }
 
 /// A dedicated activation input: the facility only runs while it receives one of `items` at
-/// `min_rate` items a minute through `port` (an index into [`BuildingDef::ports`]).
+/// `min_rate` items a minute through `port` (an index into [`BuildingDef::ports`]), and takes at
+/// most `max_rate` a minute there; the rest backs up on the feed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Activation {
 	pub port: u8,
 	pub items: Vec<ItemId>,
 	pub min_rate: u8,
+	pub max_rate: u8,
 }
 
 impl Activation {

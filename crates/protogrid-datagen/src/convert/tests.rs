@@ -277,13 +277,18 @@ fn the_bundled_catalog_carries_the_wiki_behaviour() {
 	);
 
 	let transmuter = building(&catalog, "transmuter_1");
-	assert_eq!(transmuter.activation.as_ref().expect("activation").port, 2);
+	let activation = transmuter.activation.as_ref().expect("activation");
+	assert_eq!(
+		(activation.port, activation.min_rate, activation.max_rate),
+		(2, 6, 6)
+	);
 
 	// The forge projects its array north and takes Xiragen from the west, as the gameheads capture
 	// and the game show; AKEData lists the port on the north side.
 	let forge = building(&catalog, "magic_spawner_1");
 	assert_eq!(forge.formation_slots.as_deref(), Some(&[Side::North][..]));
 	assert_eq!(forge.ports[0].side, Side::West);
+	assert_eq!(forge.activation.as_ref().expect("activation").max_rate, 30);
 
 	let recipe = catalog
 		.recipe(&RecipeId("gas_reactor_gas_copper_enr2_1".into()))
