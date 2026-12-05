@@ -90,12 +90,12 @@ fn kind_letter(kind: FormationKind) -> char {
 	}
 }
 
-/// The display name of a formation kind.
+/// The display name of a formation kind, as the game names the array it makes.
 pub fn kind_name(kind: FormationKind) -> &'static str {
 	match kind {
-		FormationKind::Luminous => "Luminous",
-		FormationKind::Turbid => "Turbid",
-		FormationKind::Equilibrium => "Equilibrium",
+		FormationKind::Luminous => "L-Array",
+		FormationKind::Turbid => "T-Array",
+		FormationKind::Equilibrium => "E-Array",
 	}
 }
 

@@ -216,6 +216,13 @@ pub struct FacilityTick {
 	pub storage: BTreeMap<ItemId, u32>,
 }
 
+/// The tick each array area last converted at, named by its top-left tile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct ArrayPulse {
+	pub area: Tile,
+	pub at: u64,
+}
+
 /// Everything a caller needs to draw the simulation at one tick. It owns its items and counters,
 /// sharing only the cumulative run counts, so a caller can hold it while the simulation advances;
 /// build it once per frame, not per tick.
@@ -228,6 +235,9 @@ pub struct TickState {
 	pub environments: BTreeMap<FacilityId, ItemId>,
 	/// The shared pool's stock and flows.
 	pub depot: DepotTick,
+	/// Every array area that has converted, and the tick it last did.
+	#[serde(default, skip_serializing_if = "Vec::is_empty")]
+	pub pulses: Vec<ArrayPulse>,
 }
 
 #[derive(Debug)]
@@ -237,6 +247,8 @@ pub struct TickSim {
 	units: Vec<Unit>,
 	/// The projected array areas, with the belt stretches inside them.
 	formations: Vec<FormationSim>,
+	/// The tick each array area last converted at, by its top-left tile.
+	pulses: BTreeMap<Tile, u64>,
 	/// For each facility, the providers that cover it completely, by gas.
 	environments: BTreeMap<FacilityId, BTreeMap<ItemId, BTreeSet<FacilityId>>>,
 	/// The shared pool; it outlives every blueprint edit.
@@ -280,6 +292,7 @@ impl TickSim {
 			tracks,
 			units,
 			formations,
+			pulses: BTreeMap::new(),
 			environments: environment_map(blueprint, catalog),
 			depot: DepotPool::default(),
 			supplies: resolve_supplies(catalog, &scenario.supplies),
@@ -338,19 +351,30 @@ impl TickSim {
 		(0..ticks).for_each(|_| self.step());
 	}
 
-	/// Pulses every array area whose forges run, on the wall-clock lattice, and books the swaps on
-	/// the first running forge: its arrays make the converted item out of the base one.
+	/// Pulses every array area whose forges run, on the wall-clock lattice, books the swaps on the
+	/// first running forge, and notes the tick of every area that converted.
 	fn pulse_formations(&mut self) {
 		let now = self.tick;
 		let readiness: Vec<bool> = self.units.iter().map(|unit| unit.activation_ready(now)).collect();
+		let mut pulsed: Vec<(Tile, u64)> = Vec::new();
 		for formation in &mut self.formations {
 			let Some((forge, swaps)) = formation.pulse(&readiness, &mut self.tracks, now) else {
 				continue;
 			};
-			for (base, converted) in swaps {
-				*self.units[forge].tally.consumed.entry(base).or_default() += 1;
-				*self.units[forge].tally.produced.entry(converted).or_default() += 1;
+			for (base, converted) in &swaps {
+				*self.units[forge].tally.consumed.entry(base.clone()).or_default() += 1;
+				*self.units[forge]
+					.tally
+					.produced
+					.entry(converted.clone())
+					.or_default() += 1;
 			}
+			if !swaps.is_empty() {
+				pulsed.push((formation.area, now));
+			}
+		}
+		for (area, at) in pulsed {
+			self.pulses.insert(area, at);
 		}
 	}
 
@@ -384,10 +408,11 @@ impl TickSim {
 			}
 		}
 		// A rebuilt area starts its pulse lattice at the current tick, so a running design keeps
-		// its cadence through an edit; its conversion credit starts over.
+		// its cadence through an edit; its conversion credit starts over, and so do its pulses.
 		for formation in &mut formations {
 			formation.anchor(self.tick);
 		}
+		self.pulses.clear();
 
 		self.graph = graph;
 		self.tracks = tracks;
@@ -444,6 +469,11 @@ impl TickSim {
 			facilities,
 			environments,
 			depot: self.depot.tick(),
+			pulses: self
+				.pulses
+				.iter()
+				.map(|(&area, &at)| ArrayPulse { area, at })
+				.collect(),
 		}
 	}
 }
@@ -602,6 +632,7 @@ fn formations_of(
 				})
 				.collect::<Option<Vec<(usize, FormationKind)>>>()?;
 			Some(FormationSim::new(
+				area.rect.min,
 				stretches_inside(&area.rect, tracks, run_tiles),
 				slots,
 				kinds.clone(),

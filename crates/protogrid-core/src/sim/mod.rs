@@ -16,8 +16,8 @@ use serde::{Deserialize, Serialize};
 use crate::catalog::{Catalog, ItemId, ItemKind};
 use crate::model::FacilityId;
 pub use tick::{
-	BELT_SPACING, BELT_SPEED, CarriedItem, ConduitTick, DepotTick, FacilityTick, PIPE_SPACING, PIPE_SPEED,
-	STACK_SIZE, STARVE_AFTER_TICKS, TICKS_PER_SECOND, TickSim, TickState, UNITS_PER_TILE,
+	ArrayPulse, BELT_SPACING, BELT_SPEED, CarriedItem, ConduitTick, DepotTick, FacilityTick, PIPE_SPACING,
+	PIPE_SPEED, STACK_SIZE, STARVE_AFTER_TICKS, TICKS_PER_SECOND, TickSim, TickState, UNITS_PER_TILE,
 };
 
 /// The default external supply of an extracted solid, in items per minute, when the scenario sets no

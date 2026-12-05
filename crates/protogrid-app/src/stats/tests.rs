@@ -46,6 +46,7 @@ fn tick(tick: u64, facilities: Vec<(FacilityId, FacilityTick)>, stock: &[(&str, 
 			stock: stock_map(stock),
 			..DepotTick::default()
 		},
+		pulses: Vec::new(),
 	}
 }
 

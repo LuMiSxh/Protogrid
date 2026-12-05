@@ -4,6 +4,7 @@
 //! until they convert.
 
 use protogrid_core::catalog::{FormationKind, Layer};
+use protogrid_core::sim::ArrayPulse;
 use protogrid_core::{Op, TilePath};
 
 use super::*;
@@ -134,11 +135,27 @@ fn a_fed_forge_converts_one_item_in_five_that_crosses_its_array() {
 }
 
 #[test]
+fn a_converting_area_reports_the_tick_of_its_last_pulse() {
+	let (mut rig, _, sources) = crossing(true);
+	let mut sim = rig.ticks(&sources);
+	sim.run(WARM_UP + WINDOW);
+	// In the steady state every pulse converts, so the last one of the run is the last reported.
+	assert_eq!(
+		sim.state().pulses,
+		vec![ArrayPulse {
+			area: Tile::new(10, 11),
+			at: WARM_UP + WINDOW,
+		}]
+	);
+}
+
+#[test]
 fn a_stopped_forge_converts_nothing() {
 	let (mut rig, forge, sources) = crossing(false);
 	let mut sim = rig.ticks(&sources);
 	sim.run(WARM_UP + WINDOW);
 	assert_eq!(produced(&sim, forge, MING), 0);
+	assert!(sim.state().pulses.is_empty());
 }
 
 #[test]

@@ -24,3 +24,12 @@ fn a_quarter_turn_lays_the_body_with_its_sides_swapped_about_the_centre() {
 	assert_eq!(body_rect(footprint, Rotation::Deg90), [64.0, -16.0, 32.0, 96.0]);
 	assert_eq!(body_rect(footprint, Rotation::Deg270), [64.0, -16.0, 32.0, 96.0]);
 }
+
+#[test]
+fn an_arrays_flash_peaks_at_its_pulse_and_fades_to_nothing() {
+	assert_eq!(pulse_alpha(1000, 1000), ARRAY_FLASH);
+	assert_eq!(pulse_alpha(1000, 1000 + ARRAY_FLASH_TICKS / 2), ARRAY_FLASH / 2.0);
+	assert_eq!(pulse_alpha(1000, 1000 + ARRAY_FLASH_TICKS), 0.0);
+	// A pulse older than the window is long gone.
+	assert_eq!(pulse_alpha(1000, 1000 + ARRAY_FLASH_TICKS + 1), 0.0);
+}

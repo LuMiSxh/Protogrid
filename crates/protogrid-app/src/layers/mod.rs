@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use crate::pieces::{Piece, boundary, pieces};
 use crate::ui;
-use protogrid_core::catalog::{Catalog, Flow, FormationKind, ItemId, Layer, Rarity, Side};
+use protogrid_core::catalog::{Catalog, Flow, ItemId, Layer, Rarity, Side};
 use protogrid_core::sim::TickState;
 use protogrid_core::{CommentId, ConduitId, PortPlacement, Rect, Rotation, Tile};
 use rune::tok::{motion, type_};
@@ -50,11 +50,19 @@ const GHOST_OPACITY: f32 = 0.65;
 /// Dash length and period of an underground pair, in world units.
 const DASH_ON: f32 = TILE / 3.0;
 const DASH_PERIOD: f32 = TILE / 2.0;
-/// How opaque an array area's square is, lit and stopped.
-const ARRAY_AREA: f32 = 0.12;
-const ARRAY_STOPPED: f32 = 0.06;
+/// The array zone as the game draws it: an almost black plate with white accents, lit while the
+/// forge runs and dimmed when it is stopped.
+const ARRAY_AREA: f32 = 0.35;
+const ARRAY_STOPPED: f32 = 0.18;
+/// The white of the array accents and flash.
+fn array_white() -> Color {
+	oklch(0.95, 0.01, 250.0)
+}
 /// The array badge's world size, centred in its area.
 const ARRAY_BADGE: [f32; 2] = [TILE * 2.2, TILE * 1.2];
+/// How many ticks a converting array's flash takes to fade, and how strong it peaks.
+const ARRAY_FLASH_TICKS: u64 = 30;
+const ARRAY_FLASH: f32 = 0.30;
 
 /// At or below this zoom a 16 pt tile covers about 32 device pixels, so the prefiltered quarter-size
 /// tiles draw sharper than the full art does when it is minified.
@@ -102,10 +110,6 @@ pub fn stack(
 			built.push(gas_active(Rc::clone(scene), state.clone()));
 		}
 	}
-	if shows(Overlay::Arrays) {
-		let array_scene = Rc::clone(scene);
-		built.push(memo("arrays", revision, move || arrays(array_scene)));
-	}
 	if shows(Overlay::Belts) {
 		let (belts, belt_tiles) = (Rc::clone(scene), Rc::clone(sprites));
 		built.push(memo("belts", (revision, small), move || {
@@ -125,6 +129,14 @@ pub fn stack(
 		built.push(memo("pipe_units", revision, move || {
 			facilities(units, images, Overlay::Pipes)
 		}));
+	}
+	// The arrays ride above the conduits so a belt crossing a zone never covers its badge.
+	if shows(Overlay::Arrays) {
+		let array_scene = Rc::clone(scene);
+		built.push(memo("arrays", revision, move || arrays(array_scene)));
+		if let Some(state) = tick {
+			built.push(arrays_flash(Rc::clone(scene), state.clone()));
+		}
 	}
 	if shows(Overlay::Facilities) {
 		let (footprints, images) = (Rc::clone(scene), Rc::clone(sprites));
@@ -164,24 +176,61 @@ fn gas_active(scene: Rc<Scene>, state: TickState) -> El {
 	}))
 }
 
-/// The array areas projected by the forges of luminance, faint under the routes, each with a badge of
-/// its kind and tier; a stopped area is dimmed and says so.
+/// The array areas projected by the forges of luminance: an almost black plate with a badge of
+/// its kind and tier in white; a stopped area is dimmed and says so.
 fn arrays(scene: Rc<Scene>) -> El {
 	let areas = Rc::clone(&scene);
 	let squares = layer(canvas_with(move |_, _| {
 		areas.arrays().iter().fold(Shape::new(), |shape, area| {
 			let alpha = if area.stopped { ARRAY_STOPPED } else { ARRAY_AREA };
-			shape.rect(area.rect, array_color(area.kind).alpha(alpha))
+			shape.rect(area.rect, array_plate().alpha(alpha))
 		})
 	}));
 	squares.children(scene.arrays().iter().map(array_badge))
 }
 
-/// The kind letter and tier centred in an array's square, over a dark plate.
+/// The white flash an area takes while a pulse converts what is inside, fading over
+/// [`ARRAY_FLASH_TICKS`]; rebuilt every frame from the running simulation.
+fn arrays_flash(scene: Rc<Scene>, state: TickState) -> El {
+	layer(canvas_with(move |_, _| {
+		scene
+			.arrays()
+			.iter()
+			.filter_map(|area| {
+				let min = crate::camera::tile_at([area.rect[0], area.rect[1]]);
+				let at = state
+					.pulses
+					.iter()
+					.find(|pulse| pulse.area == min)
+					.map(|pulse| pulse.at)?;
+				let alpha = pulse_alpha(at, state.tick);
+				(alpha > 0.0).then_some((area.rect, alpha))
+			})
+			.fold(Shape::new(), |shape, (rect, alpha)| {
+				shape.rect(rect, array_white().alpha(alpha))
+			})
+	}))
+}
+
+/// How strongly an area that last converted at `at` still flashes at `now`.
+fn pulse_alpha(at: u64, now: u64) -> f32 {
+	let age = now.saturating_sub(at);
+	if age < ARRAY_FLASH_TICKS {
+		ARRAY_FLASH * (1.0 - age as f32 / ARRAY_FLASH_TICKS as f32)
+	} else {
+		0.0
+	}
+}
+
+/// The near black of an array zone.
+fn array_plate() -> Color {
+	oklch(0.16, 0.01, 250.0)
+}
+
+/// The kind letter and tier centred in an array's zone, in white on a dark plate.
 fn array_badge(area: &Array) -> El {
 	let [x, y, w, h] = area.rect;
 	let [width, height] = ARRAY_BADGE;
-	let color = array_color(area.kind);
 	let text_color = if area.stopped {
 		ui::colors().dim
 	} else {
@@ -190,8 +239,8 @@ fn array_badge(area: &Array) -> El {
 	el().absolute(x + (w - width) / 2.0, y + (h - height) / 2.0)
 		.size(width, height)
 		.radius(3.0)
-		.fill(oklch(0.16, 0.01, 250.0).alpha(0.85))
-		.border(1.0, color)
+		.fill(array_plate().alpha(0.85))
+		.border(1.0, array_white())
 		.center()
 		.opacity(if area.stopped { 0.6 } else { 1.0 })
 		.child(
@@ -200,15 +249,6 @@ fn array_badge(area: &Array) -> El {
 				.font(type_::LABEL)
 				.color(text_color),
 		)
-}
-
-/// The colour an array kind gives its square and badge.
-fn array_color(kind: FormationKind) -> Color {
-	match kind {
-		FormationKind::Luminous => oklch(0.82, 0.15, 85.0),
-		FormationKind::Turbid => oklch(0.66, 0.20, 305.0),
-		FormationKind::Equilibrium => oklch(0.74, 0.17, 145.0),
-	}
 }
 
 /// The arrows just outside the ports of the selected facilities, the dragged ones where the drag

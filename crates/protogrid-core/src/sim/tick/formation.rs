@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 
 use crate::catalog::{FormationKind, ItemId};
 use crate::formation::stack;
+use crate::geometry::Tile;
 
 use super::track::Track;
 
@@ -33,6 +34,8 @@ pub(super) struct KindPulse {
 /// One projected array area.
 #[derive(Debug)]
 pub(super) struct FormationSim {
+	/// The area's top-left tile, how a pulse names itself to the state.
+	pub area: Tile,
 	pub stretches: Vec<Stretch>,
 	/// The `(unit, kind)` of each slot that projects the area, in sheet order.
 	pub slots: Vec<(usize, FormationKind)>,
@@ -48,6 +51,7 @@ pub(super) struct FormationSim {
 impl FormationSim {
 	/// An area whose pulse lattice is anchored at `now`.
 	pub(super) fn new(
+		area: Tile,
 		stretches: Vec<Stretch>,
 		slots: Vec<(usize, FormationKind)>,
 		kinds: BTreeMap<FormationKind, KindPulse>,
@@ -55,6 +59,7 @@ impl FormationSim {
 		now: u64,
 	) -> Self {
 		Self {
+			area,
 			stretches,
 			slots,
 			kinds,
