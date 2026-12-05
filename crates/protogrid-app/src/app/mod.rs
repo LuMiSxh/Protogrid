@@ -147,6 +147,8 @@ pub struct State {
 	scale_live: Live<f32>,
 	/// The zoom percentage under a live text binding, so easing updates the status bar without a view.
 	pub(crate) zoom_live: LiveText,
+	/// The cursor tile under a live text binding, so a hover that stays live-only still updates it.
+	pub(crate) tile_live: LiveText,
 	/// The app clock at the last zoom step, while one is easing.
 	zoom_clock: Option<f64>,
 	/// The app clock at the last tick-simulation step, while it plays.
@@ -272,6 +274,7 @@ impl State {
 			pan_live: Live::new(editor.camera().pan),
 			scale_live: Live::new(editor.camera().scale),
 			zoom_live: LiveText::new(zoom_text(editor.camera().scale)),
+			tile_live: LiveText::new(tile_text(editor.hover())),
 			zoom_clock: None,
 			tick_clock: None,
 			connection_clock: None,
@@ -436,6 +439,9 @@ impl State {
 			.into_iter()
 			.map(|event| self.editor.handle(event))
 			.fold(Effect::Ignored, Effect::max);
+		// The status bar's cursor tile is live text, so a hover that ends in only live values still
+		// shows where the pointer now is.
+		self.tile_live.set(tile_text(self.editor.hover()));
 		if effect >= Effect::Pan {
 			self.show_camera();
 		}
@@ -663,6 +669,11 @@ impl State {
 /// The status bar's zoom text; shared by the live binding and the view's initial text.
 pub(crate) fn zoom_text(scale: f32) -> String {
 	format!("{:.0}%", scale * 100.0)
+}
+
+/// The status bar's cursor tile text; shared by the live binding and the view's initial text.
+pub(crate) fn tile_text(tile: Option<Tile>) -> String {
+	tile.map_or_else(|| "–".to_owned(), |tile| format!("{}, {}", tile.x, tile.y))
 }
 
 /// Rune's one-time hook: hands the waker to the session and starts the MCP server. A server that

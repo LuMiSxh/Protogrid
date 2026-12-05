@@ -1061,6 +1061,36 @@ fn the_status_line_reads_the_cursor_tile_the_zoom_and_the_selection() {
 }
 
 #[test]
+fn the_status_tile_clears_when_the_pointer_leaves_the_sheet() {
+	let mut rt = runtime();
+	let ground = at_tile(&rt, 40, 45);
+	rt.pointer_move(ground.0, ground.1);
+	rt.frame(DT);
+	assert_eq!(
+		texts_in(&rt, rect_of(&rt, "status-tile")),
+		vec!["tile".to_owned(), "40, 45".to_owned()]
+	);
+
+	// Leaving the pane drops focus without a redraw, so the tile text must be live-bound to clear
+	// on its own.
+	for _ in 0..20 {
+		rt.frame(DT);
+	}
+	rt.pointer_leave();
+	rt.frame(DT);
+	assert_eq!(
+		texts_in(&rt, rect_of(&rt, "status-tile")),
+		vec!["tile".to_owned(), "–".to_owned()]
+	);
+	let warnings: Vec<&String> = rt
+		.live_only_warnings()
+		.iter()
+		.filter(|warning| warning.contains("status-tile"))
+		.collect();
+	assert!(warnings.is_empty(), "{warnings:?}");
+}
+
+#[test]
 fn the_transport_bar_steps_one_second_and_reads_it() {
 	let mut rt = runtime();
 	let [x, y, w, h] = rect_of(&rt, "simulate-toggle");

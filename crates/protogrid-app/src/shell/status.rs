@@ -40,7 +40,7 @@ pub fn bar(s: &State) -> El {
 				.gap(5.0)
 				.center_y()
 				.child(ui::dim("tile"))
-				.child(ui::number(tile(s)).w(52.0)),
+				.child(ui::number(tile(s)).w(52.0).live_text(&s.tile_live)),
 		)
 		.child(
 			row()
@@ -88,9 +88,7 @@ fn rule() -> El {
 }
 
 fn tile(s: &State) -> String {
-	s.editor
-		.hover()
-		.map_or_else(|| "–".to_owned(), |tile| format!("{}, {}", tile.x, tile.y))
+	crate::app::tile_text(s.editor.hover())
 }
 
 fn zoom(s: &State) -> String {
