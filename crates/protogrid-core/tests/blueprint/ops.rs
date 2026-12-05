@@ -155,6 +155,7 @@ fn delete_removes_attached_conduits_and_undo_restores_them() {
 			Origin::User,
 			Op::Delete {
 				facilities: vec![bin],
+				conduits: Vec::new(),
 			},
 		)
 		.expect("delete");

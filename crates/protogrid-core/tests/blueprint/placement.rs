@@ -104,6 +104,32 @@ fn placement_outside_sheet_or_over_a_facility_is_rejected() {
 	assert_eq!(session.journal().len(), 2);
 }
 
+#[test]
+fn two_production_ports_facing_each_other_are_rejected() {
+	let mut session = new_session();
+	place(&mut session, "crusher", 0, 0);
+	assert_matches!(
+		session.call(Origin::User, place_op("bin", 3, 0)),
+		Err(Error::PortsTouch {
+			first: PortRef {
+				facility: FacilityId(2),
+				port: 1
+			},
+			second: PortRef {
+				facility: FacilityId(3),
+				port: 0
+			}
+		})
+	);
+}
+
+#[test]
+fn a_support_unit_may_face_a_production_port() {
+	let mut session = new_session();
+	place(&mut session, "crusher", 0, 0);
+	assert_eq!(place(&mut session, "splitter", 3, 0), FacilityId(3));
+}
+
 fn depot_session() -> Session {
 	let catalog = std::sync::Arc::new(Catalog::bundled().expect("bundled catalog"));
 	let mut session = Session::new(catalog);

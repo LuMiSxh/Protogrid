@@ -224,6 +224,8 @@ pub enum Error {
 		second: FacilityId,
 		tile: Tile,
 	},
+	#[error("ports {first:?} and {second:?} meet with no belt or pipe between them")]
+	PortsTouch { first: PortRef, second: PortRef },
 	#[error("depot {facility:?} must sit against a Depot Bus")]
 	DepotNeedsBus { facility: FacilityId },
 	#[error("depot {facility:?} has a belt port facing into the Depot Bus")]
@@ -401,6 +403,7 @@ impl Error {
 			Self::Path(_) => "Path",
 			Self::OutOfSheet { .. } => "OutOfSheet",
 			Self::Overlap { .. } => "Overlap",
+			Self::PortsTouch { .. } => "PortsTouch",
 			Self::DepotNeedsBus { .. } => "DepotNeedsBus",
 			Self::DepotFacesBus { .. } => "DepotFacesBus",
 			Self::DepotSectionNeedsLink { .. } => "DepotSectionNeedsLink",
@@ -495,6 +498,9 @@ impl Error {
 			| Self::TileOccupied { .. }
 			| Self::BridgeBend { .. }
 			| Self::BridgeAxisTaken { .. } => Some("Move one of them or route around the tile."),
+			Self::PortsTouch { .. } => Some(
+				"Add a belt or pipe tile between the production ports, or use a splitter, converger, bridge or control port.",
+			),
 			Self::DepotNeedsBus { .. } | Self::DepotFacesBus { .. } => {
 				Some("Place the depot part beside a Depot Bus with its belt port clear of the bus.")
 			}
@@ -643,6 +649,10 @@ impl Error {
 				targets.push(DiagnosticTarget::Facility(*first));
 				targets.push(DiagnosticTarget::Facility(*second));
 				targets.push(DiagnosticTarget::Tile(*tile));
+			}
+			Self::PortsTouch { first, second } => {
+				targets.push(DiagnosticTarget::Port(*first));
+				targets.push(DiagnosticTarget::Port(*second));
 			}
 			Self::BlockedByFacility {
 				conduit,

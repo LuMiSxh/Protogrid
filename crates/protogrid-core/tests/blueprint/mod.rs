@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use protogrid_core::catalog::{
-	BuildingDef, BuildingId, Catalog, Flow, Layer, PortDef, RecipeDef, RecipeId, Side, Size,
+	BuildingDef, BuildingId, Catalog, Flow, Layer, Logistics, PortDef, RecipeDef, RecipeId, Side, Size,
 };
 use protogrid_core::{Error, FacilityId, Op, Origin, PortRef, Rotation, Session, SheetId, Tile, TilePath};
 
@@ -57,6 +57,18 @@ fn building(id: &str, w: u8, h: u8, ports: Vec<PortDef>) -> (BuildingId, Buildin
 	)
 }
 
+fn support_building(
+	id: &str,
+	w: u8,
+	h: u8,
+	ports: Vec<PortDef>,
+	logistics: Logistics,
+) -> (BuildingId, BuildingDef) {
+	let (id, mut def) = building(id, w, h, ports);
+	def.logistics = Some(logistics);
+	(id, def)
+}
+
 fn catalog() -> Arc<Catalog> {
 	let buildings = [
 		// Ports: 0 = belt in on the west, 1 = belt out on the east.
@@ -72,6 +84,34 @@ fn catalog() -> Arc<Catalog> {
 		building("pump", 1, 1, vec![port(Side::East, 0, Flow::Output, Layer::Pipe)]),
 		building("tank", 2, 1, vec![port(Side::West, 0, Flow::Input, Layer::Pipe)]),
 		building("bin", 1, 1, vec![port(Side::West, 0, Flow::Input, Layer::Belt)]),
+		support_building(
+			"splitter",
+			1,
+			1,
+			vec![
+				port(Side::West, 0, Flow::Input, Layer::Belt),
+				port(Side::East, 0, Flow::Output, Layer::Belt),
+			],
+			Logistics::Splitter,
+		),
+		// A belt bridge owns both channels on its one tile: a run may pass straight through
+		// on each axis.
+		support_building(
+			"log_connector",
+			1,
+			1,
+			vec![
+				port(Side::North, 0, Flow::Input, Layer::Belt),
+				port(Side::South, 0, Flow::Input, Layer::Belt),
+				port(Side::West, 0, Flow::Input, Layer::Belt),
+				port(Side::East, 0, Flow::Input, Layer::Belt),
+				port(Side::South, 0, Flow::Output, Layer::Belt),
+				port(Side::North, 0, Flow::Output, Layer::Belt),
+				port(Side::East, 0, Flow::Output, Layer::Belt),
+				port(Side::West, 0, Flow::Output, Layer::Belt),
+			],
+			Logistics::Bridge,
+		),
 	];
 	let crush = RecipeDef {
 		id: RecipeId("crush_ore".to_owned()),

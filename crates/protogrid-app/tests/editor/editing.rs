@@ -372,7 +372,13 @@ fn cut_removes_and_paste_restores() {
 	let mut ed = editor();
 	place_unit(&mut ed, 10, 10);
 	key(&mut ed, Key::Char('x'), CMD);
-	assert_eq!(last_op(&ed), Some(Op::Delete { facilities: vec![A] }));
+	assert_eq!(
+		last_op(&ed),
+		Some(Op::Delete {
+			facilities: vec![A],
+			conduits: Vec::new()
+		})
+	);
 	assert_eq!(facility_count(&ed), 0);
 
 	key(&mut ed, Key::Char('v'), CMD);
@@ -392,7 +398,8 @@ fn delete_and_select_all() {
 	assert_eq!(
 		last_op(&ed),
 		Some(Op::Delete {
-			facilities: vec![A, B]
+			facilities: vec![A, B],
+			conduits: Vec::new()
 		})
 	);
 	assert_eq!((facility_count(&ed), selected(&ed)), (0, vec![]));
@@ -584,7 +591,10 @@ fn delete_removes_selected_facilities_and_conduits_in_one_undo_step() {
 		Some(Op::Batch {
 			ops: vec![
 				Op::Disconnect { conduit: CONDUIT },
-				Op::Delete { facilities: vec![A] }
+				Op::Delete {
+					facilities: vec![A],
+					conduits: Vec::new()
+				}
 			],
 		})
 	);

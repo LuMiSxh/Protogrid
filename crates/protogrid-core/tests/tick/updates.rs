@@ -142,6 +142,7 @@ fn deleting_a_machine_mid_run_keeps_the_tick_and_drops_its_state() {
 			Origin::User,
 			Op::Delete {
 				facilities: vec![furnace],
+				conduits: Vec::new(),
 			},
 		)
 		.expect("delete the furnace");

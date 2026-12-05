@@ -166,6 +166,7 @@ fn deleting_a_facility_drops_its_rate_and_undo_brings_it_back() {
 			Origin::User,
 			Op::Delete {
 				facilities: vec![source],
+				conduits: Vec::new(),
 			},
 		)
 		.expect("delete");
@@ -286,6 +287,7 @@ fn a_prime_is_copied_and_dropped_with_its_machine() {
 			Origin::User,
 			Op::Delete {
 				facilities: vec![copy],
+				conduits: Vec::new(),
 			},
 		)
 		.expect("delete");

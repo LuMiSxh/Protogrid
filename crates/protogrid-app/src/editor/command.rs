@@ -443,7 +443,10 @@ impl Editor {
 		);
 		let facilities = self.selection.ids();
 		if !facilities.is_empty() {
-			ops.push(Op::Delete { facilities });
+			ops.push(Op::Delete {
+				facilities,
+				conduits: Vec::new(),
+			});
 		}
 		if let Some(op) = batch(ops) {
 			self.apply(op);

@@ -175,6 +175,20 @@ impl Rect {
 			&& tile.y >= self.min.y
 			&& tile.y < self.min.y + self.h
 	}
+
+	/// The tiles the two rectangles share, or `None` when they do not meet.
+	pub fn intersection(self, other: Rect) -> Option<Rect> {
+		let min = Tile::new(self.min.x.max(other.min.x), self.min.y.max(other.min.y));
+		let max = Tile::new(
+			(self.min.x + self.w).min(other.min.x + other.w),
+			(self.min.y + self.h).min(other.min.y + other.h),
+		);
+		(min.x < max.x && min.y < max.y).then_some(Rect {
+			min,
+			w: max.x - min.x,
+			h: max.y - min.y,
+		})
+	}
 }
 
 /// A port in world coordinates. `tile` is inside the footprint; a conduit starts or ends on
@@ -192,8 +206,8 @@ impl PortPlacement {
 		self.tile.neighbor(self.side)
 	}
 
-	/// Whether `other` faces this port across their shared edge on the same layer, so the game
-	/// wires them without a conduit.
+	/// Whether `other` faces this port across their shared edge on the same layer. A support unit or
+	/// underground end may own that shared tile and join directly; two production ports may not.
 	pub fn faces(&self, other: &Self) -> bool {
 		self.layer == other.layer
 			&& self.flow != other.flow

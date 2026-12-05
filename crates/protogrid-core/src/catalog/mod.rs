@@ -370,6 +370,17 @@ impl BuildingDef {
 		) || self.control_layer().is_some()
 	}
 
+	/// Whether this building owns the tile its port meets, so it may join a facing port without a
+	/// separate belt or pipe tile: a conduit unit or an underground link end. Every other building is a
+	/// production body, which needs a carrier tile between its port and another body's.
+	pub fn joins_directly(&self) -> bool {
+		self.is_conduit_unit()
+			|| matches!(
+				self.logistics,
+				Some(Logistics::UndergroundInlet | Logistics::UndergroundOutlet)
+			)
+	}
+
 	/// The recipes this facility may run at once: one for a normal facility, or a cache-slot host's
 	/// slots (the Expanded Crucible is the only such host).
 	pub fn max_recipes(&self) -> u8 {

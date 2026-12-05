@@ -78,6 +78,32 @@ impl Session {
 	/// Applies `op` atomically: on error nothing changes. Clears the redo history.
 	pub fn call(&mut self, origin: Origin, op: Op) -> Result<Outcome> {
 		let (work, outcome) = self.trial(&op)?;
+		self.install(origin, op, work);
+		Ok(outcome)
+	}
+
+	/// Applies ops produced one at a time by `next`, as one atomic, undoable step. `next` sees what the
+	/// previous op created, so a caller can turn a temporary name into the id just allocated.
+	pub fn call_incremental<E, F>(&mut self, origin: Origin, mut next: F) -> std::result::Result<Outcome, E>
+	where
+		E: From<Error>,
+		F: FnMut(&Outcome) -> std::result::Result<Option<Op>, E>,
+	{
+		let (work, outcome, ops) = self.trial_incremental(&mut next)?;
+		self.install(origin, Op::Batch { ops }, work);
+		Ok(outcome)
+	}
+
+	/// Whether [`Session::call_incremental`] would accept the ops, without committing them.
+	pub fn check_incremental<E, F>(&self, mut next: F) -> std::result::Result<(), E>
+	where
+		E: From<Error>,
+		F: FnMut(&Outcome) -> std::result::Result<Option<Op>, E>,
+	{
+		self.trial_incremental(&mut next).map(drop)
+	}
+
+	fn install(&mut self, origin: Origin, op: Op, work: Blueprint) {
 		self.next_entry += 1;
 		let state = std::mem::replace(&mut self.blueprint, work);
 		self.undo.push_back(JournalEntry {
@@ -90,12 +116,46 @@ impl Session {
 			self.undo.pop_front();
 		}
 		self.redo.clear();
-		Ok(outcome)
 	}
 
 	/// Whether [`Session::call`] would accept `op`, without committing it.
 	pub fn check(&self, op: &Op) -> Result<()> {
 		self.trial(op).map(drop)
+	}
+
+	fn trial_incremental<E, F>(&self, next: &mut F) -> std::result::Result<(Blueprint, Outcome, Vec<Op>), E>
+	where
+		E: From<Error>,
+		F: FnMut(&Outcome) -> std::result::Result<Option<Op>, E>,
+	{
+		let mut work = self.blueprint.clone();
+		let mut outcome = Outcome::default();
+		let mut applied = Vec::new();
+		let mut pending = None;
+		// The closure sees only what the previous op created, so a ref names the id of the op it was
+		// declared on rather than the first id of the same kind in the batch.
+		let mut created = Outcome::default();
+		while let Some(op) = next(&created)? {
+			let index = applied.len();
+			created = op
+				.apply(&self.catalog, &mut work)
+				.map_err(|error| E::from(error.in_batch(index)))?;
+			match work.validate(&self.catalog) {
+				Ok(()) => pending = None,
+				Err(
+					error @ (Error::DepotNeedsBus { .. }
+					| Error::DepotFacesBus { .. }
+					| Error::DepotSectionNeedsLink { .. }),
+				) => pending = Some(error.in_batch(index)),
+				Err(error) => return Err(E::from(error.in_batch(index))),
+			}
+			outcome.absorb(created.clone());
+			applied.push(op);
+		}
+		if let Some(error) = pending {
+			return Err(E::from(error));
+		}
+		Ok((work, outcome, applied))
 	}
 
 	fn trial(&self, op: &Op) -> Result<(Blueprint, Outcome)> {

@@ -294,8 +294,9 @@ pub fn touching_ports(sheet: &Sheet, catalog: &Catalog) -> BTreeSet<PortRef> {
 		.collect()
 }
 
-/// Every pair of ports wired without a conduit: an output and an input facing each other across a
-/// shared edge on one layer, with no conduit between them. Sorted by the two ports.
+/// Every pair of ports that would wire without a conduit: an output and an input facing each other
+/// across a shared edge on one layer, with no conduit between them. Sorted by the two ports. Only a
+/// support unit or underground end may stand on that shared tile; validation rejects the rest.
 pub fn touching_links(sheet: &Sheet, catalog: &Catalog) -> Vec<(PortRef, PortRef)> {
 	let mut by_tile: HashMap<Tile, Vec<(PortRef, PortPlacement)>> = HashMap::new();
 	for (&facility, placed) in &sheet.facilities {
@@ -339,8 +340,18 @@ fn feed_warnings(sheet: &Sheet, catalog: &Catalog) -> Vec<Warning> {
 		.conduits
 		.iter()
 		.filter_map(|(&conduit, run)| {
-			let facility = run.to?.facility;
+			let port = run.to?;
+			let facility = port.facility;
 			let placed = sheet.facilities.get(&facility)?;
+			let def = catalog.building(&placed.building)?;
+			// An activation feed is a dedicated catalyst input, not a recipe input.
+			if def
+				.activation
+				.as_ref()
+				.is_some_and(|activation| usize::from(activation.port) == port.port)
+			{
+				return None;
+			}
 			let recipes: Vec<&RecipeDef> = placed.recipes().filter_map(|id| catalog.recipe(id)).collect();
 			let used = recipes
 				.iter()

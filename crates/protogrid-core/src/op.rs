@@ -18,7 +18,7 @@ use crate::path::TilePath;
 use crate::support::underground_lanes;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "op", rename_all = "snake_case")]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Op {
 	AddSheet {
 		name: String,
@@ -150,15 +150,24 @@ pub enum Op {
 		#[serde(default)]
 		prime: Option<crate::sim::Prime>,
 	},
-	/// Deletes facilities and the conduits attached to them.
+	/// Deletes facilities, the conduits attached to them, and any conduits named in `conduits`.
 	Delete {
+		#[serde(default)]
 		facilities: Vec<FacilityId>,
+		#[serde(default)]
+		conduits: Vec<ConduitId>,
 	},
 	Connect {
 		layer: Layer,
 		from: PortRef,
 		to: PortRef,
 		path: TilePath,
+	},
+	/// Routes a connection between two ports and commits it with the bridges its path needs, in one
+	/// op. The ports decide the layer, like [`Blueprint::connection`].
+	AutoConnect {
+		from: PortRef,
+		to: PortRef,
 	},
 	/// Lays a conduit tile by tile. An end without a port starts or ends the run on bare ground or onto
 	/// another conduit; validation flags it as dangling when nothing continues there.
@@ -414,7 +423,20 @@ impl Op {
 				bp.sheet_of(*facility)?;
 				bp.scenario.set_prime(*facility, prime.clone());
 			}
-			Self::Delete { facilities } => delete(bp, &id_set(facilities))?,
+			Self::Delete { facilities, conduits } => delete(bp, &id_set(facilities), &id_set(conduits))?,
+			Self::AutoConnect { from, to } => {
+				let connection = bp.connection(catalog, *from, *to)?;
+				for op in &connection.bridges {
+					outcome.absorb(op.apply(catalog, bp)?);
+				}
+				let connect = Self::Connect {
+					layer: connection.layer,
+					from: connection.from,
+					to: connection.to,
+					path: connection.path,
+				};
+				outcome.absorb(connect.apply(catalog, bp)?);
+			}
 			Self::Connect {
 				layer,
 				from,
@@ -700,14 +722,17 @@ fn pair_underground(
 	Ok(())
 }
 
-fn delete(bp: &mut Blueprint, doomed: &BTreeSet<FacilityId>) -> Result<()> {
+fn delete(bp: &mut Blueprint, doomed: &BTreeSet<FacilityId>, conduits: &BTreeSet<ConduitId>) -> Result<()> {
 	require_facilities(bp, doomed)?;
+	for &conduit in conduits {
+		bp.sheet_of_conduit(conduit)?;
+	}
 	bp.scenario.drop_facilities(doomed);
 	for sheet in bp.sheets.values_mut() {
 		sheet.facilities.retain(|id, _| !doomed.contains(id));
 		sheet
 			.conduits
-			.retain(|_, c| !c.ports().any(|port| doomed.contains(&port.facility)));
+			.retain(|id, c| !conduits.contains(id) && !c.ports().any(|port| doomed.contains(&port.facility)));
 		sheet
 			.undergrounds
 			.retain(|pair| !doomed.contains(&pair.inlet.facility) && !doomed.contains(&pair.outlet.facility));

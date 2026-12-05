@@ -23,16 +23,54 @@ struct Placed<'a> {
 	glyph: char,
 }
 
+/// The part of the sheet the picture shows, and the facilities inside it.
+struct Shown<'a> {
+	rect: Rect,
+	visible: &'a [usize],
+	grouped: bool,
+}
+
 /// The overview of `sheet`, whose id is `sheet_id`. `focus` is the temporary region when it belongs
-/// to this sheet.
+/// to this sheet, and `view` limits the picture, legend and connections to one rectangle.
 pub fn json(
 	sheet_id: SheetId,
 	sheet: &Sheet,
 	scenario: &Scenario,
 	catalog: &Catalog,
 	focus: Option<Rect>,
+	view: Option<Rect>,
 ) -> Value {
-	let placed = placed(sheet, catalog);
+	let mut placed = placed(sheet, catalog);
+	let Some(rect) = view.or_else(|| content_view(&placed, sheet)) else {
+		return json!({
+			"sheet": sheet_id,
+			"name": sheet.name,
+			"size": { "w": sheet.w, "h": sheet.h },
+			"aic": rect_json(sheet.aic()),
+			"focus": focus.map_or(Value::Null, rect_json),
+			"area": Value::Null,
+			"ascii": format!(
+				"sheet {} \"{}\" {}x{} is empty\n",
+				sheet_id.0, sheet.name, sheet.w, sheet.h
+			),
+			"legend": [],
+			"connections": [],
+			"comments": [],
+		});
+	};
+	let visible: Vec<usize> = placed
+		.iter()
+		.enumerate()
+		.filter(|(_, entry)| entry.footprint.overlaps(rect))
+		.map(|(index, _)| index)
+		.collect();
+	let grouped = glyphs(&mut placed, &visible);
+	let shown = Shown {
+		rect,
+		visible: &visible,
+		grouped,
+	};
+	let visible_ids: BTreeSet<FacilityId> = visible.iter().map(|&index| placed[index].id).collect();
 	let port_at = ports_by_ref(&placed);
 	let touching = analysis::touching_links(sheet, catalog);
 	let touching_by_port: BTreeMap<PortRef, PortRef> = touching
@@ -42,17 +80,18 @@ pub fn json(
 	let conduit_end = conduit_ends(sheet);
 	let link_of = |port: PortRef| link_json(port, &conduit_end, &touching_by_port);
 
-	let legend: Vec<Value> = placed
+	let legend: Vec<Value> = visible
 		.iter()
-		.map(|placed| facility_json(placed, scenario, &link_of))
+		.map(|&index| facility_json(&placed[index], scenario, &link_of))
 		.collect();
-	let connections = connections_json(sheet, &port_at, &touching);
+	let connections = connections_json(sheet, &port_at, &touching, rect, &visible_ids);
 	let comments: Vec<Value> = sheet
 		.comments
 		.iter()
+		.filter(|(_, comment)| rect.contains(comment.at))
 		.map(|(&id, comment)| json!({ "comment": id, "at": comment.at, "text": comment.text }))
 		.collect();
-	let (ascii, area) = picture(sheet_id, sheet, &placed, scenario, catalog);
+	let ascii = picture(sheet_id, sheet, &placed, scenario, catalog, &shown);
 
 	json!({
 		"sheet": sheet_id,
@@ -60,12 +99,64 @@ pub fn json(
 		"size": { "w": sheet.w, "h": sheet.h },
 		"aic": rect_json(sheet.aic()),
 		"focus": focus.map_or(Value::Null, rect_json),
-		"area": area,
+		"area": rect_json(shown.rect),
 		"ascii": ascii,
 		"legend": legend,
 		"connections": connections,
 		"comments": comments,
 	})
+}
+
+/// The rectangle covering every facility, conduit and comment, with one tile of margin, clamped
+/// to the sheet; `None` for a sheet with no content.
+fn content_view(placed: &[Placed<'_>], sheet: &Sheet) -> Option<Rect> {
+	let mut used: BTreeSet<Tile> = placed.iter().flat_map(|entry| entry.footprint.tiles()).collect();
+	used.extend(
+		sheet
+			.conduits
+			.values()
+			.flat_map(|run| run.path.tiles().iter().copied()),
+	);
+	used.extend(sheet.comments.values().map(|comment| comment.at));
+	let first = used.iter().next().copied()?;
+	let (mut x0, mut y0, mut x1, mut y1) = (first.x, first.y, first.x, first.y);
+	for tile in &used {
+		x0 = x0.min(tile.x);
+		y0 = y0.min(tile.y);
+		x1 = x1.max(tile.x);
+		y1 = y1.max(tile.y);
+	}
+	let min = Tile::new((x0 - 1).max(0), (y0 - 1).max(0));
+	let max = Tile::new(
+		(x1 + 1).min(i32::from(sheet.w) - 1),
+		(y1 + 1).min(i32::from(sheet.h) - 1),
+	);
+	Some(Rect {
+		min,
+		w: max.x - min.x + 1,
+		h: max.y - min.y + 1,
+	})
+}
+
+/// Gives each visible facility a glyph. With more facilities than glyphs, one glyph stands for each
+/// building type so the picture stays readable; returns whether it grouped.
+fn glyphs(placed: &mut [Placed<'_>], visible: &[usize]) -> bool {
+	if visible.len() <= GLYPHS.len() {
+		for (index, &position) in visible.iter().enumerate() {
+			placed[position].glyph = GLYPHS.get(index).map_or('?', |&glyph| char::from(glyph));
+		}
+		return false;
+	}
+	let mut by_building: BTreeMap<String, char> = BTreeMap::new();
+	for &position in visible {
+		let building = placed[position].def.id.0.clone();
+		let next = by_building.len();
+		let glyph = *by_building
+			.entry(building)
+			.or_insert_with(|| GLYPHS.get(next).map_or('?', |&glyph| char::from(glyph)));
+		placed[position].glyph = glyph;
+	}
+	true
 }
 
 /// A rectangle as `{x, y, w, h}`.
@@ -74,7 +165,7 @@ pub(crate) fn rect_json(rect: Rect) -> Value {
 }
 
 fn placed<'a>(sheet: &'a Sheet, catalog: &'a Catalog) -> Vec<Placed<'a>> {
-	let mut placed: Vec<Placed<'a>> = sheet
+	let placed: Vec<Placed<'a>> = sheet
 		.facilities
 		.iter()
 		.filter_map(|(&id, facility)| {
@@ -94,9 +185,6 @@ fn placed<'a>(sheet: &'a Sheet, catalog: &'a Catalog) -> Vec<Placed<'a>> {
 			})
 		})
 		.collect();
-	for (index, entry) in placed.iter_mut().enumerate() {
-		entry.glyph = GLYPHS.get(index).map_or('?', |&glyph| char::from(glyph));
-	}
 	placed
 }
 
@@ -183,6 +271,7 @@ fn facility_json(placed: &Placed<'_>, scenario: &Scenario, link_of: &impl Fn(Por
 				json!({
 					"port": port,
 					"tile": at.tile,
+					"outside": at.outside(),
 					"side": at.side,
 					"flow": at.flow,
 					"layer": at.layer,
@@ -199,10 +288,16 @@ fn connections_json(
 	sheet: &Sheet,
 	port_at: &BTreeMap<PortRef, PortPlacement>,
 	touching: &[(PortRef, PortRef)],
+	view: Rect,
+	visible: &BTreeSet<FacilityId>,
 ) -> Vec<Value> {
 	let mut connections: Vec<Value> = sheet
 		.conduits
 		.iter()
+		.filter(|(_, run)| {
+			run.ports().any(|port| visible.contains(&port.facility))
+				|| run.path.tiles().iter().any(|tile| view.contains(*tile))
+		})
 		.map(|(&id, run)| {
 			json!({
 				"kind": "conduit",
@@ -215,7 +310,9 @@ fn connections_json(
 		})
 		.collect();
 	for &(from, to) in touching {
-		if let Some(at) = port_at.get(&from) {
+		if (visible.contains(&from.facility) || visible.contains(&to.facility))
+			&& let Some(at) = port_at.get(&from)
+		{
 			connections.push(json!({
 				"kind": "touching",
 				"layer": at.layer,
@@ -225,7 +322,9 @@ fn connections_json(
 		}
 	}
 	for Underground { inlet, outlet } in &sheet.undergrounds {
-		connections.push(json!({ "kind": "underground", "inlet": inlet, "outlet": outlet }));
+		if visible.contains(&inlet.facility) || visible.contains(&outlet.facility) {
+			connections.push(json!({ "kind": "underground", "inlet": inlet, "outlet": outlet }));
+		}
 	}
 	connections
 }
@@ -236,13 +335,16 @@ fn picture(
 	placed: &[Placed<'_>],
 	scenario: &Scenario,
 	catalog: &Catalog,
-) -> (String, Value) {
-	let mut facility_cells: BTreeMap<Tile, char> = BTreeMap::new();
-	for entry in placed {
-		for tile in entry.footprint.tiles() {
-			facility_cells.insert(tile, entry.glyph);
-		}
-	}
+	shown: &Shown<'_>,
+) -> String {
+	let facility_cells: BTreeMap<Tile, char> = shown
+		.visible
+		.iter()
+		.flat_map(|&index| {
+			let entry = &placed[index];
+			entry.footprint.tiles().map(move |tile| (tile, entry.glyph))
+		})
+		.collect();
 	let port_at = ports_by_ref(placed);
 	let mut belt: BTreeMap<Tile, char> = BTreeMap::new();
 	let mut pipe: BTreeMap<Tile, char> = BTreeMap::new();
@@ -254,34 +356,15 @@ fn picture(
 			};
 		}
 	}
-	let comment_tiles: BTreeSet<Tile> = sheet.comments.values().map(|comment| comment.at).collect();
+	let comment_tiles: BTreeSet<Tile> = sheet
+		.comments
+		.values()
+		.map(|comment| comment.at)
+		.filter(|tile| shown.rect.contains(*tile))
+		.collect();
 
-	let mut used: BTreeSet<Tile> = facility_cells.keys().copied().collect();
-	used.extend(belt.keys().copied());
-	used.extend(pipe.keys().copied());
-	used.extend(comment_tiles.iter().copied());
-	let Some(first) = used.iter().next().copied() else {
-		return (
-			format!(
-				"sheet {} \"{}\" {}x{} is empty\n",
-				sheet_id.0, sheet.name, sheet.w, sheet.h
-			),
-			Value::Null,
-		);
-	};
-	let (mut x0, mut y0, mut x1, mut y1) = (first.x, first.y, first.x, first.y);
-	for tile in &used {
-		x0 = x0.min(tile.x);
-		y0 = y0.min(tile.y);
-		x1 = x1.max(tile.x);
-		y1 = y1.max(tile.y);
-	}
-	x0 = (x0 - 1).max(0);
-	y0 = (y0 - 1).max(0);
-	x1 = (x1 + 1).min(i32::from(sheet.w) - 1);
-	y1 = (y1 + 1).min(i32::from(sheet.h) - 1);
-	let area = json!({ "x": x0, "y": y0, "w": x1 - x0 + 1, "h": y1 - y0 + 1 });
-
+	let (x0, y0) = (shown.rect.min.x, shown.rect.min.y);
+	let (x1, y1) = (x0 + shown.rect.w - 1, y0 + shown.rect.h - 1);
 	let mut ascii = format!(
 		"sheet {} \"{}\" {}x{}, showing x {}..{} and y {}..{}\n",
 		sheet_id.0, sheet.name, sheet.w, sheet.h, x0, x1, y0, y1
@@ -309,8 +392,8 @@ fn picture(
 		}
 		ascii.push('\n');
 	}
-	ascii.push_str(&legend_text(placed, scenario, sheet, catalog));
-	(ascii, area)
+	ascii.push_str(&legend_text(placed, scenario, sheet, catalog, shown));
+	ascii
 }
 
 fn cell(
@@ -389,26 +472,42 @@ fn pipe_char(previous: Option<(i32, i32)>, next: Option<(i32, i32)>) -> char {
 	}
 }
 
-fn legend_text(placed: &[Placed<'_>], scenario: &Scenario, sheet: &Sheet, catalog: &Catalog) -> String {
+fn legend_text(
+	placed: &[Placed<'_>],
+	scenario: &Scenario,
+	sheet: &Sheet,
+	catalog: &Catalog,
+	shown: &Shown<'_>,
+) -> String {
+	let visible_ids: BTreeSet<FacilityId> = shown.visible.iter().map(|&index| placed[index].id).collect();
 	let mut text = String::from("legend:\n");
-	for entry in placed {
+	for &index in shown.visible {
 		text.push_str("  ");
-		text.push_str(&legend_line(entry, scenario, catalog));
+		text.push_str(&legend_line(&placed[index], scenario, catalog));
 		text.push('\n');
 	}
 	for link in &sheet.undergrounds {
-		text.push_str(&format!(
-			"  underground: {} -> {}\n",
-			port_label(link.inlet),
-			port_label(link.outlet)
-		));
+		if visible_ids.contains(&link.inlet.facility) || visible_ids.contains(&link.outlet.facility) {
+			text.push_str(&format!(
+				"  underground: {} -> {}\n",
+				port_label(link.inlet),
+				port_label(link.outlet)
+			));
+		}
 	}
-	for comment in sheet.comments.values() {
+	for comment in sheet
+		.comments
+		.values()
+		.filter(|comment| shown.rect.contains(comment.at))
+	{
 		let note = comment.text.replace(['\n', '\r'], " ");
 		text.push_str(&format!(
 			"  note at ({},{}): {}\n",
 			comment.at.x, comment.at.y, note
 		));
+	}
+	if shown.grouped {
+		text.push_str("  glyphs group facilities by building type\n");
 	}
 	text.push_str("  belt: > < ^ v (flow)  pipe: - | +  belt and pipe on a tile: *  comment: #  empty: .\n");
 	text

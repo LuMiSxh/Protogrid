@@ -86,6 +86,7 @@ impl Blueprint {
 impl Sheet {
 	fn validate(&self, id: SheetId, catalog: &Catalog) -> Result<()> {
 		let solid = self.validate_facilities(id, catalog)?;
+		self.validate_direct_contacts(catalog)?;
 		self.validate_conduits(id, catalog, &solid)?;
 		self.validate_undergrounds(catalog)?;
 		self.validate_arrays(id, catalog)?;
@@ -177,6 +178,20 @@ impl Sheet {
 		}
 		self.validate_depots(catalog)?;
 		Ok(solid)
+	}
+
+	/// Two production ports may not meet across a shared edge with no conduit between them: the game
+	/// needs at least one belt or pipe carrier tile, unless a logistics unit owns that tile (a bridge,
+	/// splitter, converger or control port) or an underground end passes the lane on.
+	fn validate_direct_contacts(&self, catalog: &Catalog) -> Result<()> {
+		for (first, second) in crate::analysis::touching_links(self, catalog) {
+			let first_direct = self.building(catalog, first.facility)?.joins_directly();
+			let second_direct = self.building(catalog, second.facility)?.joins_directly();
+			if !first_direct && !second_direct {
+				return Err(Error::PortsTouch { first, second });
+			}
+		}
+		Ok(())
 	}
 
 	/// A Depot Bus Section must touch a Depot Bus Port or another section. A Depot Loader or Unloader

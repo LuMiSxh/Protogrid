@@ -15,6 +15,29 @@ fn resize(session: &mut Session, w: u16, h: u16, margin: u16) -> Result<(), Erro
 }
 
 #[test]
+fn a_crop_keeps_only_the_facilities_and_conduits_meeting_it() {
+	let mut session = new_session();
+	let (a, bin) = connected_pair(&mut session);
+	let far = place(&mut session, "bin", 8, 8);
+	let cropped = session
+		.blueprint()
+		.cropped(
+			session.catalog(),
+			SHEET,
+			Some(Rect {
+				min: tile(0, 0),
+				w: 6,
+				h: 3,
+			}),
+		)
+		.expect("crop");
+	let sheet = cropped.sheet(SHEET).expect("sheet");
+	assert_eq!(sheet.facilities.keys().copied().collect::<Vec<_>>(), [a, bin]);
+	assert_eq!(sheet.conduits.len(), 1);
+	assert!(!sheet.facilities.contains_key(&far));
+}
+
+#[test]
 fn resizing_larger_keeps_content() {
 	let mut session = new_session();
 	let pump = place(&mut session, "pump", 1, 1);

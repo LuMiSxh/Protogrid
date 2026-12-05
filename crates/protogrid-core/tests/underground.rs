@@ -512,6 +512,7 @@ fn deleting_an_end_drops_the_pair() {
 	pair(&mut session, inlet, outlet).expect("pair");
 	let delete = Op::Delete {
 		facilities: vec![outlet],
+		conduits: Vec::new(),
 	};
 	session.call(Origin::User, delete).expect("delete the outlet");
 	assert!(pairs(&session).is_empty());

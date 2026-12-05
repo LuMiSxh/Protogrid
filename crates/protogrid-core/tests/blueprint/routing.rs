@@ -248,6 +248,44 @@ fn belts_and_pipes_route_straight_over_each_other() {
 }
 
 #[test]
+fn auto_connect_places_the_bridges_and_the_run_in_one_step() {
+	let mut session = new_session();
+	let a = place(&mut session, "crusher", 0, 0); // output outside (3, 0)
+	let bin = place(&mut session, "bin", 3, 5); // input outside (2, 5)
+	let c = place(&mut session, "crusher", 0, 2); // output outside (3, 2)
+	let d = place(&mut session, "bin", 9, 2); // input outside (8, 2)
+	session
+		.call(
+			Origin::User,
+			belt(c, 1, d, 0, &[(3, 2), (4, 2), (5, 2), (6, 2), (7, 2), (8, 2)]),
+		)
+		.expect("crossing belt");
+
+	let outcome = session
+		.call(
+			Origin::User,
+			Op::AutoConnect {
+				from: out_port(a, 1),
+				to: out_port(bin, 0),
+			},
+		)
+		.expect("auto connect");
+	assert_eq!(outcome.conduits.len(), 1);
+	assert_eq!(outcome.facilities.len(), 1);
+	let (_, bridge) = session
+		.blueprint()
+		.facility(outcome.facilities[0])
+		.expect("bridge");
+	assert_eq!(bridge.building, BuildingId("log_connector".to_owned()));
+	assert_eq!(bridge.at.y, 2);
+	assert!(
+		(3..=8).contains(&bridge.at.x),
+		"the bridge lies on the crossing belt: {}",
+		bridge.at.x
+	);
+}
+
+#[test]
 fn a_detour_outside_the_search_margin_is_no_route() {
 	let mut session = Session::new(catalog());
 	let sheet = Op::AddSheet {

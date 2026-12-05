@@ -111,9 +111,9 @@ fn a_depot_unloader_withdraws_from_the_pool_and_reads_starved_when_it_is_empty()
 fn a_pac_deposits_its_inputs_and_each_output_withdraws_its_own_item() {
 	let mut rig = Rig::new();
 	let pac = rig.place_at("sp_hub_1", (0, 5));
-	let source = rig.place("protogrid_spawner", (1, 4), Rotation::Deg90);
+	let source = rig.place("protogrid_spawner", (1, 1), Rotation::Deg90);
 	rig.configure(source, Some(POWDER));
-	// The spawner output touches the PAC's first input, so they need no conduit.
+	rig.link((source, UNLOADER_OUT), (pac, 0));
 	let powder_sink = rig.place_at("power_station_1", (10, 13));
 	let iron_sink = rig.place_at("power_station_1", (10, 10));
 	rig.link((pac, 14), (powder_sink, 0));

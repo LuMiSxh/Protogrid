@@ -10,8 +10,8 @@ use protogrid_core::catalog::{BuildingDef, Catalog, ItemDef, ItemId, Layer, Reci
 use protogrid_core::sim;
 use protogrid_core::sim::{TickSim, TickState};
 use protogrid_core::{
-	Blueprint, DiagnosticTarget, Error, ErrorInfo, JournalEntry, Op, Origin, PortRef, Rect, Session, SheetId,
-	Tile, analysis,
+	Blueprint, DiagnosticTarget, Error, ErrorInfo, JournalEntry, Op, Origin, Outcome, PortRef, Rect, Session,
+	SheetId, Tile, analysis,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -146,17 +146,179 @@ pub struct ToolSpec {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct OpsArgs {
-	ops: Vec<Op>,
+	ops: Vec<Value>,
 }
 
 impl OpsArgs {
 	/// The ops as one batch; an empty batch would only add a no-op undo step.
-	fn into_batch(self) -> Result<Op, ToolError> {
+	fn into_refs(self) -> Result<RefBatch, ToolError> {
 		if self.ops.is_empty() {
 			return Err(ToolError::new("InvalidArguments", "ops must not be empty"));
 		}
-		Ok(Op::Batch { ops: self.ops })
+		Ok(RefBatch::new(self.ops))
 	}
+}
+
+/// An op batch whose ops may name what an earlier op creates. A `ref` field is removed before the op
+/// reaches core; later ops use that name wherever an id is expected.
+struct RefBatch {
+	pending: std::vec::IntoIter<Value>,
+	refs: BTreeMap<String, u32>,
+	last: Option<DeclaredRef>,
+	index: usize,
+}
+
+struct DeclaredRef {
+	name: String,
+	kind: RefKind,
+}
+
+#[derive(Clone, Copy)]
+enum RefKind {
+	Facility,
+	Conduit,
+	Comment,
+	Sheet,
+}
+
+impl RefKind {
+	fn created_by(op: &Op) -> Option<Self> {
+		match op {
+			Op::Place { .. } | Op::Insert { .. } => Some(Self::Facility),
+			Op::Draw { .. } | Op::Connect { .. } | Op::AutoConnect { .. } => Some(Self::Conduit),
+			Op::AddComment { .. } => Some(Self::Comment),
+			Op::AddSheet { .. } => Some(Self::Sheet),
+			_ => None,
+		}
+	}
+
+	fn label(self) -> &'static str {
+		match self {
+			Self::Facility => "facility",
+			Self::Conduit => "conduit",
+			Self::Comment => "comment",
+			Self::Sheet => "sheet",
+		}
+	}
+}
+
+impl RefBatch {
+	fn new(ops: Vec<Value>) -> Self {
+		Self {
+			pending: ops.into_iter(),
+			refs: BTreeMap::new(),
+			last: None,
+			index: 0,
+		}
+	}
+
+	fn next(&mut self, created: &Outcome) -> Result<Option<Op>, ToolError> {
+		if let Some(DeclaredRef { name, kind }) = self.last.take() {
+			let id = match kind {
+				RefKind::Facility => created.facilities.first().map(|id| id.0),
+				RefKind::Conduit => created.conduits.first().map(|id| id.0),
+				RefKind::Comment => created.comments.first().map(|id| id.0),
+				RefKind::Sheet => created.sheets.first().map(|id| id.0),
+			};
+			let id = id.ok_or_else(|| {
+				invalid_at(
+					self.index.saturating_sub(1),
+					format!("the op that declared ref `{name}` created no {}", kind.label()),
+				)
+			})?;
+			self.refs.insert(name, id);
+		}
+		let Some(value) = self.pending.next() else {
+			return Ok(None);
+		};
+		let index = self.index;
+		self.index += 1;
+		let mut value = value;
+		let declared = value
+			.as_object_mut()
+			.ok_or_else(|| invalid_at(index, "each op must be an object"))?
+			.remove("ref");
+		let declared = match declared {
+			None | Some(Value::Null) => None,
+			Some(Value::String(name)) if !name.is_empty() => Some(name),
+			Some(_) => return Err(invalid_at(index, "`ref` must be a non-empty string")),
+		};
+		resolve_refs(&mut value, &self.refs, index)?;
+		let op: Op = serde_json::from_value(value).map_err(|err| invalid_at(index, err.to_string()))?;
+		if let Some(name) = declared {
+			let kind = RefKind::created_by(&op).ok_or_else(|| {
+				invalid_at(
+					index,
+					format!("this op creates nothing a ref can name, so `{name}` has no target"),
+				)
+			})?;
+			if self.refs.contains_key(&name) {
+				return Err(invalid_at(index, format!("ref `{name}` is already defined")));
+			}
+			self.last = Some(DeclaredRef { name, kind });
+		}
+		Ok(Some(op))
+	}
+}
+
+fn invalid_at(index: usize, message: impl Into<String>) -> ToolError {
+	let mut error = ToolError::new("InvalidArguments", message);
+	error.details.insert("op_index".to_owned(), index.to_string());
+	error
+}
+
+/// Replaces every id field that names a batch ref with the id that ref received. Other strings
+/// (building, recipe, item and mode names) are left alone.
+fn resolve_refs(value: &mut Value, refs: &BTreeMap<String, u32>, index: usize) -> Result<(), ToolError> {
+	let Some(object) = value.as_object_mut() else {
+		return Ok(());
+	};
+	for key in [
+		"sheet", "facility", "inlet", "outlet", "conduit", "comment", "first", "second",
+	] {
+		if let Some(field) = object.get_mut(key) {
+			resolve_id(field, refs, index)?;
+		}
+	}
+	for key in ["facilities", "conduits"] {
+		if let Some(Value::Array(items)) = object.get_mut(key) {
+			for item in items {
+				resolve_id(item, refs, index)?;
+			}
+		}
+	}
+	for key in ["from", "to"] {
+		if let Some(field) = object.get_mut(key) {
+			resolve_refs(field, refs, index)?;
+		}
+	}
+	Ok(())
+}
+
+fn resolve_id(value: &mut Value, refs: &BTreeMap<String, u32>, index: usize) -> Result<(), ToolError> {
+	match value {
+		Value::Number(_) => Ok(()),
+		Value::String(name) => {
+			let id = refs.get(name).ok_or_else(|| {
+				invalid_at(
+					index,
+					format!("unknown ref `{name}`; declare it with `ref` on the op that creates it"),
+				)
+			})?;
+			*value = json!(id);
+			Ok(())
+		}
+		_ => Err(invalid_at(index, "an id must be a number or a batch ref")),
+	}
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BlueprintArgs {
+	#[serde(default)]
+	sheet: Option<SheetId>,
+	#[serde(default)]
+	area: Option<AreaArgs>,
 }
 
 #[derive(Deserialize)]
@@ -176,6 +338,14 @@ struct QueryArgs {
 #[serde(deny_unknown_fields)]
 struct SheetArgs {
 	sheet: SheetId,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OverviewArgs {
+	sheet: SheetId,
+	#[serde(default)]
+	area: Option<AreaArgs>,
 }
 
 #[derive(Deserialize)]
@@ -203,6 +373,23 @@ impl From<AreaArgs> for Rect {
 			h: area.h,
 		}
 	}
+}
+
+/// `area` limited to a `w` by `h` sheet, or an error when it is empty or misses the sheet.
+fn sheet_area(area: AreaArgs, w: i32, h: i32) -> Result<Rect, ToolError> {
+	let area: Rect = area.into();
+	if area.w <= 0 || area.h <= 0 {
+		return Err(ToolError::new(
+			"InvalidArguments",
+			"area must have a positive width and height",
+		));
+	}
+	area.intersection(Rect {
+		min: Tile::new(0, 0),
+		w,
+		h,
+	})
+	.ok_or_else(|| ToolError::new("InvalidArguments", "area does not intersect the sheet"))
 }
 
 #[derive(Deserialize)]
@@ -298,19 +485,38 @@ impl AgentTools {
 			},
 			"required": ["facility", "port"],
 		});
+		let area = json!({
+			"type": "object",
+			"properties": {
+				"x": { "type": "integer" },
+				"y": { "type": "integer" },
+				"w": { "type": "integer", "minimum": 1 },
+				"h": { "type": "integer", "minimum": 1 },
+			},
+			"required": ["x", "y", "w", "h"],
+		});
 		vec![
 			ToolSpec {
 				name: "get_blueprint",
-				description: "The whole blueprint as a document: sheets, facilities, conduits, comments. Use overview for the layout and wiring at a glance.",
-				input_schema: none.clone(),
+				description: "The whole blueprint as a document: sheets, facilities, conduits, comments. With `sheet`, returns only that sheet; with `sheet` and `area`, only the facilities whose footprint meets the rectangle, the conduits crossing it or ending in them, the comments inside it and the underground lanes with a kept end. Ids are unchanged, so a crop is a read-only view, not a save file. Use overview for the layout and wiring at a glance.",
+				input_schema: json!({
+					"type": "object",
+					"properties": {
+						"sheet": { "type": "integer", "minimum": 0 },
+						"area": area.clone(),
+					},
+				}),
 				read_only: true,
 			},
 			ToolSpec {
 				name: "overview",
-				description: "A compact picture of one sheet. `size` is the buildable rectangle, `aic` the AIC area left inside `margin`, and `focus` the temporary agent region or null. `ascii` is an ASCII map of every facility footprint (one glyph a tile, the same glyph across a footprint), belts as flow arrows (`> < ^ v`), pipes as `- | +`, `*` where a belt and pipe share a tile, `#` comments and `.` empty tiles, with x/y rulers and a generated legend naming each glyph. `legend` gives each facility's id, building, name, footprint, rotation, recipe, settings, source rate and primed start, and every port with its tile, side, flow, layer and `link` (a conduit or a directly touching port, or null). `connections` lists every conduit with its ends, every direct port-to-port touch, and every underground pair; `comments` lists notes. Exact paths and share data stay in get_blueprint.",
+				description: "A compact picture of one sheet. `size` is the buildable rectangle, `aic` the AIC area left inside `margin`, and `focus` the temporary agent region or null. `ascii` is an ASCII map of the facility footprints (one glyph a tile, the same glyph across a footprint), belts as flow arrows (`> < ^ v`), pipes as `- | +`, `*` where a belt and pipe share a tile, `#` comments and `.` empty tiles, with x/y rulers and a generated legend naming each glyph. Pass `area` (x, y, w, h) to limit the picture, legend, connections and comments to a rectangle; when the view holds more facilities than there are glyphs, each glyph stands for a building type instead. `legend` gives each visible facility's id, building, name, footprint, rotation, recipe, settings, source rate and primed start, and every port with its tile, the adjacent `outside` tile, side, flow, layer and `link` (a conduit or a directly touching port, or null). `connections` lists every visible conduit with its ends, every direct port-to-port touch and every underground pair; `comments` lists notes in the view. Exact paths and share data stay in get_blueprint.",
 				input_schema: json!({
 					"type": "object",
-					"properties": { "sheet": { "type": "integer", "minimum": 0 } },
+					"properties": {
+						"sheet": { "type": "integer", "minimum": 0 },
+						"area": area.clone(),
+					},
 					"required": ["sheet"],
 				}),
 				read_only: true,
@@ -323,19 +529,7 @@ impl AgentTools {
 					"properties": {
 						"sheet": { "type": "integer", "minimum": 0 },
 						"area": {
-							"anyOf": [
-								{
-									"type": "object",
-									"properties": {
-										"x": { "type": "integer" },
-										"y": { "type": "integer" },
-										"w": { "type": "integer" },
-										"h": { "type": "integer" },
-									},
-									"required": ["x", "y", "w", "h"],
-								},
-								{ "type": "null" },
-							],
+							"anyOf": [area.clone(), { "type": "null" }],
 						},
 					},
 					"required": ["sheet"],
@@ -390,30 +584,22 @@ impl AgentTools {
 			},
 			ToolSpec {
 				name: "apply_ops",
-				description: "Applies ops as one atomic, undoable step; nothing changes if any is rejected. \
-					Each op is an object tagged by \"op\", e.g. {\"op\":\"place\",\"sheet\":1,\"building\":\"furnance_1\",\"at\":{\"x\":0,\"y\":0}}. \
-					Other tags: {\"op\":\"rename_sheet\",\"sheet\":1,\"name\":\"north\"}, {\"op\":\"remove_sheet\",\"sheet\":1}, \
-					{\"op\":\"set_recipe\",\"facility\":2,\"recipe\":\"pool_copper_enr_2\"} (null clears it), {\"op\":\"update_comment\",\"comment\":3,\"text\":\"new\"}, {\"op\":\"move_comment\",\"comment\":3,\"at\":{\"x\":4,\"y\":5}}. \
-					A bridge, splitter, converger or control port goes onto an existing belt or pipe of its layer with {\"op\":\"insert\",\"conduit\":4,\"building\":\"log_conditioner\",\"at\":{\"x\":5,\"y\":5}}: the tile is cut out, both halves join the unit's ports, and it turns to follow the flow. \
-					{\"op\":\"join\",\"first\":4,\"second\":5} merges two belts or pipes of one layer into one that keeps the id of the first: the first's free end must lie on the tile before the second's free start. \
-					A source (Depot Unloader, a mining rig, a pump, the Spawner protogrid_spawner) delivers one item: set it with configure, {\"op\":\"configure\",\"facility\":2,\"settings\":{\"item\":\"item_iron_powder\"}} (a mining rig or pump takes only what search_catalog lists as its \"extraction\" items); it is saved with the blueprint and travels in Protogrid share codes. \
-					Its rate for the simulation: {\"op\":\"set_source_rate\",\"facility\":2,\"rate\":30} (items per minute; null clears it); a mining rig or gas pump has the rate of its game data and takes none. \
-					External supply: {\"op\":\"set_supply\",\"item\":\"item_iron_ore\",\"rate\":0} (items per minute; 0 turns an item off, null removes the override; extracted solids default to 1000). \
-					Depot access per sheet: {\"op\":\"set_sheet_depot\",\"sheet\":1,\"enabled\":false}; a Protocol Stash takes {\"op\":\"set_storage_mode\",\"facility\":2,\"mode\":\"local\"} (\"remote\" flushes to the depot). \
-					A Depot Store or Unloader output port takes its own item with {\"op\":\"set_port_item\",\"facility\":2,\"port\":14,\"item\":\"item_iron_powder\"} (null clears it). \
-					The Spawner is Protogrid's own simulation building, not a game one: it delivers any item, belt or pipe, at any rate up to the lane (belt 30, pipe 120), and travels in Protogrid share codes. \
-					Underground links: {\"op\":\"pair_underground\",\"inlet\":2,\"outlet\":3} and {\"op\":\"unpair\",\"facility\":3}. \
-					Place takes an optional \"recipe\" that must run in its facility. \
-					A facility with variants (the refining unit with and without pipe ports, see \"variants\" in search_catalog) takes any variant id; \
-					set_recipe turns it into the variant the recipe needs, and {\"op\":\"set_variant\",\"facility\":2,\"building\":\"furnance_1\"} picks one by hand. \
-					Control ports (log_conditioner on belts, log_pipe_conditioner on pipes) take \
-					{\"op\":\"configure\",\"facility\":2,\"settings\":{\"item\":\"item_iron_powder\",\"limit\":12}}: the one item they let through and a flow limit per minute (belt 6 to 30, pipe 6 to 60, in sixes); omit a field or settings to clear it. Returns the ids it created.",
+				description: "Applies ops as one atomic, undoable step; nothing changes if any is rejected. Each op is an object tagged by \"op\"; unknown fields and unknown refs are rejected. \
+					Any op that creates something may add \"ref\":\"name\"; later ops in the same batch use that name wherever an id is expected, e.g. {\"op\":\"place\",...,\"ref\":\"s\"} then {\"op\":\"configure\",\"facility\":\"s\",...}. ref works on place/insert (facility), draw/connect/auto_connect (conduit), add_comment (comment) and add_sheet (sheet). \
+					Sheets: add_sheet {name,w,h}, resize_sheet {sheet,w,h,margin}, rename_sheet {sheet,name}, set_sheet_depot {sheet,enabled}, remove_sheet {sheet}. \
+					Facilities: place {sheet,building,at,rotation,recipe?}, insert {conduit,building,at,rotation} to drop a bridge/splitter/converger/control port onto a belt or pipe, move {facilities,dx,dy}, rotate {facility,rotation}, delete {facilities,conduits} (attached conduits go with a facility; either list may be empty), set_recipe {facility,recipe|null}, set_recipes {facility,recipes}, set_variant {facility,building}, configure {facility,settings}, set_storage_mode {facility,mode}, set_port_item {facility,port,item|null}, set_source_rate {facility,rate|null}, set_prime {facility,prime:{item,count}|null}, set_formation_kind {facility,slot,kind}. Rotation is 0, 90, 180 or 270. \
+					Sources (Depot Unloader, mining rig, pump, Spawner protogrid_spawner) deliver the item in settings.item; a mining rig or pump only takes what search_catalog lists under extraction; its rate is set_source_rate, or comes from game data. \
+					Control ports (log_conditioner on belts, log_pipe_conditioner on pipes) take settings.item and settings.limit (belt 6 to 30, pipe 6 to 60, in sixes); omit a field or settings to clear it. \
+					Conduits: connect {layer,from,to,path}, auto_connect {from,to} routes and places any bridges in one op, draw {sheet,layer,path,from?,to?}, extend {conduit,end,tiles,port?}, join {first,second}, cut_tiles {conduit,tiles}, disconnect {conduit}. \
+					Simulation and links: set_supply {item,rate|null}, pair_underground {inlet,outlet}, unpair {facility}. \
+					Comments and clip: add_comment {sheet,at,text}, remove_comment {comment}, update_comment {comment,text}, move_comment {comment,at}, paste {sheet,dx,dy,clip}. \
+					Place takes an optional recipe that must run in its facility; a facility with variants (see search_catalog) accepts any variant id, and set_recipe turns it into the variant the recipe needs. A Spawner is Protogrid's own simulation building: it delivers any item, belt or pipe, up to the lane (belt 30, pipe 120), and travels in share codes. Returns the ids it created.",
 				input_schema: ops.clone(),
 				read_only: false,
 			},
 			ToolSpec {
 				name: "check_ops",
-				description: "Dry run of apply_ops: reports whether the ops would be accepted, changing nothing.",
+				description: "Dry run of apply_ops with the same ops, refs and strict fields: reports whether they would be accepted, changing nothing.",
 				input_schema: ops,
 				read_only: true,
 			},
@@ -435,7 +621,7 @@ impl AgentTools {
 			},
 			ToolSpec {
 				name: "route",
-				description: "The belt or pipe path that connecting two ports would take, without committing it. Ports are {facility, port}; an optional layer must match the ports' layer. `bridges` lists the tiles where a bridge would go over a same-layer conduit the path crosses; connecting places them.",
+				description: "The belt or pipe path that connecting two ports would take, without committing it. Ports are {facility, port}; an optional layer must match the ports' layer. `bridges` lists the tiles where a bridge would go over a same-layer conduit the path crosses; apply_ops with {\"op\":\"auto_connect\",\"from\":...} places those bridges and the connection in one atomic op.",
 				input_schema: json!({
 					"type": "object",
 					"properties": {
@@ -497,7 +683,7 @@ impl AgentTools {
 
 	pub fn call(&self, name: &str, args: Value) -> Result<Value, ToolError> {
 		match name {
-			"get_blueprint" => self.get_blueprint(),
+			"get_blueprint" => self.get_blueprint(parse(args)?),
 			"overview" => self.overview(parse(args)?),
 			"set_focus" => self.set_focus(parse(args)?),
 			"list_catalog" => Ok(catalog_json(&self.shared.lock(), |_| true)),
@@ -521,12 +707,29 @@ impl AgentTools {
 		}
 	}
 
-	fn get_blueprint(&self) -> Result<Value, ToolError> {
-		let document = self.shared.lock().document();
+	fn get_blueprint(&self, args: BlueprintArgs) -> Result<Value, ToolError> {
+		let session = self.shared.lock();
+		let Some(sheet_id) = args.sheet else {
+			if args.area.is_some() {
+				return Err(ToolError::new(
+					"InvalidArguments",
+					"area needs the sheet it is measured on",
+				));
+			}
+			return serde_json::to_value(session.document()).map_err(|err| Error::from(err).into());
+		};
+		let blueprint = session.blueprint();
+		let sheet = blueprint.sheet(sheet_id).ok_or(Error::UnknownSheet(sheet_id))?;
+		let area = args
+			.area
+			.map(|area| sheet_area(area, i32::from(sheet.w), i32::from(sheet.h)))
+			.transpose()?;
+		let mut document = session.document();
+		document.blueprint = blueprint.cropped(session.catalog(), sheet_id, area)?;
 		serde_json::to_value(document).map_err(|err| Error::from(err).into())
 	}
 
-	fn overview(&self, args: SheetArgs) -> Result<Value, ToolError> {
+	fn overview(&self, args: OverviewArgs) -> Result<Value, ToolError> {
 		let session = self.shared.lock();
 		let blueprint = session.blueprint();
 		let sheet = blueprint
@@ -536,12 +739,17 @@ impl AgentTools {
 			.focus()
 			.filter(|&(sheet, _)| sheet == args.sheet)
 			.map(|(_, area)| area);
+		let view = args
+			.area
+			.map(|area| sheet_area(area, i32::from(sheet.w), i32::from(sheet.h)))
+			.transpose()?;
 		Ok(crate::overview::json(
 			args.sheet,
 			sheet,
 			blueprint.scenario(),
 			session.catalog(),
 			focus,
+			view,
 		))
 	}
 
@@ -674,9 +882,9 @@ impl AgentTools {
 	}
 
 	fn apply_ops(&self, args: OpsArgs) -> Result<Value, ToolError> {
-		let batch = args.into_batch()?;
+		let mut batch = args.into_refs()?;
 		let mut session = self.shared.lock();
-		let outcome = session.call(Origin::Agent, batch)?;
+		let outcome = session.call_incremental(Origin::Agent, |created| batch.next(created))?;
 		let entry = latest_entry(&session);
 		let created = serde_json::to_value(&outcome).map_err(Error::from)?;
 		let revision = self
@@ -686,7 +894,10 @@ impl AgentTools {
 	}
 
 	fn check_ops(&self, args: OpsArgs) -> Result<Value, ToolError> {
-		self.shared.lock().check(&args.into_batch()?)?;
+		let mut batch = args.into_refs()?;
+		self.shared
+			.lock()
+			.check_incremental(|created| batch.next(created))?;
 		Ok(json!({ "ok": true }))
 	}
 

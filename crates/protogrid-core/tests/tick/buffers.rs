@@ -132,10 +132,12 @@ fn two_input_stacks_of_fifty_are_capped_independently() {
 	);
 	let furnace = rig.place_at("furnance_1", (10, 6));
 	rig.run(furnace, COPPER_RECIPE);
-	rig.place_at("power_pole_2", (10, 10));
+	rig.place_at("power_pole_2", (13, 10));
 	let pump = rig.place_at("protogrid_spawner", (2, 7));
-	rig.place_at("loader_1", (9, 9));
-	rig.place_at("liquid_storager_1", (13, 6));
+	let loader = rig.place_at("loader_1", (9, 12));
+	rig.link((furnace, MACHINE_OUT), (loader, LOADER_IN));
+	let tank = rig.place_at("liquid_storager_1", (14, 6));
+	rig.link((furnace, 7), (tank, 0));
 	rig.link((first, UNLOADER_OUT), (furnace, MACHINE_IN));
 	rig.link((second, UNLOADER_OUT), (furnace, MACHINE_IN + 1));
 	rig.link((pump, SPAWNER_PIPE_OUT), (furnace, 3));

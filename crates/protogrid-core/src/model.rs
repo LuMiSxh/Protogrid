@@ -3,11 +3,11 @@
 
 use std::collections::BTreeMap;
 
-use crate::catalog::{BuildingId, FormationKind, ItemId, Layer, RecipeId};
+use crate::catalog::{BuildingId, Catalog, FormationKind, ItemId, Layer, RecipeId};
 use serde::{Deserialize, Serialize};
 
 use crate::error::Error;
-use crate::geometry::{Rect, Rotation, Tile};
+use crate::geometry::{Placement, Rect, Rotation, Tile};
 use crate::path::TilePath;
 use crate::sim::Scenario;
 
@@ -280,6 +280,65 @@ impl Blueprint {
 		self.sheets
 			.iter()
 			.find_map(|(&sheet, s)| s.facilities.get(&id).map(|f| (sheet, f)))
+	}
+
+	/// A read-only view of one sheet, optionally limited to `area`: facilities whose footprint
+	/// overlaps it, conduits that cross it or end in a kept facility, comments inside it, and the
+	/// underground lanes with a kept end. Ids stay the same, so the view is for reading, not saving.
+	pub fn cropped(
+		&self,
+		catalog: &Catalog,
+		sheet_id: SheetId,
+		area: Option<Rect>,
+	) -> Result<Blueprint, Error> {
+		let mut cropped = self.clone();
+		cropped.sheets.retain(|&id, _| id == sheet_id);
+		let sheet = cropped
+			.sheets
+			.get_mut(&sheet_id)
+			.ok_or(Error::UnknownSheet(sheet_id))?;
+		if let Some(area) = area {
+			let bounds = Rect {
+				min: Tile::new(0, 0),
+				w: i32::from(sheet.w),
+				h: i32::from(sheet.h),
+			};
+			let area = area.intersection(bounds).ok_or(Error::OutOfSheet {
+				sheet: sheet_id,
+				tile: area.min,
+			})?;
+			sheet.facilities.retain(|_, facility| {
+				catalog.building(&facility.building).is_some_and(|def| {
+					Placement {
+						def,
+						at: facility.at,
+						rotation: facility.rotation,
+					}
+					.footprint()
+					.overlaps(area)
+				})
+			});
+			let kept: std::collections::BTreeSet<FacilityId> = sheet.facilities.keys().copied().collect();
+			sheet.conduits.retain(|_, conduit| {
+				conduit.ports().any(|port| kept.contains(&port.facility))
+					|| conduit.path.tiles().iter().any(|tile| area.contains(*tile))
+			});
+			sheet.comments.retain(|_, comment| area.contains(comment.at));
+			sheet
+				.undergrounds
+				.retain(|lane| kept.contains(&lane.inlet.facility) || kept.contains(&lane.outlet.facility));
+		}
+		let kept: std::collections::BTreeSet<FacilityId> =
+			cropped.sheets[&sheet_id].facilities.keys().copied().collect();
+		cropped
+			.scenario
+			.sources
+			.retain(|facility, _| kept.contains(facility));
+		cropped
+			.scenario
+			.primes
+			.retain(|facility, _| kept.contains(facility));
+		Ok(cropped)
 	}
 
 	pub(crate) fn alloc(&mut self) -> u32 {

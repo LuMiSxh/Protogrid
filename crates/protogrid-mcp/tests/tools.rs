@@ -907,6 +907,165 @@ fn with_a_fed_belt() -> Fixture {
 }
 
 #[test]
+fn a_batch_can_refer_to_what_its_earlier_ops_created() {
+	let fx = fixture();
+	let batch = json!({"ops": [
+		{"op": "add_sheet", "name": "main", "w": 30, "h": 20},
+		{"op": "place", "sheet": 1, "building": "protogrid_spawner", "at": {"x": 2, "y": 2}, "ref": "src"},
+		{"op": "place", "sheet": 1, "building": "furnance_1", "at": {"x": 2, "y": 6}, "ref": "machine"},
+		{"op": "configure", "facility": "src", "settings": {"item": "item_iron_powder"}},
+		{"op": "set_source_rate", "facility": "src", "rate": 30},
+		{"op": "auto_connect", "from": {"facility": "src", "port": 0}, "to": {"facility": "machine", "port": 0}, "ref": "belt"},
+		{"op": "delete", "conduits": ["belt"]},
+	]});
+	let applied = fx.tools.call("apply_ops", batch).expect("apply");
+	assert_eq!(applied["created"]["facilities"], json!([2, 3]));
+	assert_eq!(applied["created"]["conduits"], json!([4]));
+	assert_eq!(applied["revision"], 1);
+
+	let sheet = &sheets_of(&fx.tools)["1"];
+	assert_eq!(sheet["facilities"]["2"]["settings"]["item"], "item_iron_powder");
+	assert_eq!(
+		sheet["conduits"],
+		json!({}),
+		"the ref named the conduit it deleted"
+	);
+	assert_eq!(
+		blueprint(&fx.tools)["blueprint"]["scenario"]["sources"]["2"],
+		30.0
+	);
+}
+
+#[test]
+fn apply_ops_rejects_unknown_fields_and_refs() {
+	let fx = with_one_facility();
+	let unknown = fx
+		.tools
+		.call(
+			"apply_ops",
+			json!({"ops": [{"op": "delete", "facilities": [], "bogus": 1}]}),
+		)
+		.expect_err("unknown field");
+	assert_eq!(unknown.kind, "InvalidArguments");
+	assert_eq!(unknown.details["op_index"], "0");
+	assert!(unknown.message.contains("bogus"), "{}", unknown.message);
+
+	let missing = fx
+		.tools
+		.call(
+			"check_ops",
+			json!({"ops": [{"op": "configure", "facility": "missing", "settings": {}}]}),
+		)
+		.expect_err("unknown ref");
+	assert_eq!(missing.kind, "InvalidArguments");
+	assert!(missing.message.contains("unknown ref"), "{}", missing.message);
+}
+
+#[test]
+fn auto_connect_places_the_bridges_and_the_connection_in_one_op() {
+	let fx = fixture();
+	let unit = |building: &str, x: i32, y: i32| json!({"op": "place", "sheet": 1, "building": building, "at": {"x": x, "y": y}});
+	let across: Vec<Value> = (12..=18).map(|x| json!({"x": x, "y": 4})).collect();
+	let setup = json!({"ops": [
+		{"op": "add_sheet", "name": "main", "w": 30, "h": 20},
+		unit("unloader_1", 12, 2),
+		unit("loader_1", 12, 6),
+		unit("log_hongs_bus_source", 8, 1),
+		unit("log_hongs_bus_source", 8, 5),
+		{"op": "draw", "sheet": 1, "layer": "Belt", "path": across},
+	]});
+	fx.tools.call("apply_ops", setup).expect("setup");
+	let port = |facility: u64| json!({"facility": facility, "port": 0});
+	let applied = fx
+		.tools
+		.call(
+			"apply_ops",
+			json!({"ops": [{"op": "auto_connect", "from": port(2), "to": port(3)}]}),
+		)
+		.expect("auto connect");
+	assert_eq!(
+		applied["created"]["facilities"]
+			.as_array()
+			.expect("facilities")
+			.len(),
+		1
+	);
+	assert_eq!(
+		applied["created"]["conduits"].as_array().expect("conduits").len(),
+		1
+	);
+	let blueprint = blueprint(&fx.tools);
+	let facilities = blueprint["blueprint"]["sheets"]["1"]["facilities"]
+		.as_object()
+		.expect("facilities");
+	assert!(facilities.values().any(|facility| {
+		facility["building"] == "log_connector" && facility["at"] == json!({"x": 13, "y": 4})
+	}));
+}
+
+#[test]
+fn overview_reports_the_tile_outside_each_port() {
+	let fx = with_one_facility();
+	let view = fx.tools.call("overview", json!({"sheet": 1})).expect("overview");
+	let port = &view["legend"][0]["ports"][0];
+	assert_eq!(port["tile"], json!({"x": 0, "y": 0}));
+	assert_eq!(port["outside"], json!({"x": 0, "y": -1}));
+}
+
+#[test]
+fn overview_and_get_blueprint_crop_to_a_rectangle() {
+	let fx = fixture();
+	let ops = json!({"ops": [
+		{"op": "add_sheet", "name": "main", "w": 20, "h": 20},
+		{"op": "place", "sheet": 1, "building": "furnance_1", "at": {"x": 0, "y": 0}},
+		{"op": "place", "sheet": 1, "building": "furnance_1", "at": {"x": 15, "y": 15}},
+	]});
+	fx.tools.call("apply_ops", ops).expect("setup");
+
+	let crop = json!({"sheet": 1, "area": {"x": 0, "y": 0, "w": 4, "h": 4}});
+	let overview = fx.tools.call("overview", crop.clone()).expect("overview");
+	assert_eq!(overview["legend"].as_array().expect("legend").len(), 1);
+	assert_eq!(overview["area"], json!({"x": 0, "y": 0, "w": 4, "h": 4}));
+
+	let cropped = fx.tools.call("get_blueprint", crop).expect("blueprint crop");
+	let facilities = &cropped["blueprint"]["sheets"]["1"]["facilities"];
+	assert!(facilities.get("2").is_some());
+	assert!(facilities.get("3").is_none());
+
+	let err = fx
+		.tools
+		.call("get_blueprint", json!({"area": {"x": 0, "y": 0, "w": 4, "h": 4}}))
+		.expect_err("area needs a sheet");
+	assert_eq!(err.kind, "InvalidArguments");
+}
+
+#[test]
+fn a_large_view_groups_glyphs_by_building_type() {
+	let fx = fixture();
+	let mut ops = vec![json!({"op": "add_sheet", "name": "main", "w": 60, "h": 60})];
+	for index in 0..63 {
+		ops.push(json!({
+			"op": "place",
+			"sheet": 1,
+			"building": "power_pole_2",
+			"at": {"x": (index % 8) * 4, "y": (index / 8) * 4},
+		}));
+	}
+	fx.tools.call("apply_ops", json!({"ops": ops})).expect("setup");
+	let view = fx.tools.call("overview", json!({"sheet": 1})).expect("overview");
+	let legend = view["legend"].as_array().expect("legend");
+	assert_eq!(legend.len(), 63);
+	assert_eq!(legend[0]["glyph"], "A");
+	assert_eq!(legend[62]["glyph"], "A");
+	assert!(
+		view["ascii"]
+			.as_str()
+			.expect("ascii")
+			.contains("glyphs group facilities by building type")
+	);
+}
+
+#[test]
 fn the_removed_steady_simulate_tool_is_unknown() {
 	let fx = fixture();
 	assert_eq!(

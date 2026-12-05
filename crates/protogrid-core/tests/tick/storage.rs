@@ -11,9 +11,13 @@ fn stash_rig(mode: StorageMode) -> (Rig, FacilityId, Vec<FacilityId>) {
 	let mut rig = Rig::new();
 	let stash = rig.place_at("storager_1", (10, 10));
 	rig.place_at("power_pole_2", (14, 9));
-	// The spawner outputs touch the stash inputs across the shared edge at y = 10.
-	let sources = (0..3)
-		.map(|index| rig.place("protogrid_spawner", (10 + index, 9), Rotation::Deg90))
+	// A one-tile belt at y = 9 joins each spawner output to the stash input at y = 10.
+	let sources: Vec<FacilityId> = (0..3)
+		.map(|index| {
+			let source = rig.place("protogrid_spawner", (10 + index, 8), Rotation::Deg90);
+			rig.link((source, UNLOADER_OUT), (stash, index as usize));
+			source
+		})
 		.collect();
 	rig.session
 		.call(

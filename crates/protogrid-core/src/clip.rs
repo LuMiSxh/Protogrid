@@ -493,6 +493,6 @@ fn stretch_run(
 }
 
 /// Ids in a set, ignoring order and duplicates.
-pub(crate) fn id_set(ids: &[FacilityId]) -> BTreeSet<FacilityId> {
+pub(crate) fn id_set<T: Copy + Ord>(ids: &[T]) -> BTreeSet<T> {
 	ids.iter().copied().collect()
 }

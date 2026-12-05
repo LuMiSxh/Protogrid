@@ -116,6 +116,35 @@ fn a_transmuter_without_its_catalyst_is_warned_about() {
 }
 
 #[test]
+fn an_activation_feed_is_not_an_unused_feed() {
+	let mut session = session();
+	let transmuter = place(
+		&mut session,
+		"transmuter_2",
+		(10, 10),
+		Some("liquid_transmuter_2_gas_gas_xiranite_1"),
+	);
+	let source = place(&mut session, "protogrid_spawner", (12, 7), None);
+	connect(
+		&mut session,
+		PortRef {
+			facility: source,
+			port: 1,
+		},
+		PortRef {
+			facility: transmuter,
+			port: 2,
+		},
+	);
+	assert!(
+		!warnings(&session).iter().any(
+			|warning| matches!(warning, Warning::UnusedFeed { facility, .. } if *facility == transmuter)
+		),
+		"the gas feeds the activation port"
+	);
+}
+
+#[test]
 fn a_unit_dropped_in_front_of_an_output_wires_it_without_a_conduit() {
 	for unit in ["log_splitter", "log_conditioner"] {
 		let mut session = session();
