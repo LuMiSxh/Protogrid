@@ -126,6 +126,7 @@ impl Editor {
 				rotation,
 			}],
 			conduits: Vec::new(),
+			connections: Vec::new(),
 			pasted: 0,
 		})
 	}
@@ -149,18 +150,32 @@ impl Editor {
 			},
 			shown: shifted(&shown, dx, dy),
 			conduits: self.clip_conduits(clip, dx, dy),
+			connections: self.paste_connections(clip, dx, dy),
 			pasted: 0,
 		})
 	}
 
+	/// The tiles where the paste would wire a free conduit end to a port already on the sheet.
+	fn paste_connections(&self, clip: &Clip, dx: i32, dy: i32) -> Vec<Tile> {
+		let session = self.shared.lock();
+		let Some(sheet) = session.blueprint().sheet(self.sheet) else {
+			return Vec::new();
+		};
+		clip.connections(sheet, &self.catalog, dx, dy)
+			.into_iter()
+			.map(|connection| connection.tile)
+			.collect()
+	}
+
 	pub(super) fn drag_pending(&self, drag: &Drag) -> Option<Pending> {
 		let (dx, dy) = drag.offset;
-		let (mut ops, pasted, conduits) = if (dx, dy) == (0, 0) {
-			(Vec::new(), 0, Vec::new())
+		let (mut ops, pasted, conduits, connections) = if (dx, dy) == (0, 0) {
+			(Vec::new(), 0, Vec::new(), Vec::new())
 		} else if drag.duplicate {
 			let clip = self.shared.lock().copy_parts(&drag.ids, &drag.parts).ok()?;
 			let pasted = clip.conduits.len();
 			let conduits = self.clip_conduits(&clip, dx, dy);
+			let connections = self.paste_connections(&clip, dx, dy);
 			(
 				vec![Op::Paste {
 					sheet: self.sheet,
@@ -170,17 +185,19 @@ impl Editor {
 				}],
 				pasted,
 				conduits,
+				connections,
 			)
 		} else {
 			let (ops, pasted) = self.move_selection(drag, dx, dy)?;
 			let conduits = self.moved_conduits(drag, dx, dy);
-			(ops, pasted, conduits)
+			(ops, pasted, conduits, Vec::new())
 		};
 		ops.extend(self.turn_ops(drag));
 		Some(Pending {
 			op: batch(ops)?,
 			shown: self.dragged_shown(drag),
 			conduits,
+			connections,
 			pasted,
 		})
 	}

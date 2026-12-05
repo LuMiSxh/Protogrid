@@ -475,7 +475,7 @@ impl Op {
 					.ok_or(Error::UnknownUnderground { facility: *facility })?;
 				sheet.undergrounds.retain(|lane| !lane.touches(*facility));
 			}
-			Self::Paste { sheet, dx, dy, clip } => outcome = bp.paste(*sheet, *dx, *dy, clip)?,
+			Self::Paste { sheet, dx, dy, clip } => outcome = bp.paste(catalog, *sheet, *dx, *dy, clip)?,
 			Self::AddComment { sheet, at, text } => {
 				let id = CommentId(bp.alloc());
 				bp.sheet_mut(*sheet)?.comments.insert(

@@ -24,7 +24,7 @@ pub mod sim;
 mod support;
 mod validate;
 
-pub use clip::{Clip, ClipConduit, ClipPort, ClipUnderground, ConduitPart};
+pub use clip::{Clip, ClipConduit, ClipPort, ClipUnderground, ConduitPart, PasteConnection};
 pub use document::{Document, FORMAT_VERSION};
 pub use error::{DiagnosticTarget, Error, ErrorInfo};
 pub use geometry::{InvalidRotation, Placement, PortPlacement, Rect, Rotation, Tile};

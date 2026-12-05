@@ -136,6 +136,7 @@ fn clicking_with_a_building_armed_places_it_centred_on_the_cursor_and_disarms() 
 			shown: vec![furnace(tile_rect(9, 9, 3, 3))],
 			valid: true,
 			conduits: Vec::new(),
+			connections: Vec::new(),
 		})
 	);
 

@@ -583,6 +583,7 @@ impl Editor {
 			valid: self.shared.lock().check(&pending.op).is_ok(),
 			shown: pending.shown,
 			conduits: pending.conduits,
+			connections: pending.connections,
 		});
 	}
 }

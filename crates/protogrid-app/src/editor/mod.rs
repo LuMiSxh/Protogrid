@@ -111,6 +111,8 @@ pub struct Ghost {
 	pub valid: bool,
 	/// The clip's belts and pipes, shifted with the facilities, so a paste shows the whole design.
 	pub conduits: Vec<ConduitGhost>,
+	/// The tiles where a pasted run would wire to a port already on the sheet.
+	pub connections: Vec<Tile>,
 }
 
 /// A belt or pipe a ghost draws, as the polyline its pieces are laid along.
@@ -290,6 +292,8 @@ struct Pending {
 	op: Op,
 	shown: Vec<Shown>,
 	conduits: Vec<ConduitGhost>,
+	/// The tiles where the edit would wire a run to a port already on the sheet.
+	connections: Vec<Tile>,
 	/// How many conduits the op pastes at the end of its outcome.
 	pasted: usize,
 }
@@ -414,7 +418,7 @@ impl Editor {
 			})
 			.flatten()
 			.collect();
-		let mut tiles = BTreeSet::new();
+		let mut tiles: BTreeSet<Tile> = ghost.connections.iter().copied().collect();
 		for port in &ghost_ports {
 			let faced = self
 				.scene

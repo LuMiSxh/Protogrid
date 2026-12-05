@@ -3,13 +3,13 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use crate::catalog::{Catalog, Layer};
+use crate::catalog::{Catalog, Flow, Layer};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
 use crate::geometry::{Placement, Rect, Tile};
 use crate::model::{
-	Blueprint, Conduit, ConduitId, Facility, FacilityId, PortRef, Sheet, SheetId, Underground,
+	Blueprint, Conduit, ConduitEnd, ConduitId, Facility, FacilityId, PortRef, Sheet, SheetId, Underground,
 };
 use crate::op::Outcome;
 use crate::path::TilePath;
@@ -29,6 +29,17 @@ pub struct ClipConduit {
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub to: Option<ClipPort>,
 	pub path: TilePath,
+}
+
+/// A free end of a paste that would wire to a port already on the sheet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PasteConnection {
+	/// Index into [`Clip::conduits`].
+	pub conduit: usize,
+	pub end: ConduitEnd,
+	pub port: PortRef,
+	/// The tile outside the port, where the run ends.
+	pub tile: Tile,
 }
 
 /// What of a conduit a copy takes: all of it, or the one tile of it that was selected.
@@ -69,6 +80,72 @@ pub struct Clip {
 }
 
 impl Clip {
+	/// The free ends of the clip that a paste at `(dx, dy)` would wire to a port already on `sheet`:
+	/// a free start finds an output, a free end an input, on the same layer and the same outside tile.
+	/// A port an existing run uses stays out, and an ambiguous tile stays free.
+	pub fn connections(&self, sheet: &Sheet, catalog: &Catalog, dx: i32, dy: i32) -> Vec<PasteConnection> {
+		let ports: Vec<(PortRef, crate::geometry::PortPlacement)> = sheet
+			.facilities
+			.iter()
+			.filter_map(|(&facility, placed)| {
+				let def = catalog.building(&placed.building)?;
+				let placement = Placement {
+					def,
+					at: placed.at,
+					rotation: placed.rotation,
+				};
+				Some(
+					placement
+						.ports()
+						.enumerate()
+						.map(|(port, placement)| (PortRef { facility, port }, placement))
+						.collect::<Vec<_>>(),
+				)
+			})
+			.flatten()
+			.collect();
+		let mut taken: BTreeSet<PortRef> = sheet.conduits.values().flat_map(Conduit::ports).collect();
+		let mut found = Vec::new();
+		for (index, conduit) in self.conduits.iter().enumerate() {
+			let path = conduit.path.shifted(dx, dy);
+			let tiles = path.tiles();
+			for (end, port, flow, tile) in [
+				(ConduitEnd::From, conduit.from, Flow::Output, tiles.first()),
+				(ConduitEnd::To, conduit.to, Flow::Input, tiles.last()),
+			] {
+				if port.is_some() {
+					continue;
+				}
+				let Some(&tile) = tile else {
+					continue;
+				};
+				let mut candidates = ports
+					.iter()
+					.filter(|(port, placement)| {
+						placement.layer == conduit.layer
+							&& placement.flow == flow
+							&& placement.outside() == tile
+							&& !taken.contains(port)
+					})
+					.map(|&(port, _)| port);
+				let Some(port) = candidates.next() else {
+					continue;
+				};
+				if candidates.next().is_some() {
+					continue;
+				}
+				taken.insert(port);
+				found.push(PasteConnection {
+					conduit: index,
+					end,
+					port,
+					tile,
+				});
+			}
+		}
+		found
+	}
+
 	/// The clip turned `turns` quarter turns clockwise about the centre of its facilities, so a paste
 	/// ghost can follow the pointer the way a placed building does.
 	pub fn rotated(&self, catalog: &Catalog, turns: u8) -> Clip {
@@ -158,7 +235,8 @@ impl Blueprint {
 	}
 
 	/// Copies `ids` and `parts`, which must all lie on one sheet. A conduit among `parts` keeps a port only
-	/// when its facility is copied too; a conduit whose ports are all among `ids` comes along unasked.
+	/// when its facility is copied too; a conduit whose two ends are both on copied facilities comes
+	/// along unasked, while one with a free end or a building left behind stays behind.
 	pub fn copy_parts(&self, ids: &[FacilityId], parts: &[ConduitPart]) -> Result<Clip> {
 		let anchor = match (ids.first(), parts.first()) {
 			(Some(&facility), _) => self.sheet_of(facility)?,
@@ -202,12 +280,13 @@ impl Blueprint {
 			.filter(|part| matches!(part, ConduitPart::Line(_)))
 			.map(|part| part.conduit())
 			.collect();
-		// A run with a port on a copied facility comes along unasked, wired at that end and free at the
-		// other when its other facility stays behind.
-		let attached = sheet
-			.conduits
-			.iter()
-			.filter(|(id, c)| !lines.contains(id) && c.ports().any(|p| index.contains_key(&p.facility)));
+		// A run between two copied facilities comes along unasked. A run with a free end or an end on a
+		// facility left behind stays behind: copying a machine must not drag a stub or a long line from
+		// somewhere the user did not select.
+		let on_copied = |port: PortRef| index.contains_key(&port.facility);
+		let attached = sheet.conduits.iter().filter(|(id, c)| {
+			!lines.contains(id) && c.from.is_some_and(on_copied) && c.to.is_some_and(on_copied)
+		});
 		// A run that comes along whole must not also come along as separate free tiles of its own.
 		let whole_runs: BTreeSet<ConduitId> = attached
 			.clone()
@@ -218,7 +297,7 @@ impl Blueprint {
 			ConduitPart::Line(id) => sheet.conduits.get_key_value(&id),
 			ConduitPart::Tile(..) => None,
 		});
-		let tiles = stretches(sheet, parts, &whole_runs);
+		let tiles = stretches(sheet, parts, &whole_runs, &index);
 		Ok(Clip {
 			facilities: order.iter().map(|id| sheet.facilities[id].clone()).collect(),
 			conduits: attached
@@ -250,9 +329,18 @@ impl Blueprint {
 		})
 	}
 
-	/// Inserts `clip` shifted by `(dx, dy)` with fresh ids.
-	pub(crate) fn paste(&mut self, sheet: SheetId, dx: i32, dy: i32, clip: &Clip) -> Result<Outcome> {
+	/// Inserts `clip` shifted by `(dx, dy)` with fresh ids. Free ends that land on an existing port's
+	/// outside tile are wired to it.
+	pub(crate) fn paste(
+		&mut self,
+		catalog: &Catalog,
+		sheet: SheetId,
+		dx: i32,
+		dy: i32,
+		clip: &Clip,
+	) -> Result<Outcome> {
 		self.sheet_mut(sheet)?;
+		let connections = clip.connections(&self.sheets[&sheet], catalog, dx, dy);
 		let facility_ids: Vec<FacilityId> =
 			clip.facilities.iter().map(|_| FacilityId(self.alloc())).collect();
 		let conduit_ids: Vec<ConduitId> = clip.conduits.iter().map(|_| ConduitId(self.alloc())).collect();
@@ -271,14 +359,20 @@ impl Blueprint {
 				.ok_or(Error::UnknownClipFacility(port.facility))
 		};
 		let mut conduits = Vec::new();
-		for (&id, c) in conduit_ids.iter().zip(&clip.conduits) {
+		for (index, (&id, c)) in conduit_ids.iter().zip(&clip.conduits).enumerate() {
 			let path = c.path.shifted(dx, dy);
+			let connection = |end: ConduitEnd| {
+				connections
+					.iter()
+					.find(|connection| connection.conduit == index && connection.end == end)
+					.map(|connection| connection.port)
+			};
 			conduits.push((
 				id,
 				Conduit {
 					layer: c.layer,
-					from: resolve(c.from)?,
-					to: resolve(c.to)?,
+					from: resolve(c.from)?.or_else(|| connection(ConduitEnd::From)),
+					to: resolve(c.to)?.or_else(|| connection(ConduitEnd::To)),
 					path,
 				},
 			));
@@ -327,8 +421,14 @@ impl Blueprint {
 
 /// The selected tiles of each run as stretches in flow order: neighbours of one run stay one
 /// conduit, so moving or copying them keeps a belt or pipe to draw instead of loose single tiles.
-/// Runs in `whole` already come along entire, so their tiles are not copied again.
-fn stretches(sheet: &Sheet, parts: &[ConduitPart], whole: &BTreeSet<ConduitId>) -> Vec<ClipConduit> {
+/// A stretch that still reaches an end of the original run keeps that end's port when its facility is
+/// copied; runs in `whole` already come along entire, so their tiles are not copied again.
+fn stretches(
+	sheet: &Sheet,
+	parts: &[ConduitPart],
+	whole: &BTreeSet<ConduitId>,
+	index: &HashMap<FacilityId, usize>,
+) -> Vec<ClipConduit> {
 	let mut chosen: BTreeMap<ConduitId, BTreeSet<Tile>> = BTreeMap::new();
 	for part in parts {
 		if let ConduitPart::Tile(id, tile) = *part
@@ -342,28 +442,52 @@ fn stretches(sheet: &Sheet, parts: &[ConduitPart], whole: &BTreeSet<ConduitId>) 
 		let Some(conduit) = sheet.conduits.get(&id) else {
 			continue;
 		};
+		let path = conduit.path.tiles();
+		let (first, last) = (path.first(), path.last());
+		let clip_port = |port: Option<PortRef>| -> Option<ClipPort> {
+			let port = port?;
+			index.get(&port.facility).map(|&facility| ClipPort {
+				facility,
+				port: port.port,
+			})
+		};
 		let mut stretch: Vec<Tile> = Vec::new();
-		for &tile in conduit.path.tiles() {
+		for &tile in path {
 			if selected.contains(&tile) {
 				stretch.push(tile);
 			} else {
-				stretches.extend(free_run(conduit.layer, std::mem::take(&mut stretch)));
+				stretches.extend(stretch_run(
+					conduit,
+					first,
+					last,
+					&clip_port,
+					std::mem::take(&mut stretch),
+				));
 			}
 		}
-		stretches.extend(free_run(conduit.layer, stretch));
+		stretches.extend(stretch_run(conduit, first, last, &clip_port, stretch));
 	}
 	stretches
 }
 
-/// Tiles of one layer as a run with both ends free, which is how a copied part loses its ports.
-fn free_run(layer: Layer, tiles: Vec<Tile>) -> Option<ClipConduit> {
+/// Tiles of one layer as a run, wired at an end that still reaches the original port when that
+/// port's facility is copied and free elsewhere.
+fn stretch_run(
+	conduit: &Conduit,
+	first: Option<&Tile>,
+	last: Option<&Tile>,
+	clip_port: &impl Fn(Option<PortRef>) -> Option<ClipPort>,
+	tiles: Vec<Tile>,
+) -> Option<ClipConduit> {
 	if tiles.is_empty() {
 		return None;
 	}
 	Some(ClipConduit {
-		layer,
-		from: None,
-		to: None,
+		layer: conduit.layer,
+		from: (tiles.first() == first)
+			.then(|| clip_port(conduit.from))
+			.flatten(),
+		to: (tiles.last() == last).then(|| clip_port(conduit.to)).flatten(),
 		path: TilePath::new(tiles).expect("a stretch of a conduit path stays a path"),
 	})
 }

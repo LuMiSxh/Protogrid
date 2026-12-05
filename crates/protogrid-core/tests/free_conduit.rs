@@ -336,7 +336,7 @@ fn a_facility_copy_does_not_copy_its_attached_run_twice() {
 }
 
 #[test]
-fn copying_one_facility_keeps_the_copied_end_of_its_run_wired() {
+fn copying_one_facility_leaves_its_run_to_a_building_behind() {
 	let mut session = session();
 	let place = |session: &mut Session, building: &str, at: Tile| {
 		place_building(session, building, at, Rotation::Deg0)
@@ -363,7 +363,201 @@ fn copying_one_facility_keeps_the_copied_end_of_its_run_wired() {
 	let clip = session
 		.blueprint()
 		.copy(&[source, source_bus])
-		.expect("copies the facility and the wired end of its run");
+		.expect("copies the facility but not the run leaving it");
+	assert!(clip.conduits.is_empty());
+}
+
+#[test]
+fn selecting_the_tiles_of_a_run_into_a_building_left_behind_keeps_the_copied_end_wired() {
+	let mut session = session();
+	let place = |session: &mut Session, building: &str, at: Tile| {
+		place_building(session, building, at, Rotation::Deg0)
+	};
+	let source = place(&mut session, "unloader_1", Tile::new(4, 5));
+	let source_bus = latest_bus(&session);
+	let sink = place(&mut session, "loader_1", Tile::new(4, 11));
+	let path = TilePath::new(tiles(&[(5, 6), (5, 7), (5, 8), (5, 9), (5, 10)])).expect("a path");
+	let draw = Op::Draw {
+		sheet: SHEET,
+		layer: Layer::Belt,
+		from: Some(PortRef {
+			facility: source,
+			port: 0,
+		}),
+		to: Some(PortRef {
+			facility: sink,
+			port: 0,
+		}),
+		path,
+	};
+	let run = session.call(Origin::User, draw).expect("draws").conduits[0];
+
+	let parts = [Tile::new(5, 6), Tile::new(5, 7)].map(|tile| ConduitPart::Tile(run, tile));
+	let clip = session
+		.blueprint()
+		.copy_parts(&[source, source_bus], &parts)
+		.expect("copies the facility and the selected tiles");
+	assert_eq!(clip.conduits.len(), 1);
+	assert_eq!(
+		(clip.conduits[0].from, clip.conduits[0].to),
+		(Some(protogrid_core::ClipPort { facility: 0, port: 0 }), None)
+	);
+	assert_eq!(
+		clip.conduits[0].path.tiles(),
+		tiles(&[(5, 6), (5, 7)]),
+		"only the selected stretch is copied"
+	);
+}
+
+#[test]
+fn copying_a_splitter_leaves_its_cut_stubs_behind() {
+	let mut session = session();
+	let run = draw(&mut session, Layer::Pipe, &[(1, 1), (2, 1), (3, 1)]);
+	let inserted = Op::Insert {
+		conduit: run,
+		building: BuildingId("log_pipe_splitter".to_owned()),
+		at: Tile::new(2, 1),
+		rotation: Rotation::Deg0,
+	};
+	let unit = session.call(Origin::User, inserted).expect("inserts").facilities[0];
+
+	let clip = session
+		.blueprint()
+		.copy(&[unit])
+		.expect("copies the splitter alone");
+	assert!(clip.conduits.is_empty(), "{:?}", clip.conduits);
+}
+
+#[test]
+fn copying_a_facility_leaves_its_free_ended_run_behind() {
+	let mut session = session();
+	let place = |session: &mut Session, building: &str, at: Tile| {
+		place_building(session, building, at, Rotation::Deg0)
+	};
+	let source = place(&mut session, "unloader_1", Tile::new(4, 5));
+	let source_bus = latest_bus(&session);
+	let path = TilePath::new(tiles(&[(5, 6), (5, 7)])).expect("a path");
+	let draw = Op::Draw {
+		sheet: SHEET,
+		layer: Layer::Belt,
+		from: Some(PortRef {
+			facility: source,
+			port: 0,
+		}),
+		to: None,
+		path,
+	};
+	session.call(Origin::User, draw).expect("draws");
+
+	let clip = session
+		.blueprint()
+		.copy(&[source, source_bus])
+		.expect("copies the facility but not its free-ended run");
+	assert!(clip.conduits.is_empty());
+}
+
+#[test]
+fn a_pasted_free_end_lands_on_a_port_and_wires_to_it() {
+	let mut session = session();
+	let splitter = place_building(
+		&mut session,
+		"log_pipe_splitter",
+		Tile::new(10, 10),
+		Rotation::Deg0,
+	);
+	let run = draw(&mut session, Layer::Pipe, &[(2, 9), (3, 9), (4, 9)]);
+	let clip = session
+		.blueprint()
+		.copy_parts(&[], &[ConduitPart::Line(run)])
+		.expect("copies the free run");
+
+	session
+		.call(
+			Origin::User,
+			Op::Paste {
+				sheet: SHEET,
+				dx: 6,
+				dy: 0,
+				clip,
+			},
+		)
+		.expect("pastes");
+	let sheet = session.blueprint().sheet(SHEET).expect("sheet");
+	let pasted = sheet.conduits.values().nth(1).expect("the pasted run");
+	assert_eq!(
+		(pasted.path.tiles().to_vec(), pasted.from, pasted.to),
+		(
+			tiles(&[(8, 9), (9, 9), (10, 9)]),
+			None,
+			Some(PortRef {
+				facility: splitter,
+				port: 0
+			})
+		)
+	);
+}
+
+#[test]
+fn a_pasted_free_end_that_misses_every_port_stays_free() {
+	let mut session = session();
+	place_building(
+		&mut session,
+		"log_pipe_splitter",
+		Tile::new(10, 10),
+		Rotation::Deg0,
+	);
+	let run = draw(&mut session, Layer::Pipe, &[(2, 9), (3, 9), (4, 9)]);
+	let clip = session
+		.blueprint()
+		.copy_parts(&[], &[ConduitPart::Line(run)])
+		.expect("copies the free run");
+
+	session
+		.call(
+			Origin::User,
+			Op::Paste {
+				sheet: SHEET,
+				dx: 6,
+				dy: 5,
+				clip,
+			},
+		)
+		.expect("pastes");
+	let sheet = session.blueprint().sheet(SHEET).expect("sheet");
+	let pasted = sheet.conduits.values().nth(1).expect("the pasted run");
+	assert_eq!(pasted.from, None);
+	assert_eq!(pasted.to, None);
+}
+
+#[test]
+fn selecting_a_run_into_a_building_left_behind_keeps_the_copied_end_wired() {
+	let mut session = session();
+	let place = |session: &mut Session, building: &str, at: Tile| {
+		place_building(session, building, at, Rotation::Deg0)
+	};
+	let source = place(&mut session, "unloader_1", Tile::new(4, 5));
+	let source_bus = latest_bus(&session);
+	let sink = place(&mut session, "loader_1", Tile::new(4, 11));
+	let path = TilePath::new(tiles(&[(5, 6), (5, 7), (5, 8), (5, 9), (5, 10)])).expect("a path");
+	let draw = Op::Draw {
+		sheet: SHEET,
+		layer: Layer::Belt,
+		from: Some(PortRef {
+			facility: source,
+			port: 0,
+		}),
+		to: Some(PortRef {
+			facility: sink,
+			port: 0,
+		}),
+		path,
+	};
+	let run = session.call(Origin::User, draw).expect("draws").conduits[0];
+
+	let clip = session
+		.blueprint()
+		.copy_parts(&[source, source_bus], &[ConduitPart::Line(run)])
+		.expect("copies the facility and the explicitly selected run");
 	assert_eq!(clip.conduits.len(), 1);
 	assert_eq!(
 		(clip.conduits[0].from, clip.conduits[0].to),

@@ -69,6 +69,7 @@ fn dragging_a_facility_previews_then_emits_one_move() {
 			shown: vec![furnace(tile_rect(12, 11, 3, 3))],
 			valid: true,
 			conduits: Vec::new(),
+			connections: Vec::new(),
 		})
 	);
 	assert_eq!(journal_len(&ed), 1);
@@ -168,6 +169,7 @@ fn copy_then_paste_shows_a_ghost_until_the_click_and_undo_redo_walk_history() {
 			shown: vec![furnace(tile_rect(19, 19, 3, 3))],
 			valid: true,
 			conduits: Vec::new(),
+			connections: Vec::new(),
 		})
 	);
 	assert_eq!(facility_count(&ed), 1);
@@ -222,6 +224,40 @@ fn a_unit_in_front_of_an_output_marks_the_join_green_for_a_moment() {
 	assert_eq!(ed.connection_tiles(), join);
 	ed.advance_connections(1.0);
 	assert!(!ed.connection_flash_active());
+}
+
+#[test]
+fn a_pasted_pipe_marks_and_wires_the_port_it_lands_on() {
+	let mut ed = editor();
+	place_building(&mut ed, "protogrid_spawner", 2, 8);
+	place_building(&mut ed, "log_pipe_splitter", 10, 10);
+	command(&mut ed, Command::ArmDraw(Layer::Pipe));
+	draw_run(&mut ed, (2, 9), (2, 10));
+	command(&mut ed, Command::Cancel);
+
+	click(&mut ed, 2, 8, NONE);
+	click(&mut ed, 2, 10, SHIFT);
+	key(&mut ed, Key::Char('c'), CMD);
+	key(&mut ed, Key::Char('v'), CMD);
+	hover(&mut ed, 10, 7);
+	assert!(
+		ed.ghost_connection_tiles().contains(&Tile::new(10, 9)),
+		"the splitter's input tile is marked"
+	);
+
+	press(&mut ed, px(10, 7), Button::Primary, NONE);
+	release(&mut ed);
+	let splitter = ed.scene().facility_at(Tile::new(10, 10)).expect("the splitter");
+	let session = ed.session();
+	let sheet = session.blueprint().sheet(ed.sheet()).expect("sheet");
+	assert!(
+		sheet.conduits.values().any(|run| run.to
+			== Some(PortRef {
+				facility: splitter,
+				port: 0
+			})),
+		"the pasted pipe is wired to the splitter input"
+	);
 }
 
 #[test]
