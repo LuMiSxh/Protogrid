@@ -26,9 +26,13 @@ fn a_quarter_turn_lays_the_body_with_its_sides_swapped_about_the_centre() {
 }
 
 #[test]
-fn an_arrays_flash_peaks_at_its_pulse_and_fades_to_nothing() {
+fn an_arrays_flash_peaks_at_its_pulse_and_eases_out_to_nothing() {
 	assert_eq!(pulse_alpha(1000, 1000), ARRAY_FLASH);
-	assert_eq!(pulse_alpha(1000, 1000 + ARRAY_FLASH_TICKS / 2), ARRAY_FLASH / 2.0);
+	// The ease is quadratic: a quarter of the peak at half the window.
+	assert_eq!(
+		pulse_alpha(1000, 1000 + ARRAY_FLASH_TICKS / 2),
+		ARRAY_FLASH * 0.25
+	);
 	assert_eq!(pulse_alpha(1000, 1000 + ARRAY_FLASH_TICKS), 0.0);
 	// A pulse older than the window is long gone.
 	assert_eq!(pulse_alpha(1000, 1000 + ARRAY_FLASH_TICKS + 1), 0.0);

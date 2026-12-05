@@ -60,9 +60,11 @@ fn array_white() -> Color {
 }
 /// The array badge's world size, centred in its area.
 const ARRAY_BADGE: [f32; 2] = [TILE * 2.2, TILE * 1.2];
-/// How many ticks a converting array's flash takes to fade, and how strong it peaks.
-const ARRAY_FLASH_TICKS: u64 = 30;
-const ARRAY_FLASH: f32 = 0.30;
+/// How many ticks a converting array's rim pulse takes to fade, the peak it starts from, and the
+/// rim's world width. A rim rather than a fill keeps the items inside readable while it fires.
+const ARRAY_FLASH_TICKS: u64 = 40;
+const ARRAY_FLASH: f32 = 0.55;
+const ARRAY_FLASH_RIM: f32 = TILE / 16.0;
 
 /// At or below this zoom a 16 pt tile covers about 32 device pixels, so the prefiltered quarter-size
 /// tiles draw sharper than the full art does when it is minified.
@@ -189,7 +191,7 @@ fn arrays(scene: Rc<Scene>) -> El {
 	squares.children(scene.arrays().iter().map(array_badge))
 }
 
-/// The white flash an area takes while a pulse converts what is inside, fading over
+/// The white rim pulse an area takes while a pulse converts what is inside, easing out over
 /// [`ARRAY_FLASH_TICKS`]; rebuilt every frame from the running simulation.
 fn arrays_flash(scene: Rc<Scene>, state: TickState) -> El {
 	layer(canvas_with(move |_, _| {
@@ -207,16 +209,18 @@ fn arrays_flash(scene: Rc<Scene>, state: TickState) -> El {
 				(alpha > 0.0).then_some((area.rect, alpha))
 			})
 			.fold(Shape::new(), |shape, (rect, alpha)| {
-				shape.rect(rect, array_white().alpha(alpha))
+				ring(shape, rect, ARRAY_FLASH_RIM, array_white().alpha(alpha))
 			})
 	}))
 }
 
-/// How strongly an area that last converted at `at` still flashes at `now`.
+/// How strongly an area that last converted at `at` still flashes at `now`: it starts at
+/// [`ARRAY_FLASH`] and eases out quadratically, so the rim settles fast and trails off.
 fn pulse_alpha(at: u64, now: u64) -> f32 {
 	let age = now.saturating_sub(at);
 	if age < ARRAY_FLASH_TICKS {
-		ARRAY_FLASH * (1.0 - age as f32 / ARRAY_FLASH_TICKS as f32)
+		let rest = 1.0 - age as f32 / ARRAY_FLASH_TICKS as f32;
+		ARRAY_FLASH * rest * rest
 	} else {
 		0.0
 	}
