@@ -273,3 +273,97 @@ fn a_forge_takes_only_the_six_a_minute_its_activation_needs() {
 		"the forge took {rate} a minute, not its six"
 	);
 }
+
+/// A pipe between two ports over the given tiles.
+fn pipe_path(session: &mut Session, from: (FacilityId, usize), to: (FacilityId, usize), tiles: Vec<Tile>) {
+	let op = Op::Connect {
+		layer: Layer::Pipe,
+		from: PortRef {
+			facility: from.0,
+			port: from.1,
+		},
+		to: PortRef {
+			facility: to.0,
+			port: to.1,
+		},
+		path: TilePath::new(tiles).expect("pipe path"),
+	};
+	session.call(Origin::User, op).expect("pipe");
+}
+
+#[test]
+fn a_pipe_conditioner_at_thirty_still_feeds_a_forge_only_six() {
+	for building in ["magic_spawner_1", "magic_spawner_2"] {
+		let mut rig = Rig::new();
+		let forge = rig.place_at(building, (10, 20));
+		let conditioner = rig.place_at("log_pipe_conditioner", (9, 17));
+		let gas = rig.place_at("protogrid_spawner", (9, 13));
+		let start = outside(&rig.session, gas, 1);
+		let input = outside(&rig.session, conditioner, 0);
+		pipe_path(
+			&mut rig.session,
+			(gas, 1),
+			(conditioner, 0),
+			(start.y..=input.y).map(|y| Tile::new(start.x, y)).collect(),
+		);
+		let out = outside(&rig.session, conditioner, 1);
+		let target = outside(&rig.session, forge, 0);
+		pipe_path(
+			&mut rig.session,
+			(conditioner, 1),
+			(forge, 0),
+			(out.y..=target.y).map(|y| Tile::new(out.x, y)).collect(),
+		);
+		let settings = Settings {
+			item: Some(item(XIRAGEN)),
+			limit: Some(30),
+			environment: None,
+			..Settings::default()
+		};
+		rig.session
+			.call(
+				Origin::User,
+				Op::Configure {
+					facility: conditioner,
+					settings,
+				},
+			)
+			.expect("the conditioner takes a thirty a minute limit");
+
+		let mut sim = rig.ticks(&[(gas, XIRAGEN, 60.0)]);
+		sim.run(WARM_UP);
+		let before = consumed(&sim, forge, XIRAGEN);
+		sim.run(WINDOW);
+		let after = consumed(&sim, forge, XIRAGEN);
+		let rate = (after - before) as f64 / (WINDOW as f64 / (60.0 * f64::from(TICKS_PER_SECOND)));
+		assert!(
+			(rate - 6.0).abs() <= 1.0,
+			"{building} took {rate} a minute behind a thirty a minute conditioner"
+		);
+	}
+}
+
+#[test]
+fn rebuilding_the_simulation_keeps_the_activation_credit() {
+	let mut rig = Rig::new();
+	let forge = rig.place_at("magic_spawner_1", (10, 20));
+	let gas = rig.place_at("protogrid_spawner", (12, 17));
+	pipe(&mut rig.session, gas, forge);
+	let scenario = rig.scenario(&[(gas, XIRAGEN, 30.0)]);
+
+	let mut sim = TickSim::new(rig.session.blueprint(), rig.session.catalog(), &scenario);
+	sim.run(WARM_UP);
+	let before = consumed(&sim, forge, XIRAGEN);
+	// The app rebuilds the simulation on every edit; replaying edits must not hand the forge a fresh
+	// credit and let it burn the feed faster than its six a minute.
+	for _ in 0..(WINDOW / 50) {
+		sim.update(rig.session.blueprint(), rig.session.catalog(), &scenario);
+		sim.run(50);
+	}
+	let after = consumed(&sim, forge, XIRAGEN);
+	let rate = (after - before) as f64 / (WINDOW as f64 / (60.0 * f64::from(TICKS_PER_SECOND)));
+	assert!(
+		(rate - 6.0).abs() <= 1.0,
+		"the forge took {rate} a minute across the edits"
+	);
+}

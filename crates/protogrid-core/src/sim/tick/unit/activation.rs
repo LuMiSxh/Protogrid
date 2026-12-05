@@ -38,6 +38,15 @@ impl ActivationState {
 		}
 	}
 
+	/// Takes over the running feed from `old`, so an edit that rebuilds the simulation does not hand the
+	/// forge a fresh full credit and burn an extra item.
+	pub(super) fn inherit(&mut self, old: &Self) {
+		self.pace.inherit(&old.pace);
+		self.received = old.received.clone();
+		self.last = old.last.clone();
+		self.last_ready = old.last_ready;
+	}
+
 	pub(super) fn item(&self) -> ItemId {
 		self.last
 			.clone()

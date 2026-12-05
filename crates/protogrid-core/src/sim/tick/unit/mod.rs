@@ -115,9 +115,12 @@ impl Kind {
 	pub(super) fn inherit(&mut self, old: &Kind) {
 		match (self, old) {
 			(
-				Kind::Machine { machines, .. },
+				Kind::Machine {
+					machines, activation, ..
+				},
 				Kind::Machine {
 					machines: old_machines,
+					activation: old_activation,
 					..
 				},
 			) => {
@@ -130,6 +133,9 @@ impl Kind {
 						machine.inherit(old);
 					}
 				}
+				if let (Some(activation), Some(old)) = (activation, old_activation) {
+					activation.inherit(old);
+				}
 			}
 			(Kind::Source { lanes, .. }, Kind::Source { lanes: old_lanes, .. }) => {
 				for (item, _, pace) in lanes.iter_mut() {
@@ -138,6 +144,7 @@ impl Kind {
 					}
 				}
 			}
+			(Kind::Environment { state, .. }, Kind::Environment { state: old, .. }) => state.inherit(old),
 			(Kind::Pass { gate: Some(gate), .. }, Kind::Pass { gate: Some(old), .. }) => gate.inherit(old),
 			(
 				Kind::Depot { withdraw, .. },

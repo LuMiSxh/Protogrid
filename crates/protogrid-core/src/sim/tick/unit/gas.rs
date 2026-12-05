@@ -28,6 +28,14 @@ impl GasState {
 		}
 	}
 
+	/// Takes over the running feed from `old`, so an edit that rebuilds the simulation does not blink the
+	/// environment off while the new window fills.
+	pub(super) fn inherit(&mut self, old: &Self) {
+		self.received = old.received.clone();
+		self.gas = old.gas.clone();
+		self.last_ready = old.last_ready;
+	}
+
 	/// Notes the current tick when the arrivals in the window meet the minimum rate.
 	pub(super) fn refresh(&mut self, spec: &EnvironmentSpec, now: u64) {
 		if recent(&self.received, spec.min_rate, now) {
