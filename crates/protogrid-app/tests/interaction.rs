@@ -182,6 +182,47 @@ fn the_area_button_opens_its_modal_and_escape_closes_it() {
 	assert!(!has_element(&rt, "area-dialog"));
 }
 
+/// The titles of the open menu's items, in menu order.
+fn menu_titles(menu: &rune::PopupMenu) -> Vec<String> {
+	menu.entries()
+		.iter()
+		.filter_map(|entry| match entry {
+			PopupEntry::Item(item) => Some(item.title().to_owned()),
+			_ => None,
+		})
+		.collect()
+}
+
+/// The shown text of the element with `key`, as of the last frame.
+fn text_of(rt: &Runtime<State>, key: &str) -> Option<String> {
+	rt.elements()
+		.into_iter()
+		.find(|element| element.key.as_deref() == Some(key))
+		.and_then(|element| element.text)
+}
+
+#[test]
+fn the_region_select_retargets_the_area_select_and_a_preset_fills_the_size() {
+	let mut rt = plain_runtime();
+	let [x, y, w, h] = rect_of(&rt, "sheet-area");
+	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+	let [x, y, w, h] = rect_of(&rt, "area-region");
+	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+	let titles = menu_titles(rt.popup_menu().expect("the region menu opens"));
+	assert_eq!(titles, ["Valley IV", "Wuling"]);
+	assert!(rt.resolve_popup(Some("wuling")).is_ok());
+	rt.frame(DT);
+
+	let [x, y, w, h] = rect_of(&rt, "area-preset");
+	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+	let titles = menu_titles(rt.popup_menu().expect("the area menu opens for Wuling"));
+	assert_eq!(titles.first().map(String::as_str), Some("Wuling City Lv.3"));
+	assert!(rt.resolve_popup(Some("preset-0")).is_ok());
+	rt.frame(DT);
+	assert_eq!(text_of(&rt, "area-width").as_deref(), Some("80"));
+	assert_eq!(text_of(&rt, "area-height").as_deref(), Some("80"));
+}
+
 #[test]
 fn shift_f_arms_the_focus_tool_and_escape_stops_it() {
 	let mut rt = plain_runtime();

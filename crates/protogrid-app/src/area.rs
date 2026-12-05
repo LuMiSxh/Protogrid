@@ -8,6 +8,11 @@ use rune::{El, PopupItem, PopupMenu, TextEdit, Tx, el, row, text};
 use crate::app::State;
 use crate::ui::{self, colors};
 
+/// The region select's key: the dialog button, and the anchor its menu opens at.
+const REGION: &str = "area-region";
+/// The area select's key: the dialog button, and the anchor its menu opens at.
+const PRESET: &str = "area-preset";
+
 /// A game region whose areas the dialog offers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Region {
@@ -190,21 +195,17 @@ impl State {
 		let menu = PopupMenu::new()
 			.item(PopupItem::new("valley-iv", Region::ValleyIv.label()))
 			.item(PopupItem::new("wuling", Region::Wuling.label()));
-		tx.popup_menu(
-			menu,
-			"area-region-menu",
-			|s: &mut State, picked: Option<&str>, _: &mut Tx| {
-				let region = match picked {
-					Some("valley-iv") => Region::ValleyIv,
-					Some("wuling") => Region::Wuling,
-					_ => return,
-				};
-				if let Some(draft) = &mut s.area {
-					draft.region = region;
-					draft.area = None;
-				}
-			},
-		);
+		tx.popup_menu(menu, REGION, |s: &mut State, picked: Option<&str>, _: &mut Tx| {
+			let region = match picked {
+				Some("valley-iv") => Region::ValleyIv,
+				Some("wuling") => Region::Wuling,
+				_ => return,
+			};
+			if let Some(draft) = &mut s.area {
+				draft.region = region;
+				draft.area = None;
+			}
+		});
 	}
 
 	/// Opens the area dropdown for the chosen region.
@@ -220,7 +221,7 @@ impl State {
 		menu = menu.item(PopupItem::new("custom", "Custom"));
 		tx.popup_menu(
 			menu,
-			"area-preset-menu",
+			PRESET,
 			move |s: &mut State, picked: Option<&str>, _: &mut Tx| {
 				let Some(picked) = picked else {
 					return;
@@ -285,9 +286,9 @@ pub fn dialog(s: &State) -> El {
 		return el();
 	};
 	let c = colors();
-	let region = ui::button("area-region", draft.region.label())
+	let region = ui::button(REGION, draft.region.label())
 		.on_press_tx(|s: &mut State, tx: &mut Tx| s.open_region_menu(tx));
-	let area = ui::button("area-preset", draft.area.map_or("Custom", |preset| preset.name))
+	let area = ui::button(PRESET, draft.area.map_or("Custom", |preset| preset.name))
 		.on_press_tx(|s: &mut State, tx: &mut Tx| s.open_area_menu(tx));
 	let width = ui::framed(
 		ui::input(&s.area_width, "area-width", "AIC width", "200").on_edit(|s: &mut State| &mut s.area_width),
@@ -310,6 +311,9 @@ pub fn dialog(s: &State) -> El {
 		.w_full()
 		.h_full()
 		.center()
+		// Without this every mounted descendant takes Rune's default 0.3 s fade, and the glass
+		// frost keeps blending in long after the card is on screen: the modal lands whole.
+		.instant_entrances()
 		.child(
 			ui::glass(ui::radius::LG)
 				.key("area-dialog")
