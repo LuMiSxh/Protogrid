@@ -10,8 +10,8 @@ use protogrid_core::catalog::{BuildingDef, Catalog, ItemDef, ItemId, Layer, Reci
 use protogrid_core::sim;
 use protogrid_core::sim::{TickSim, TickState};
 use protogrid_core::{
-	Blueprint, DiagnosticTarget, Error, ErrorInfo, JournalEntry, Op, Origin, PortRef, Session, SheetId, Tile,
-	analysis,
+	Blueprint, DiagnosticTarget, Error, ErrorInfo, JournalEntry, Op, Origin, PortRef, Rect, Session, SheetId,
+	Tile, analysis,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -180,6 +180,33 @@ struct SheetArgs {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct FocusArgs {
+	sheet: SheetId,
+	#[serde(default)]
+	area: Option<AreaArgs>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AreaArgs {
+	x: i32,
+	y: i32,
+	w: i32,
+	h: i32,
+}
+
+impl From<AreaArgs> for Rect {
+	fn from(area: AreaArgs) -> Self {
+		Self {
+			min: Tile::new(area.x, area.y),
+			w: area.w,
+			h: area.h,
+		}
+	}
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct RouteArgs {
 	sheet: SheetId,
 	from: PortRef,
@@ -280,13 +307,40 @@ impl AgentTools {
 			},
 			ToolSpec {
 				name: "overview",
-				description: "A compact picture of one sheet. `ascii` is an ASCII map of every facility footprint (one glyph a tile, the same glyph across a footprint), belts as flow arrows (`> < ^ v`), pipes as `- | +`, `*` where a belt and pipe share a tile, `#` comments and `.` empty tiles, with x/y rulers and a generated legend naming each glyph. `legend` gives each facility's id, building, name, footprint, rotation, recipe, settings, source rate and primed start, and every port with its tile, side, flow, layer and `link` (a conduit or a directly touching port, or null). `connections` lists every conduit with its ends, every direct port-to-port touch, and every underground pair; `comments` lists notes. Exact paths and share data stay in get_blueprint.",
+				description: "A compact picture of one sheet. `size` is the buildable rectangle, `aic` the AIC area left inside `margin`, and `focus` the temporary agent region or null. `ascii` is an ASCII map of every facility footprint (one glyph a tile, the same glyph across a footprint), belts as flow arrows (`> < ^ v`), pipes as `- | +`, `*` where a belt and pipe share a tile, `#` comments and `.` empty tiles, with x/y rulers and a generated legend naming each glyph. `legend` gives each facility's id, building, name, footprint, rotation, recipe, settings, source rate and primed start, and every port with its tile, side, flow, layer and `link` (a conduit or a directly touching port, or null). `connections` lists every conduit with its ends, every direct port-to-port touch, and every underground pair; `comments` lists notes. Exact paths and share data stay in get_blueprint.",
 				input_schema: json!({
 					"type": "object",
 					"properties": { "sheet": { "type": "integer", "minimum": 0 } },
 					"required": ["sheet"],
 				}),
 				read_only: true,
+			},
+			ToolSpec {
+				name: "set_focus",
+				description: "Marks a temporary region of one sheet for this session, or clears it with area: null. It is not saved, shared or undoable and changes no revision; overview reports it as `focus`. The area must be non-empty and inside the sheet.",
+				input_schema: json!({
+					"type": "object",
+					"properties": {
+						"sheet": { "type": "integer", "minimum": 0 },
+						"area": {
+							"anyOf": [
+								{
+									"type": "object",
+									"properties": {
+										"x": { "type": "integer" },
+										"y": { "type": "integer" },
+										"w": { "type": "integer" },
+										"h": { "type": "integer" },
+									},
+									"required": ["x", "y", "w", "h"],
+								},
+								{ "type": "null" },
+							],
+						},
+					},
+					"required": ["sheet"],
+				}),
+				read_only: false,
 			},
 			ToolSpec {
 				name: "list_catalog",
@@ -344,6 +398,9 @@ impl AgentTools {
 					{\"op\":\"join\",\"first\":4,\"second\":5} merges two belts or pipes of one layer into one that keeps the id of the first: the first's free end must lie on the tile before the second's free start. \
 					A source (Depot Unloader, a mining rig, a pump, the Spawner protogrid_spawner) delivers one item: set it with configure, {\"op\":\"configure\",\"facility\":2,\"settings\":{\"item\":\"item_iron_powder\"}} (a mining rig or pump takes only what search_catalog lists as its \"extraction\" items); it is saved with the blueprint and travels in Protogrid share codes. \
 					Its rate for the simulation: {\"op\":\"set_source_rate\",\"facility\":2,\"rate\":30} (items per minute; null clears it); a mining rig or gas pump has the rate of its game data and takes none. \
+					External supply: {\"op\":\"set_supply\",\"item\":\"item_iron_ore\",\"rate\":0} (items per minute; 0 turns an item off, null removes the override; extracted solids default to 1000). \
+					Depot access per sheet: {\"op\":\"set_sheet_depot\",\"sheet\":1,\"enabled\":false}; a Protocol Stash takes {\"op\":\"set_storage_mode\",\"facility\":2,\"mode\":\"local\"} (\"remote\" flushes to the depot). \
+					A Depot Store or Unloader output port takes its own item with {\"op\":\"set_port_item\",\"facility\":2,\"port\":14,\"item\":\"item_iron_powder\"} (null clears it). \
 					The Spawner is Protogrid's own simulation building, not a game one: it delivers any item, belt or pipe, at any rate up to the lane (belt 30, pipe 120), and travels in Protogrid share codes. \
 					Underground links: {\"op\":\"pair_underground\",\"inlet\":2,\"outlet\":3} and {\"op\":\"unpair\",\"facility\":3}. \
 					Place takes an optional \"recipe\" that must run in its facility. \
@@ -421,7 +478,7 @@ impl AgentTools {
 			},
 			ToolSpec {
 				name: "tick_state",
-				description: "The tick simulation now: `tick` and `seconds` played; per facility its status (`running`, `starved` with the missing items, `clogged`, `overfed`, `unpowered`, `unconnected` or `idle`), the craft `progress` 0 to 1, its `inputs` and `outputs` buffers and the cumulative `produced`, `consumed` (items made and taken, by item) and `passed` counters; per conduit the number of `items` on it and the items put on so far (`entered`). Empty and zero entries are left out.",
+				description: "The tick simulation now: `tick` and `seconds` played; per facility its status (`running`, `starved` with the missing items, `clogged`, `overfed`, `unpowered`, `unconnected` or `idle`), the craft `progress` 0 to 1, its `inputs` and `outputs` buffers, a Protocol Stash's `storage` contents, the cumulative `produced`, `consumed` (items made and taken, by item) and `passed` counters, and the `stored` and `released` moves of a storage or depot facility (into and out of storage, not production or consumption); per conduit the number of `items` on it and the items put on so far (`entered`); and the shared `depot` with fractional `stock` and the cumulative `supplied`, `deposited` and `withdrawn` flows by item. Empty and zero entries are left out.",
 				input_schema: none.clone(),
 				read_only: true,
 			},
@@ -442,6 +499,7 @@ impl AgentTools {
 		match name {
 			"get_blueprint" => self.get_blueprint(),
 			"overview" => self.overview(parse(args)?),
+			"set_focus" => self.set_focus(parse(args)?),
 			"list_catalog" => Ok(catalog_json(&self.shared.lock(), |_| true)),
 			"search_catalog" => {
 				let QueryArgs { query } = parse(args)?;
@@ -474,12 +532,30 @@ impl AgentTools {
 		let sheet = blueprint
 			.sheet(args.sheet)
 			.ok_or(Error::UnknownSheet(args.sheet))?;
+		let focus = session
+			.focus()
+			.filter(|&(sheet, _)| sheet == args.sheet)
+			.map(|(_, area)| area);
 		Ok(crate::overview::json(
 			args.sheet,
 			sheet,
 			blueprint.scenario(),
 			session.catalog(),
+			focus,
 		))
+	}
+
+	fn set_focus(&self, args: FocusArgs) -> Result<Value, ToolError> {
+		let mut session = self.shared.lock();
+		match args.area {
+			Some(area) => session.set_focus(args.sheet, area.into())?,
+			None => session.clear_focus(),
+		}
+		let focus = session
+			.focus()
+			.filter(|&(sheet, _)| sheet == args.sheet)
+			.map(|(_, area)| area);
+		Ok(json!({ "focus": focus.map_or(Value::Null, crate::overview::rect_json) }))
 	}
 
 	fn tick_reset(&self) -> Result<Value, ToolError> {
@@ -665,6 +741,9 @@ fn tick_json(state: &TickState) -> Value {
 				("outputs", json!(facility.outputs)),
 				("produced", json!(facility.produced)),
 				("consumed", json!(facility.consumed)),
+				("stored", json!(facility.stored)),
+				("released", json!(facility.released)),
+				("storage", json!(facility.storage)),
 			];
 			for (name, counts) in fields {
 				if counts.as_object().is_some_and(|counts| !counts.is_empty()) {
@@ -696,6 +775,7 @@ fn tick_json(state: &TickState) -> Value {
 		"seconds": state.tick as f64 / f64::from(sim::TICKS_PER_SECOND),
 		"facilities": facilities,
 		"conduits": conduits,
+		"depot": state.depot,
 	})
 }
 

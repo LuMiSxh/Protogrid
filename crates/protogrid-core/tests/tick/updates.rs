@@ -12,7 +12,7 @@ fn update(sim: &mut TickSim, blueprint: &protogrid_core::Blueprint, catalog: &Ca
 #[test]
 fn a_source_rate_change_mid_run_keeps_the_tick_and_takes_effect_from_the_next_one() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("unloader_1", (10, 2));
+	let source = rig.place_at("protogrid_spawner", (10, 2));
 	let sink = rig.place_at("loader_1", (10, 5));
 	rig.link((source, UNLOADER_OUT), (sink, LOADER_IN));
 	let belt = rig.conduit_to(sink, LOADER_IN);
@@ -37,7 +37,7 @@ fn a_source_rate_change_mid_run_keeps_the_tick_and_takes_effect_from_the_next_on
 #[test]
 fn a_control_port_limit_change_applies_to_the_running_simulation() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("unloader_1", (10, 2));
+	let source = rig.place_at("protogrid_spawner", (10, 2));
 	let port = rig.place("log_conditioner", (10, 5), Rotation::Deg270);
 	rig.limit(port, 18);
 	let sink = rig.place_at("loader_1", (10, 8));
@@ -63,7 +63,7 @@ fn a_control_port_limit_change_applies_to_the_running_simulation() {
 #[test]
 fn a_recipe_change_keeps_the_buffers_it_still_uses_and_restarts_the_craft() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("unloader_1", (10, 2));
+	let source = rig.place("protogrid_spawner", (11, 2), Rotation::Deg90);
 	let furnace = rig.place_at("furnance_1", (10, 6));
 	rig.run(furnace, MOSS_RECIPE);
 	rig.place_at("power_pole_2", (14, 6));
@@ -125,7 +125,7 @@ fn a_recipe_change_keeps_the_buffers_it_still_uses_and_restarts_the_craft() {
 #[test]
 fn deleting_a_machine_mid_run_keeps_the_tick_and_drops_its_state() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("unloader_1", (10, 2));
+	let source = rig.place_at("protogrid_spawner", (10, 2));
 	let furnace = rig.furnace((10, 6), true);
 	rig.link((source, UNLOADER_OUT), (furnace, MACHINE_IN));
 	let belt = rig.conduit_to(furnace, MACHINE_IN);
@@ -163,7 +163,7 @@ fn deleting_a_machine_mid_run_keeps_the_tick_and_drops_its_state() {
 #[test]
 fn deleting_a_conduit_mid_run_keeps_the_tick_and_the_facilities() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("unloader_1", (10, 2));
+	let source = rig.place_at("protogrid_spawner", (10, 2));
 	let sink = rig.place_at("loader_1", (10, 5));
 	rig.link((source, UNLOADER_OUT), (sink, LOADER_IN));
 	let belt = rig.conduit_to(sink, LOADER_IN);
@@ -174,7 +174,7 @@ fn deleting_a_conduit_mid_run_keeps_the_tick_and_the_facilities() {
 	sim.run(WARM_UP);
 	let tick = sim.tick();
 	let before = sim.state();
-	let eaten = before.facilities[&sink].consumed[&powder];
+	let eaten = before.facilities[&sink].stored[&powder];
 	assert!(eaten > 0, "the sink took items over the belt");
 	assert!(!before.conduits[&belt].items.is_empty(), "the belt holds items");
 
@@ -187,13 +187,13 @@ fn deleting_a_conduit_mid_run_keeps_the_tick_and_the_facilities() {
 	let state = sim.state();
 	assert!(!state.conduits.contains_key(&belt), "the belt's state is gone");
 	assert_eq!(
-		state.facilities[&sink].consumed[&powder], eaten,
+		state.facilities[&sink].stored[&powder], eaten,
 		"the surviving sink keeps its counters"
 	);
 	sim.run(100);
 	assert_eq!(sim.tick(), tick + 100, "the simulation runs on");
 	assert_eq!(
-		sim.state().facilities[&sink].consumed[&powder],
+		sim.state().facilities[&sink].stored[&powder],
 		eaten,
 		"no more items reach the sink"
 	);
@@ -202,7 +202,7 @@ fn deleting_a_conduit_mid_run_keeps_the_tick_and_the_facilities() {
 #[test]
 fn a_facility_added_mid_run_starts_at_its_own_tick_zero_while_the_run_counts_on() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("unloader_1", (10, 2));
+	let source = rig.place_at("protogrid_spawner", (10, 2));
 	let sink = rig.place_at("loader_1", (10, 5));
 	rig.link((source, UNLOADER_OUT), (sink, LOADER_IN));
 	let belt = rig.conduit_to(sink, LOADER_IN);
@@ -213,10 +213,10 @@ fn a_facility_added_mid_run_starts_at_its_own_tick_zero_while_the_run_counts_on(
 	sim.run(WARM_UP);
 	let tick = sim.tick();
 	let before = sim.state();
-	assert!(before.facilities[&sink].consumed[&powder] > 0);
+	assert!(before.facilities[&sink].stored[&powder] > 0);
 	assert!(!before.conduits[&belt].items.is_empty());
 
-	let added = rig.place_at("unloader_1", (30, 2));
+	let added = rig.place_at("protogrid_spawner", (30, 2));
 	let added_sink = rig.place_at("loader_1", (30, 5));
 	rig.link((added, UNLOADER_OUT), (added_sink, LOADER_IN));
 	rig.configure(added, Some(POWDER));
@@ -225,7 +225,7 @@ fn a_facility_added_mid_run_starts_at_its_own_tick_zero_while_the_run_counts_on(
 	assert_eq!(sim.tick(), tick, "the addition keeps the tick");
 	let state = sim.state();
 	assert!(
-		state.facilities[&added].produced.is_empty() && state.facilities[&added_sink].consumed.is_empty(),
+		state.facilities[&added].produced.is_empty() && state.facilities[&added_sink].stored.is_empty(),
 		"the added facilities start at their own tick 0"
 	);
 	assert_eq!(
@@ -233,7 +233,7 @@ fn a_facility_added_mid_run_starts_at_its_own_tick_zero_while_the_run_counts_on(
 		"the running belt keeps its items"
 	);
 	assert_eq!(
-		state.facilities[&sink].consumed[&powder], before.facilities[&sink].consumed[&powder],
+		state.facilities[&sink].stored[&powder], before.facilities[&sink].stored[&powder],
 		"the running chain keeps its counters"
 	);
 

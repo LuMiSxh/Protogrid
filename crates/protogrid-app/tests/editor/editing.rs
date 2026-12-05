@@ -231,10 +231,16 @@ fn rotating_a_paste_turns_the_ghost_and_not_the_copied_facility() {
 	key(&mut ed, Key::Char('c'), CMD);
 	key(&mut ed, Key::Char('v'), CMD);
 	hover(&mut ed, 20, 20);
-	assert_eq!(ghost_rects(&ed), Some(vec![tile_rect(19, 20, 3, 1)]));
+	assert_eq!(
+		ghost_rects(&ed),
+		Some(vec![tile_rect(19, 22, 3, 1), tile_rect(18, 18, 4, 4)])
+	);
 
 	key(&mut ed, Key::Char('r'), NONE);
-	assert_eq!(ghost_rects(&ed), Some(vec![tile_rect(20, 19, 1, 3)]));
+	assert_eq!(
+		ghost_rects(&ed),
+		Some(vec![tile_rect(18, 19, 1, 3), tile_rect(19, 18, 4, 4)])
+	);
 	let source = &ed.scene().facilities()[0];
 	assert_eq!(
 		(source.rect, source.rotation),

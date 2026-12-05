@@ -34,6 +34,7 @@ fn settings(item: Option<&str>, limit: Option<u8>) -> Settings {
 		item: item.map(|item| ItemId(item.to_owned())),
 		limit,
 		environment: None,
+		..Settings::default()
 	}
 }
 

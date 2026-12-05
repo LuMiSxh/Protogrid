@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use protogrid_core::catalog::{BuildingDef, BuildingId, Catalog};
+use protogrid_core::catalog::{BuildingDef, BuildingId, Catalog, Depot};
 use rune::{Drag, El, Tx, col, row};
 
 use crate::app::State;
@@ -47,14 +47,87 @@ pub fn slot(building: &BuildingId) -> Option<u8> {
 /// The group a building is listed under, in the order the palette shows the groups.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Category {
-	Production,
 	Extraction,
 	Logistics,
 	Storage,
+	Production,
 	Power,
 	Infrastructure,
 	/// Buildings only protogrid has, for trying a design in Simulate mode.
 	Simulation,
+}
+
+/// The buildings in the order the palette lists them, grouped by [`Category`]. A facility is named
+/// by its canonical id; a variant collapses to the facility's smallest one.
+const ORDER: [&str; 60] = [
+	"miner_1",
+	"miner_2",
+	"miner_3",
+	"miner_4",
+	"pump_1",
+	"pump_2",
+	"gas_pump_1",
+	"log_converger",
+	"log_splitter",
+	"log_connector",
+	"log_conditioner",
+	"log_pipe_converger",
+	"log_pipe_splitter",
+	"log_pipe_connector",
+	"log_pipe_conditioner",
+	"udpipe_loader_1",
+	"udpipe_unloader_1",
+	"udpipe_loader_2",
+	"udpipe_unloader_2",
+	"loader_1",
+	"unloader_1",
+	"storager_1",
+	"liquid_storager_1",
+	"gas_storager_1",
+	"wonder_supply_port_1",
+	"grinder_1",
+	"furnance_nop_1",
+	"shaper_1",
+	"component_mc_1",
+	"winder_1",
+	"tools_assebling_mc_1",
+	"filling_powder_mc_1",
+	"dismantler_1",
+	"thickener_1",
+	"mix_pool_1",
+	"mix_pool_2",
+	"liquid_purifier_1",
+	"liquid_cleaner_1",
+	"dumper_1",
+	"transmuter_1",
+	"transmuter_2",
+	"gas_reactor_1",
+	"xiranite_oven_1",
+	"vaporizer_1",
+	"seedcollector_1",
+	"planter_1",
+	"squirter_1",
+	"magic_spawner_1",
+	"magic_spawner_2",
+	"magic_balancer_1",
+	"power_diffuser_1",
+	"power_diffuser_2",
+	"power_station_1",
+	"power_pole_2",
+	"power_pole_3",
+	"sp_hub_1",
+	"sp_sub_hub_1",
+	"log_hongs_bus_source",
+	"log_hongs_bus",
+	"protogrid_spawner",
+];
+
+/// The palette position of a canonical facility id; unknown buildings sort last.
+fn rank(id: &BuildingId) -> usize {
+	ORDER
+		.iter()
+		.position(|ordered| *ordered == id.0)
+		.unwrap_or(ORDER.len())
 }
 
 impl Category {
@@ -73,15 +146,18 @@ impl Category {
 	pub fn of(building: &BuildingDef) -> Category {
 		let id = building.id.0.as_str();
 		let starts = |prefixes: &[&str]| prefixes.iter().any(|prefix| id.starts_with(prefix));
+		match building.depot {
+			Some(Depot::Port | Depot::Section) => return Category::Infrastructure,
+			Some(Depot::Loader | Depot::Unloader) => return Category::Logistics,
+			Some(Depot::Store) | None => {}
+		}
 		match id {
 			_ if building.sim_only => Category::Simulation,
-			_ if starts(&["log_", "udpipe_"]) || id == "loader_1" || id == "unloader_1" => {
-				Category::Logistics
-			}
+			_ if starts(&["log_", "udpipe_"]) => Category::Logistics,
 			_ if starts(&["power_"]) => Category::Power,
 			_ if starts(&["miner_", "pump_", "gas_pump_"]) => Category::Extraction,
-			_ if id.contains("storager") => Category::Storage,
-			_ if starts(&["sp_hub_", "sp_sub_hub_", "wonder_supply_"]) => Category::Infrastructure,
+			_ if id.contains("storager") || id == "wonder_supply_port_1" => Category::Storage,
+			_ if starts(&["sp_hub_", "sp_sub_hub_"]) => Category::Infrastructure,
 			_ => Category::Production,
 		}
 	}
@@ -103,7 +179,7 @@ pub fn first_match<'a>(catalog: &'a Catalog, query: &str) -> Option<&'a Building
 }
 
 /// One building per facility whose name or id, or any variant's id, contains every word of `query`
-/// (any case), ordered by name then id. A facility with variants shows as its smallest variant;
+/// (any case), in the fixed [`ORDER`]. A facility with variants shows as its smallest variant;
 /// buildings the game places only outside a facility are left out.
 pub fn search<'a>(catalog: &'a Catalog, query: &str) -> Vec<&'a BuildingDef> {
 	let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
@@ -120,7 +196,7 @@ pub fn search<'a>(catalog: &'a Catalog, query: &str) -> Vec<&'a BuildingDef> {
 			words.iter().all(|word| haystack.contains(word))
 		})
 		.collect();
-	hits.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
+	hits.sort_by(|a, b| (rank(&a.id), &a.name, &a.id).cmp(&(rank(&b.id), &b.name, &b.id)));
 	hits
 }
 

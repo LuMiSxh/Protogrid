@@ -13,12 +13,16 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::catalog::ItemId;
+use crate::catalog::{Catalog, ItemId, ItemKind};
 use crate::model::FacilityId;
 pub use tick::{
-	BELT_SPACING, BELT_SPEED, CarriedItem, ConduitTick, FacilityTick, PIPE_SPACING, PIPE_SPEED, STACK_SIZE,
-	STARVE_AFTER_TICKS, TICKS_PER_SECOND, TickSim, TickState, UNITS_PER_TILE,
+	BELT_SPACING, BELT_SPEED, CarriedItem, ConduitTick, DepotTick, FacilityTick, PIPE_SPACING, PIPE_SPEED,
+	STACK_SIZE, STARVE_AFTER_TICKS, TICKS_PER_SECOND, TickSim, TickState, UNITS_PER_TILE,
 };
+
+/// The default external supply of an extracted solid, in items per minute, when the scenario sets no
+/// rate for it.
+pub const DEFAULT_SUPPLY: f64 = 1000.0;
 
 /// How fast the input buildings deliver, in items per minute: Depot Unloaders, the Automation-Core, the
 /// Sub-PAC and the like. The item is the facility's own setting ([`crate::model::Settings::item`]); a source
@@ -31,6 +35,62 @@ pub struct Scenario {
 	/// Items a machine already holds when a fresh run starts, so a seed loop can begin.
 	#[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
 	pub primes: BTreeMap<FacilityId, Prime>,
+	/// External supply rates; empty means the defaults.
+	#[serde(default, skip_serializing_if = "Supplies::is_default")]
+	pub supplies: Supplies,
+}
+
+/// External supply rates the blueprint draws from outside its facilities, in items per minute. With no
+/// override, every extracted solid item gets [`DEFAULT_SUPPLY`]; fluids and gases get none.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Supplies {
+	/// Whether the built-in default for extracted solids applies.
+	#[serde(default = "default_true")]
+	pub defaults: bool,
+	/// Explicit per-item rates that override the defaults, including zero for an item that is off.
+	#[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+	pub rates: BTreeMap<ItemId, f64>,
+}
+
+impl Default for Supplies {
+	fn default() -> Self {
+		Self {
+			defaults: true,
+			rates: BTreeMap::new(),
+		}
+	}
+}
+
+impl Supplies {
+	pub fn is_default(&self) -> bool {
+		self.defaults && self.rates.is_empty()
+	}
+
+	/// The items per minute supplied of `item`: its explicit rate when set, else [`DEFAULT_SUPPLY`] for
+	/// an extracted solid, else zero.
+	pub fn rate(&self, catalog: &Catalog, item: &ItemId) -> f64 {
+		if let Some(rate) = self.rates.get(item) {
+			return *rate;
+		}
+		match catalog.item(item) {
+			Some(found) if self.defaults && found.extracted && found.kind == ItemKind::Solid => {
+				DEFAULT_SUPPLY
+			}
+			_ => 0.0,
+		}
+	}
+
+	pub(crate) fn set(&mut self, item: ItemId, rate: f64) {
+		self.rates.insert(item, rate);
+	}
+
+	pub(crate) fn remove(&mut self, item: &ItemId) {
+		self.rates.remove(item);
+	}
+}
+
+fn default_true() -> bool {
+	true
 }
 
 /// A machine's starting input buffer for a fresh run.
@@ -63,7 +123,7 @@ fn sources_or_nothing<'de, D: serde::Deserializer<'de>>(
 
 impl Scenario {
 	pub fn is_empty(&self) -> bool {
-		self.sources.is_empty() && self.primes.is_empty()
+		self.sources.is_empty() && self.primes.is_empty() && self.supplies.is_default()
 	}
 
 	/// Sets what `facility` delivers; a rate of `None` or zero removes it.

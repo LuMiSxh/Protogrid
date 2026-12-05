@@ -103,3 +103,137 @@ fn placement_outside_sheet_or_over_a_facility_is_rejected() {
 	);
 	assert_eq!(session.journal().len(), 2);
 }
+
+fn depot_session() -> Session {
+	let catalog = std::sync::Arc::new(Catalog::bundled().expect("bundled catalog"));
+	let mut session = Session::new(catalog);
+	let add = Op::AddSheet {
+		name: "main".to_owned(),
+		w: 20,
+		h: 20,
+	};
+	assert_eq!(
+		session.call(Origin::User, add).expect("add sheet").sheets,
+		[SHEET]
+	);
+	session
+}
+
+fn depot_place(session: &mut Session, building: &str, x: i32, y: i32) -> Result<FacilityId, Error> {
+	session
+		.call(Origin::User, place_op(building, x, y))
+		.map(|outcome| outcome.facilities[0])
+}
+
+#[test]
+fn a_depot_loader_beside_a_bus_is_accepted() {
+	let mut session = depot_session();
+	let bus = depot_place(&mut session, "log_hongs_bus_source", 4, 6).expect("bus");
+	let loader = depot_place(&mut session, "loader_1", 5, 5).expect("attached loader");
+	assert_eq!((bus, loader), (FacilityId(2), FacilityId(3)));
+}
+
+#[test]
+fn a_free_depot_loader_is_rejected() {
+	let mut session = depot_session();
+	assert_matches!(
+		depot_place(&mut session, "loader_1", 5, 5),
+		Err(Error::DepotNeedsBus {
+			facility: FacilityId(2)
+		})
+	);
+}
+
+#[test]
+fn a_depot_loader_whose_port_faces_the_bus_is_rejected() {
+	let mut session = depot_session();
+	depot_place(&mut session, "log_hongs_bus_source", 4, 1).expect("bus");
+	assert_matches!(
+		depot_place(&mut session, "loader_1", 5, 5),
+		Err(Error::DepotFacesBus {
+			facility: FacilityId(3)
+		})
+	);
+}
+
+#[test]
+fn both_the_bus_port_and_the_bus_section_attach_a_loader() {
+	let mut session = depot_session();
+	depot_place(&mut session, "log_hongs_bus_source", 4, 6).expect("port");
+	assert!(
+		depot_place(&mut session, "loader_1", 5, 5).is_ok(),
+		"the bus port attaches a loader"
+	);
+
+	let mut session = depot_session();
+	depot_place(&mut session, "log_hongs_bus_source", 0, 6).expect("port");
+	depot_place(&mut session, "log_hongs_bus", 4, 6).expect("section");
+	assert!(
+		depot_place(&mut session, "loader_1", 5, 5).is_ok(),
+		"the bus section attaches a loader"
+	);
+}
+
+#[test]
+fn a_section_alone_is_rejected() {
+	let mut session = depot_session();
+	assert_matches!(
+		depot_place(&mut session, "log_hongs_bus", 4, 6),
+		Err(Error::DepotSectionNeedsLink {
+			facility: FacilityId(2)
+		})
+	);
+}
+
+#[test]
+fn a_section_touching_a_port_or_another_section_is_accepted() {
+	let mut session = depot_session();
+	depot_place(&mut session, "log_hongs_bus_source", 0, 2).expect("port");
+	depot_place(&mut session, "log_hongs_bus", 4, 2).expect("section on the port");
+	depot_place(&mut session, "log_hongs_bus", 8, 2).expect("section on the section");
+}
+
+#[test]
+fn a_section_touching_only_at_a_corner_is_rejected() {
+	let mut session = depot_session();
+	depot_place(&mut session, "log_hongs_bus_source", 2, 2).expect("port");
+	assert_matches!(
+		depot_place(&mut session, "log_hongs_bus", 6, 6),
+		Err(Error::DepotSectionNeedsLink {
+			facility: FacilityId(3)
+		})
+	);
+}
+
+#[test]
+fn a_batch_may_place_a_section_before_its_port() {
+	let mut session = depot_session();
+	let batch = Op::Batch {
+		ops: vec![
+			place_op("log_hongs_bus", 4, 6),
+			place_op("log_hongs_bus_source", 0, 6),
+		],
+	};
+	let outcome = session.call(Origin::User, batch).expect("section then port");
+	assert_eq!(outcome.facilities, [FacilityId(2), FacilityId(3)]);
+}
+
+#[test]
+fn a_batch_may_place_two_touching_sections() {
+	let mut session = depot_session();
+	let batch = Op::Batch {
+		ops: vec![place_op("log_hongs_bus", 4, 2), place_op("log_hongs_bus", 8, 2)],
+	};
+	let outcome = session.call(Origin::User, batch).expect("two sections");
+	assert_eq!(outcome.facilities, [FacilityId(2), FacilityId(3)]);
+}
+
+#[test]
+fn a_batch_may_place_the_depot_part_before_its_bus() {
+	let mut session = depot_session();
+	let batch = Op::Batch {
+		ops: vec![place_op("loader_1", 5, 5), place_op("log_hongs_bus_source", 4, 6)],
+	};
+	let outcome = session.call(Origin::User, batch).expect("part then bus");
+	assert_eq!(outcome.facilities, [FacilityId(2), FacilityId(3)]);
+}

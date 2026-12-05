@@ -110,6 +110,7 @@ fn the_toolbar_floats_over_the_selected_facility_and_configures_a_control_port()
 		item: Some(ItemId("item_iron_powder".to_owned())),
 		limit: Some(18),
 		environment: None,
+		..Settings::default()
 	};
 	command(
 		&mut ed,
@@ -237,4 +238,40 @@ fn the_toolbar_of_a_machine_offers_its_recipes_and_no_control_settings() {
 	let bar = toolbar::toolbar(&ed).expect("the oven is selected");
 	assert_eq!(bar.recipes.len(), 4);
 	assert_eq!(bar.control, None);
+}
+
+#[test]
+fn the_protocol_stash_card_switches_storage_mode_without_a_variant_switch() {
+	let mut ed = editor();
+	place_building(&mut ed, "storager_1", 10, 10);
+	click(&mut ed, 10, 10, NONE);
+	let panel = toolbar::toolbar(&ed).expect("the stash is selected");
+	assert!(panel.variants.is_empty(), "only the powered stash is listed");
+	assert_eq!(
+		panel.storage,
+		Some(toolbar::StorageCard {
+			mode: protogrid_core::StorageMode::Remote
+		})
+	);
+
+	command(
+		&mut ed,
+		Command::SetStorageMode {
+			facility: A,
+			mode: protogrid_core::StorageMode::Local,
+		},
+	);
+	let panel = toolbar::toolbar(&ed).expect("still selected");
+	assert_eq!(
+		panel.storage,
+		Some(toolbar::StorageCard {
+			mode: protogrid_core::StorageMode::Local
+		})
+	);
+	let catalog = ed.catalog().clone();
+	let session = ed.session();
+	let (_, placed) = session.blueprint().facility(A).expect("the stash survives");
+	assert_eq!(placed.settings.storage_mode, protogrid_core::StorageMode::Local);
+	let stashes = protogrid_app::supply::stashes(session.blueprint(), &catalog);
+	assert_eq!(stashes[0].mode, protogrid_core::StorageMode::Local);
 }

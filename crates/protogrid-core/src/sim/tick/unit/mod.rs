@@ -8,8 +8,9 @@ mod passthrough;
 use super::machine::Machine;
 use super::pace::Pace;
 use super::track::{HandOut, Track, hand_out};
-use super::{IDLE_AFTER_TICKS, Tally};
+use super::{DepotPool, IDLE_AFTER_TICKS, STACK_SIZE, TICKS_PER_SECOND, Tally};
 use crate::catalog::{EnvironmentSpec, ItemId, Layer};
+use crate::model::StorageMode;
 use crate::sim::Status;
 use crate::sim::graph::Node;
 use activation::ActivationState;
@@ -26,6 +27,17 @@ pub(super) fn passthrough_state(spec: crate::catalog::Passthrough) -> Passthroug
 
 pub(super) fn gas_state(chosen: Option<ItemId>) -> GasState {
 	GasState::chosen(chosen)
+}
+
+/// Slots in a Protocol Stash, and how many ticks a remote stash waits between flushes.
+pub(super) const STORAGE_SLOTS: usize = 6;
+pub(super) const STORAGE_FLUSH_TICKS: u64 = 15 * TICKS_PER_SECOND as u64;
+
+/// One item stack held by a Protocol Stash.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Slot {
+	pub item: ItemId,
+	pub count: u32,
 }
 
 #[derive(Debug)]
@@ -58,6 +70,23 @@ pub(super) enum Kind {
 	Pass {
 		only: Option<ItemId>,
 		gate: Option<Pace>,
+	},
+	/// A depot part: it deposits into the shared pool and/or withdraws through named output ports.
+	Depot {
+		deposit: bool,
+		withdraw: Vec<(usize, ItemId, Layer, Pace)>,
+		enabled: bool,
+		stalled: bool,
+		/// The withdraw items whose stock ran out on the last tick.
+		empty: Vec<ItemId>,
+	},
+	/// A Protocol Stash: six stacks, flushed to the pool in remote mode every fifteen seconds.
+	Storage {
+		slots: [Option<Slot>; STORAGE_SLOTS],
+		mode: StorageMode,
+		enabled: bool,
+		/// An input had an item no slot could take on the last tick.
+		clogged: bool,
 	},
 }
 
@@ -103,6 +132,23 @@ impl Kind {
 				}
 			}
 			(Kind::Pass { gate: Some(gate), .. }, Kind::Pass { gate: Some(old), .. }) => gate.inherit(old),
+			(
+				Kind::Depot { withdraw, .. },
+				Kind::Depot {
+					withdraw: old_withdraw,
+					..
+				},
+			) => {
+				for (port, item, _, pace) in withdraw.iter_mut() {
+					if let Some((_, _, _, old)) = old_withdraw
+						.iter()
+						.find(|(old_port, old_item, _, _)| old_port == port && old_item == item)
+					{
+						pace.inherit(old);
+					}
+				}
+			}
+			(Kind::Storage { slots, .. }, Kind::Storage { slots: old, .. }) => *slots = old.clone(),
 			_ => {}
 		}
 	}
@@ -172,8 +218,32 @@ impl Unit {
 						item: activation.item(),
 					},
 				),
-			Kind::Sink | Kind::Bridge | Kind::Pass { .. } => passing,
+			Kind::Depot { stalled, empty, .. } => {
+				if !empty.is_empty() {
+					Status::Starved {
+						missing: empty.clone(),
+					}
+				} else if *stalled {
+					Status::Clogged
+				} else {
+					passing
+				}
+			}
+			Kind::Storage { clogged: true, .. } => Status::Clogged,
+			Kind::Sink | Kind::Bridge | Kind::Pass { .. } | Kind::Storage { .. } => passing,
 		}
+	}
+
+	/// A Protocol Stash's contents, summed by item.
+	pub(super) fn storage(&self) -> std::collections::BTreeMap<ItemId, u32> {
+		let Kind::Storage { slots, .. } = &self.kind else {
+			return std::collections::BTreeMap::new();
+		};
+		let mut counts = std::collections::BTreeMap::new();
+		for slot in slots.iter().flatten() {
+			*counts.entry(slot.item.clone()).or_default() += slot.count;
+		}
+		counts
 	}
 
 	/// The gas this unit actively disperses, if it is an environment provider that has received enough.
@@ -194,7 +264,14 @@ impl Unit {
 		state.sustained(spec, now).then_some(state.gas.as_ref()).flatten()
 	}
 
-	pub(super) fn step(&mut self, node: &Node, tracks: &mut [Track], now: u64, environment_ready: &[bool]) {
+	pub(super) fn step(
+		&mut self,
+		node: &Node,
+		tracks: &mut [Track],
+		depot: &mut DepotPool,
+		now: u64,
+		environment_ready: &[bool],
+	) {
 		let before = self.tally.moved();
 		match &mut self.kind {
 			Kind::Inert(_) => {}
@@ -258,6 +335,34 @@ impl Unit {
 					&mut self.next_out,
 				);
 				self.tally.passed += passed;
+			}
+			Kind::Depot {
+				deposit,
+				withdraw,
+				enabled,
+				stalled,
+				empty,
+			} => {
+				*stalled = false;
+				empty.clear();
+				if *deposit {
+					deposit_inputs(node, tracks, depot, *enabled, &mut self.tally);
+				}
+				if *enabled {
+					withdraw_from_pool(withdraw, node, tracks, depot, stalled, empty, &mut self.tally);
+				}
+			}
+			Kind::Storage {
+				slots,
+				mode,
+				enabled,
+				clogged,
+			} => {
+				if *mode == StorageMode::Remote && *enabled && now.is_multiple_of(STORAGE_FLUSH_TICKS) {
+					flush(slots, depot, &mut self.tally);
+				}
+				*clogged = store_inputs(node, tracks, slots, &mut self.tally);
+				give_from_slots(node, tracks, slots, &mut self.tally);
 			}
 		}
 		if self.tally.moved() != before {
@@ -326,6 +431,141 @@ fn consume(node: &Node, tracks: &mut [Track], tally: &mut Tally) {
 	for &(_, wire) in node.ins() {
 		if let Some(item) = tracks[wire].pop_head() {
 			*tally.consumed.entry(item).or_default() += 1;
+		}
+	}
+}
+
+/// Takes the head of every input into the pool, or discards it when the sheet has no depot access.
+fn deposit_inputs(
+	node: &Node,
+	tracks: &mut [Track],
+	depot: &mut DepotPool,
+	enabled: bool,
+	tally: &mut Tally,
+) {
+	for &(_, wire) in node.ins() {
+		let Some(item) = tracks[wire].pop_head() else {
+			continue;
+		};
+		*tally.stored.entry(item.clone()).or_default() += 1;
+		if enabled {
+			depot.deposit(&item, 1);
+		}
+	}
+}
+
+/// Gives each named output port one item from the pool, only onto the run attached to that port.
+fn withdraw_from_pool(
+	withdraw: &mut [(usize, ItemId, Layer, Pace)],
+	node: &Node,
+	tracks: &mut [Track],
+	depot: &mut DepotPool,
+	stalled: &mut bool,
+	empty: &mut Vec<ItemId>,
+	tally: &mut Tally,
+) {
+	for (port, item, _, pace) in withdraw {
+		pace.tick();
+		if !depot.available(item) {
+			if !empty.contains(item) {
+				empty.push(item.clone());
+			}
+			continue;
+		}
+		let Some(wire) = node.ports.get(*port).and_then(|port| port.wire) else {
+			*stalled = true;
+			continue;
+		};
+		if !tracks[wire].accepts(item) {
+			*stalled = true;
+			continue;
+		}
+		if !pace.ready() {
+			continue;
+		}
+		if depot.withdraw(item) {
+			tracks[wire].push(item.clone());
+			*tally.released.entry(item.clone()).or_default() += 1;
+			pace.spend();
+		}
+	}
+}
+
+/// The slot an incoming item goes into: a matching stack with room, else the first free one.
+fn slot_for(slots: &[Option<Slot>; STORAGE_SLOTS], item: &ItemId) -> Option<usize> {
+	let matching = |slot: &Option<Slot>| {
+		slot.as_ref()
+			.is_some_and(|slot| slot.item == *item && slot.count < STACK_SIZE)
+	};
+	slots
+		.iter()
+		.position(matching)
+		.or_else(|| slots.iter().position(Option::is_none))
+}
+
+/// Takes one head item per input into a slot; a full stash leaves the item on the run.
+fn store_inputs(
+	node: &Node,
+	tracks: &mut [Track],
+	slots: &mut [Option<Slot>; STORAGE_SLOTS],
+	tally: &mut Tally,
+) -> bool {
+	let mut clogged = false;
+	for &(_, wire) in node.ins() {
+		let Some(item) = tracks[wire].head().cloned() else {
+			continue;
+		};
+		let Some(index) = slot_for(slots, &item) else {
+			clogged = true;
+			continue;
+		};
+		tracks[wire].pop_head();
+		match &mut slots[index] {
+			Some(slot) => slot.count += 1,
+			free => {
+				*free = Some(Slot {
+					item: item.clone(),
+					count: 1,
+				})
+			}
+		}
+		*tally.stored.entry(item).or_default() += 1;
+	}
+	clogged
+}
+
+/// Gives each output one item per tick from any slot the run accepts.
+fn give_from_slots(
+	node: &Node,
+	tracks: &mut [Track],
+	slots: &mut [Option<Slot>; STORAGE_SLOTS],
+	tally: &mut Tally,
+) {
+	for &(_, wire) in node.outs() {
+		let Some(index) = slots
+			.iter()
+			.position(|slot| slot.as_ref().is_some_and(|slot| tracks[wire].accepts(&slot.item)))
+		else {
+			continue;
+		};
+		let Some(slot) = slots[index].as_mut() else {
+			continue;
+		};
+		tracks[wire].push(slot.item.clone());
+		*tally.released.entry(slot.item.clone()).or_default() += 1;
+		slot.count -= 1;
+		if slot.count == 0 {
+			slots[index] = None;
+		}
+	}
+}
+
+/// Moves every slot's whole count into the pool.
+fn flush(slots: &mut [Option<Slot>; STORAGE_SLOTS], depot: &mut DepotPool, tally: &mut Tally) {
+	for slot in slots.iter_mut() {
+		if let Some(slot) = slot.take() {
+			depot.deposit(&slot.item, u64::from(slot.count));
+			*tally.released.entry(slot.item).or_default() += u64::from(slot.count);
 		}
 	}
 }

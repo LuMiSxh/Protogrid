@@ -47,10 +47,10 @@ use std::sync::Arc;
 
 use serde::Serialize;
 
-use super::Status;
 use super::graph::{self, Graph, Role};
+use super::{Status, Supplies};
 use crate::Scenario;
-use crate::catalog::{Catalog, ItemId};
+use crate::catalog::{Catalog, ItemId, Layer};
 use crate::geometry::Placement;
 use crate::model::{Blueprint, Conduit, ConduitId, FacilityId};
 use machine::Machine;
@@ -89,13 +89,82 @@ pub const ENVIRONMENT_WINDOW_TICKS: u64 = 60 * TICKS_PER_SECOND as u64;
 struct Tally {
 	produced: BTreeMap<ItemId, u64>,
 	consumed: BTreeMap<ItemId, u64>,
+	/// Items a storage facility took in; moving into storage is not consumption.
+	stored: BTreeMap<ItemId, u64>,
+	/// Items a storage facility gave back to the factory or the depot; releasing storage is not
+	/// production.
+	released: BTreeMap<ItemId, u64>,
 	passed: u64,
 }
 
 impl Tally {
 	fn moved(&self) -> u64 {
 		let sum = |items: &BTreeMap<ItemId, u64>| items.values().sum::<u64>();
-		sum(&self.produced) + sum(&self.consumed) + self.passed
+		sum(&self.produced) + sum(&self.consumed) + sum(&self.stored) + sum(&self.released) + self.passed
+	}
+}
+
+/// The shared depot pool at one tick: fractional stock and the flows since the run started.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct DepotTick {
+	#[serde(skip_serializing_if = "BTreeMap::is_empty")]
+	pub stock: BTreeMap<ItemId, f64>,
+	#[serde(skip_serializing_if = "BTreeMap::is_empty")]
+	pub supplied: BTreeMap<ItemId, f64>,
+	#[serde(skip_serializing_if = "BTreeMap::is_empty")]
+	pub deposited: BTreeMap<ItemId, u64>,
+	#[serde(skip_serializing_if = "BTreeMap::is_empty")]
+	pub withdrawn: BTreeMap<ItemId, u64>,
+}
+
+/// The runtime depot pool: items are taken out whole and supplied as fractions of one.
+#[derive(Debug, Clone, Default)]
+pub(super) struct DepotPool {
+	stock: BTreeMap<ItemId, f64>,
+	supplied: BTreeMap<ItemId, f64>,
+	deposited: BTreeMap<ItemId, u64>,
+	withdrawn: BTreeMap<ItemId, u64>,
+}
+
+impl DepotPool {
+	/// Adds one tick of each external supply rate to its stock, whether or not anything uses it.
+	fn supply(&mut self, rates: &BTreeMap<ItemId, f64>) {
+		for (item, rate) in rates {
+			let added = rate / (60.0 * f64::from(TICKS_PER_SECOND));
+			*self.stock.entry(item.clone()).or_default() += added;
+			*self.supplied.entry(item.clone()).or_default() += added;
+		}
+	}
+
+	fn deposit(&mut self, item: &ItemId, count: u64) {
+		*self.stock.entry(item.clone()).or_default() += count as f64;
+		*self.deposited.entry(item.clone()).or_default() += count;
+	}
+
+	fn available(&self, item: &ItemId) -> bool {
+		self.stock.get(item).is_some_and(|stock| *stock >= 1.0 - 1e-9)
+	}
+
+	/// Takes one whole item out when the stock holds at least one.
+	fn withdraw(&mut self, item: &ItemId) -> bool {
+		let Some(stock) = self.stock.get_mut(item) else {
+			return false;
+		};
+		if *stock < 1.0 - 1e-9 {
+			return false;
+		}
+		*stock = (*stock - 1.0).max(0.0);
+		*self.withdrawn.entry(item.clone()).or_default() += 1;
+		true
+	}
+
+	fn tick(&self) -> DepotTick {
+		DepotTick {
+			stock: self.stock.clone(),
+			supplied: self.supplied.clone(),
+			deposited: self.deposited.clone(),
+			withdrawn: self.withdrawn.clone(),
+		}
 	}
 }
 
@@ -130,8 +199,17 @@ pub struct FacilityTick {
 	pub produced: BTreeMap<ItemId, u64>,
 	/// Items taken so far: a machine's inputs when a craft starts, a sink's items.
 	pub consumed: BTreeMap<ItemId, u64>,
+	/// Items a storage or depot facility has taken in.
+	#[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+	pub stored: BTreeMap<ItemId, u64>,
+	/// Items a storage or depot facility has given back to the factory or the depot.
+	#[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+	pub released: BTreeMap<ItemId, u64>,
 	/// Items a splitter, converger, bridge or control port has passed on.
 	pub passed: u64,
+	/// A Protocol Stash's contents, summed by item.
+	#[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+	pub storage: BTreeMap<ItemId, u32>,
 }
 
 /// Everything a caller needs to draw the simulation at one tick. It owns its items and counters,
@@ -144,6 +222,8 @@ pub struct TickState {
 	pub facilities: BTreeMap<FacilityId, FacilityTick>,
 	/// Each active environment provider and the gas it disperses.
 	pub environments: BTreeMap<FacilityId, ItemId>,
+	/// The shared pool's stock and flows.
+	pub depot: DepotTick,
 }
 
 #[derive(Debug)]
@@ -153,6 +233,10 @@ pub struct TickSim {
 	units: Vec<Unit>,
 	/// For each facility, the providers that cover it completely, by gas.
 	environments: BTreeMap<FacilityId, BTreeMap<ItemId, BTreeSet<FacilityId>>>,
+	/// The shared pool; it outlives every blueprint edit.
+	depot: DepotPool,
+	/// The resolved external supply rates per item, in items per minute.
+	supplies: BTreeMap<ItemId, f64>,
 	tick: u64,
 }
 
@@ -189,6 +273,8 @@ impl TickSim {
 			tracks,
 			units,
 			environments: environment_map(blueprint, catalog),
+			depot: DepotPool::default(),
+			supplies: resolve_supplies(catalog, &scenario.supplies),
 			tick: 0,
 		}
 	}
@@ -201,6 +287,7 @@ impl TickSim {
 	pub fn step(&mut self) {
 		self.tracks.iter_mut().for_each(Track::advance);
 		self.tick += 1;
+		self.depot.supply(&self.supplies);
 		let active: BTreeMap<FacilityId, ItemId> = if self.environments.is_empty() {
 			BTreeMap::new()
 		} else {
@@ -233,7 +320,7 @@ impl TickSim {
 				}
 				_ => Vec::new(),
 			};
-			unit.step(node, &mut self.tracks, self.tick, &ready);
+			unit.step(node, &mut self.tracks, &mut self.depot, self.tick, &ready);
 		}
 	}
 
@@ -275,6 +362,7 @@ impl TickSim {
 		self.tracks = tracks;
 		self.units = units;
 		self.environments = environment_map(blueprint, catalog);
+		self.supplies = resolve_supplies(catalog, &scenario.supplies);
 	}
 
 	pub fn state(&self) -> TickState {
@@ -323,8 +411,22 @@ impl TickSim {
 			conduits,
 			facilities,
 			environments,
+			depot: self.depot.tick(),
 		}
 	}
+}
+
+/// The external supplies this run draws: the explicit rates plus, for a default, every extracted
+/// solid at [`super::DEFAULT_SUPPLY`]. Zero rates are left out.
+fn resolve_supplies(catalog: &Catalog, supplies: &Supplies) -> BTreeMap<ItemId, f64> {
+	let mut rates = BTreeMap::new();
+	for item in catalog.items.keys().chain(supplies.rates.keys()) {
+		let rate = supplies.rate(catalog, item);
+		if rate > 0.0 {
+			rates.insert(item.clone(), rate);
+		}
+	}
+	rates
 }
 
 /// Which providers cover each facility completely, by gas.
@@ -407,7 +509,10 @@ fn facility_tick(unit: &Unit, now: u64) -> FacilityTick {
 		outputs,
 		produced: unit.tally.produced.clone(),
 		consumed: unit.tally.consumed.clone(),
+		stored: unit.tally.stored.clone(),
+		released: unit.tally.released.clone(),
 		passed: unit.tally.passed,
+		storage: unit.storage(),
 	}
 }
 
@@ -464,6 +569,33 @@ fn unit_of(node: &graph::Node, blueprint: &Blueprint, catalog: &Catalog) -> Unit
 			stalled: false,
 		},
 		Role::Sink => Kind::Sink,
+		Role::Depot {
+			deposit,
+			withdraw,
+			enabled,
+		} => Kind::Depot {
+			deposit: *deposit,
+			withdraw: withdraw
+				.iter()
+				.map(|port| {
+					(
+						port.port,
+						port.item.clone(),
+						port.layer,
+						Pace::new(f64::from(Layer::lane_cap(port.layer))),
+					)
+				})
+				.collect(),
+			enabled: *enabled,
+			stalled: false,
+			empty: Vec::new(),
+		},
+		Role::Storage { mode, enabled } => Kind::Storage {
+			slots: std::array::from_fn(|_| None),
+			mode: *mode,
+			enabled: *enabled,
+			clogged: false,
+		},
 		Role::Environment(spec) => Kind::Environment {
 			spec: spec.clone(),
 			state: gas_state(

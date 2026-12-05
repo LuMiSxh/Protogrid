@@ -31,6 +31,35 @@ fn a_right_tab_switches_in_place_or_collapses_when_it_is_already_active() {
 	shell.toggle(Panel::Recipes);
 	assert!(shell.is_open(Panel::Recipes));
 	assert_eq!(shell.tab(), Panel::Recipes);
+
+	shell.toggle(Panel::Supply);
+	assert!(shell.is_open(Panel::Supply));
+	assert_eq!(shell.tab(), Panel::Supply);
+	assert!(!shell.is_open(Panel::Recipes));
+
+	shell.toggle(Panel::Stats);
+	assert!(shell.is_open(Panel::Stats));
+	assert_eq!(shell.tab(), Panel::Stats);
+	assert!(!shell.is_open(Panel::Supply));
+}
+
+#[test]
+fn the_right_tabs_sit_supply_between_recipes_and_sheet() {
+	assert_eq!(
+		RIGHT_TABS,
+		[
+			Panel::Plan,
+			Panel::Recipes,
+			Panel::Supply,
+			Panel::Stats,
+			Panel::Sheet,
+			Panel::Layers,
+		]
+	);
+	assert_eq!(title(Panel::Supply), "Supply");
+	assert_eq!(key(Panel::Supply), "supply");
+	assert_eq!(title(Panel::Stats), "Stats");
+	assert_eq!(key(Panel::Stats), "stats");
 }
 
 #[test]

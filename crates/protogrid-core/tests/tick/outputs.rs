@@ -41,7 +41,7 @@ fn drained(rig: &mut Rig, facility: FacilityId, ports: &[usize]) -> Vec<ConduitI
 #[test]
 fn two_products_leave_on_two_belts_in_the_same_tick() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("unloader_1", (10, 2));
+	let source = rig.place_at("protogrid_spawner", (10, 2));
 	let furnace = rig.place_at("furnance_1", (10, 6));
 	rig.run(furnace, CARBON_BATCH_RECIPE);
 	rig.place_at("power_pole_2", (14, 6));
@@ -85,7 +85,7 @@ fn two_products_leave_on_two_belts_in_the_same_tick() {
 #[test]
 fn a_product_left_over_waits_for_the_next_free_belt() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("unloader_1", (10, 2));
+	let source = rig.place_at("protogrid_spawner", (10, 2));
 	let grinder = rig.place_at("grinder_1", (10, 6));
 	rig.run(grinder, FLOUR_RECIPE);
 	rig.place_at("power_pole_2", (14, 6));
@@ -119,7 +119,7 @@ fn a_product_left_over_waits_for_the_next_free_belt() {
 #[test]
 fn a_single_product_alternates_its_belts() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("unloader_1", (10, 2));
+	let source = rig.place_at("protogrid_spawner", (10, 2));
 	let furnace = rig.place_at("furnance_1", (10, 6));
 	rig.run(furnace, RECIPE);
 	rig.place_at("power_pole_2", (14, 6));
@@ -147,7 +147,7 @@ fn belt_and_pipe_outputs_round_robin_independently() {
 	let pool = rig.place_at("mix_pool_1", (20, 20));
 	rig.run(pool, "pool_copper_enr_1");
 	rig.place_at("power_pole_2", (17, 20));
-	let iron = rig.place_at("unloader_1", (18, 15));
+	let iron = rig.place_at("protogrid_spawner", (18, 15));
 	rig.link((iron, UNLOADER_OUT), (pool, 0));
 	let liquid = rig.place_at("protogrid_spawner", (14, 23));
 	rig.link((liquid, SPAWNER_PIPE_OUT), (pool, 2));
@@ -185,7 +185,7 @@ fn belt_and_pipe_outputs_round_robin_independently() {
 #[test]
 fn a_pipe_output_does_not_skip_a_belt_turn() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("unloader_1", (10, 2));
+	let source = rig.place_at("protogrid_spawner", (10, 2));
 	let pump = rig.place_at("protogrid_spawner", (2, 7));
 	let furnace = rig.place_at("furnance_1", (10, 6));
 	rig.run(furnace, COPPER_RECIPE);

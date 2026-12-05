@@ -7,7 +7,7 @@ use crate::catalog::{BuildingId, ItemId, Layer, RecipeId};
 use serde::{Deserialize, Serialize};
 
 use crate::error::Error;
-use crate::geometry::{Rotation, Tile};
+use crate::geometry::{Rect, Rotation, Tile};
 use crate::path::TilePath;
 use crate::sim::Scenario;
 
@@ -53,6 +53,21 @@ impl Facility {
 	}
 }
 
+/// How a Protocol Stash handles its contents: Remote flushes them to the depot, Local holds them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StorageMode {
+	#[default]
+	Remote,
+	Local,
+}
+
+impl StorageMode {
+	pub fn is_remote(&self) -> bool {
+		matches!(self, Self::Remote)
+	}
+}
+
 /// What a configurable building is set to. For a control port the default lets everything through at the
 /// lane's own capacity; for a source (Depot Unloader, mining rig, pump) the item is what it delivers;
 /// for a gas reactor the environment is the gas it activates from its own pipes.
@@ -68,6 +83,12 @@ pub struct Settings {
 	/// The gas a gas reactor activates around itself; it needs the gas at the environment minimum.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub environment: Option<ItemId>,
+	/// How a Protocol Stash handles its contents; every other building keeps the default.
+	#[serde(default, skip_serializing_if = "StorageMode::is_remote")]
+	pub storage_mode: StorageMode,
+	/// The item each output port delivers, for a Depot Store or Unloader; other buildings leave it empty.
+	#[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+	pub port_items: BTreeMap<usize, ItemId>,
 }
 
 impl Settings {
@@ -149,6 +170,12 @@ pub struct Sheet {
 	pub name: String,
 	pub w: u16,
 	pub h: u16,
+	/// The AIC area is inset by this many tiles on every side; content may still lie in the margin.
+	#[serde(default, skip_serializing_if = "is_zero")]
+	pub margin: u16,
+	/// Whether the sheet may read and write the blueprint's shared depot pool.
+	#[serde(default = "default_true", skip_serializing_if = "is_true")]
+	pub depot: bool,
 	pub facilities: BTreeMap<FacilityId, Facility>,
 	pub conduits: BTreeMap<ConduitId, Conduit>,
 	/// Underground lanes in pairing order; a link is all the lanes between two facilities, and a port belongs to at most one lane.
@@ -157,12 +184,26 @@ pub struct Sheet {
 	pub comments: BTreeMap<CommentId, Comment>,
 }
 
+fn is_zero(value: &u16) -> bool {
+	*value == 0
+}
+
+fn default_true() -> bool {
+	true
+}
+
+fn is_true(value: &bool) -> bool {
+	*value
+}
+
 impl Sheet {
 	pub(crate) fn new(name: String, w: u16, h: u16) -> Self {
 		Self {
 			name,
 			w,
 			h,
+			margin: 0,
+			depot: true,
 			facilities: BTreeMap::new(),
 			conduits: BTreeMap::new(),
 			undergrounds: Vec::new(),
@@ -172,6 +213,25 @@ impl Sheet {
 
 	pub fn contains(&self, tile: Tile) -> bool {
 		(0..i32::from(self.w)).contains(&tile.x) && (0..i32::from(self.h)).contains(&tile.y)
+	}
+
+	/// The AIC area: the buildable rectangle inset by [`Sheet::margin`] on every side.
+	pub fn aic(&self) -> Rect {
+		let margin = i32::from(self.margin);
+		Rect {
+			min: Tile::new(margin, margin),
+			w: i32::from(self.w) - 2 * margin,
+			h: i32::from(self.h) - 2 * margin,
+		}
+	}
+
+	/// The AIC area's width and height.
+	pub fn aic_size(&self) -> (u16, u16) {
+		let aic = self.aic();
+		(
+			u16::try_from(aic.w.max(0)).unwrap_or(0),
+			u16::try_from(aic.h.max(0)).unwrap_or(0),
+		)
 	}
 }
 
@@ -197,6 +257,18 @@ impl Blueprint {
 
 	pub fn sheet(&self, id: SheetId) -> Option<&Sheet> {
 		self.sheets.get(&id)
+	}
+
+	/// Renames building ids retired from the catalog to their replacement. The old unpowered
+	/// Protocol Stash is the same facility as the powered one, so a save that carries it opens.
+	pub(crate) fn migrate(&mut self) {
+		for sheet in self.sheets.values_mut() {
+			for facility in sheet.facilities.values_mut() {
+				if facility.building.0 == "storager_nop_1" {
+					facility.building = BuildingId("storager_1".to_owned());
+				}
+			}
+		}
 	}
 
 	/// The facility and the sheet holding it.

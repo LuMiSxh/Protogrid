@@ -3,6 +3,7 @@
 //! Rune shell in [`app`] that feeds it events and draws the [`scene`] it derives from the blueprint.
 
 pub mod app;
+pub mod area;
 pub mod camera;
 pub mod comments;
 pub mod editor;
@@ -27,6 +28,8 @@ pub mod shell;
 pub mod sim;
 pub mod sim_controls;
 pub mod sprites;
+pub mod stats;
+pub mod supply;
 pub mod ticks;
 pub mod toolbar;
 pub mod topbar;

@@ -687,7 +687,8 @@
       "power_draw": 0,
       "power_supply": 0,
       "power_reach": 0,
-      "outside_only": false
+      "outside_only": false,
+      "depot": "Loader"
     },
     "log_conditioner": {
       "id": "log_conditioner",
@@ -816,6 +817,36 @@
       "power_reach": 0,
       "outside_only": false,
       "logistics": "Converger"
+    },
+    "log_hongs_bus": {
+      "id": "log_hongs_bus",
+      "name": "Depot Bus Section",
+      "item": "item_port_log_hongs_bus",
+      "size": {
+        "w": 4,
+        "h": 8
+      },
+      "ports": [],
+      "power_draw": 0,
+      "power_supply": 0,
+      "power_reach": 0,
+      "outside_only": false,
+      "depot": "Section"
+    },
+    "log_hongs_bus_source": {
+      "id": "log_hongs_bus_source",
+      "name": "Depot Bus Port",
+      "item": "item_port_log_hongs_bus_source",
+      "size": {
+        "w": 4,
+        "h": 4
+      },
+      "ports": [],
+      "power_draw": 0,
+      "power_supply": 0,
+      "power_reach": 0,
+      "outside_only": false,
+      "depot": "Port"
     },
     "log_pipe_conditioner": {
       "id": "log_pipe_conditioner",
@@ -1608,20 +1639,6 @@
       "power_reach": 2,
       "outside_only": true
     },
-    "power_port_1": {
-      "id": "power_port_1",
-      "name": "Electric Nexus",
-      "item": "item_port_power_port_1",
-      "size": {
-        "w": 2,
-        "h": 2
-      },
-      "ports": [],
-      "power_draw": 0,
-      "power_supply": 0,
-      "power_reach": 0,
-      "outside_only": false
-    },
     "power_station_1": {
       "id": "power_station_1",
       "name": "Thermal Bank",
@@ -1993,7 +2010,8 @@
       "power_draw": 0,
       "power_supply": 0,
       "power_reach": 0,
-      "outside_only": false
+      "outside_only": false,
+      "depot": "Store"
     },
     "sp_sub_hub_1": {
       "id": "sp_sub_hub_1",
@@ -2128,7 +2146,8 @@
       "power_draw": 0,
       "power_supply": 0,
       "power_reach": 0,
-      "outside_only": false
+      "outside_only": false,
+      "depot": "Store"
     },
     "squirter_1": {
       "id": "squirter_1",
@@ -2221,58 +2240,8 @@
       "power_draw": 5,
       "power_supply": 0,
       "power_reach": 0,
-      "outside_only": false
-    },
-    "storager_nop_1": {
-      "id": "storager_nop_1",
-      "name": "Protocol Stash",
-      "item": "item_port_storager_nop_1",
-      "size": {
-        "w": 3,
-        "h": 3
-      },
-      "ports": [
-        {
-          "side": "North",
-          "offset": 0,
-          "flow": "Input",
-          "layer": "Belt"
-        },
-        {
-          "side": "North",
-          "offset": 1,
-          "flow": "Input",
-          "layer": "Belt"
-        },
-        {
-          "side": "North",
-          "offset": 2,
-          "flow": "Input",
-          "layer": "Belt"
-        },
-        {
-          "side": "South",
-          "offset": 0,
-          "flow": "Output",
-          "layer": "Belt"
-        },
-        {
-          "side": "South",
-          "offset": 1,
-          "flow": "Output",
-          "layer": "Belt"
-        },
-        {
-          "side": "South",
-          "offset": 2,
-          "flow": "Output",
-          "layer": "Belt"
-        }
-      ],
-      "power_draw": 0,
-      "power_supply": 0,
-      "power_reach": 0,
-      "outside_only": false
+      "outside_only": false,
+      "storage": "Protocol"
     },
     "thickener_1": {
       "id": "thickener_1",
@@ -2695,7 +2664,8 @@
       "power_draw": 0,
       "power_supply": 0,
       "power_reach": 0,
-      "outside_only": false
+      "outside_only": false,
+      "depot": "Unloader"
     },
     "vaporizer_1": {
       "id": "vaporizer_1",
@@ -6573,6 +6543,7 @@
       "kind": "Solid",
       "rarity": "Epic",
       "icon": "item_port_log_hongs_bus",
+      "color": "#ababab",
       "placeable": true
     },
     "item_port_log_hongs_bus_source": {
@@ -6581,6 +6552,7 @@
       "kind": "Solid",
       "rarity": "Epic",
       "icon": "item_port_log_hongs_bus_source",
+      "color": "#ababab",
       "placeable": true
     },
     "item_port_magic_balancer_1": {
@@ -6765,15 +6737,6 @@
       "rarity": "Common",
       "icon": "item_port_power_pole_3",
       "color": "#8db982",
-      "placeable": true
-    },
-    "item_port_power_port_1": {
-      "id": "item_port_power_port_1",
-      "name": "Electric Nexus",
-      "kind": "Solid",
-      "rarity": "Uncommon",
-      "icon": "item_port_power_port_1",
-      "color": "#ababab",
       "placeable": true
     },
     "item_port_power_sta_1": {

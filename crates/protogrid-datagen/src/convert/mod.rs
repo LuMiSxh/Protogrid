@@ -13,8 +13,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use protogrid_core::catalog::{
-	BuildingDef, BuildingId, Byproduct, Catalog, Extraction, Flow, ItemDef, ItemId, ItemKind, ItemStack,
-	Layer, Logistics, PortDef, Rarity, RecipeDef, RecipeId, Side, Size,
+	BuildingDef, BuildingId, Byproduct, Catalog, Depot, Extraction, Flow, ItemDef, ItemId, ItemKind,
+	ItemStack, Layer, Logistics, PortDef, Rarity, RecipeDef, RecipeId, Side, Size, Storage,
 };
 use serde::de::DeserializeOwned;
 
@@ -130,10 +130,46 @@ pub fn convert(version: &str, texts: &TableTexts) -> Result<Catalog, ConvertErro
 /// `placeDomains` does not tell them apart from the pylons, which share the same domains.
 const OUTSIDE_ONLY: [&str; 2] = ["power_pole_2", "power_pole_3"];
 
+/// The Depot Bus Section and Depot Bus Port have no ports of their own, so the port rule alone
+/// would drop them; they are the surfaces the depot loader and unloader attach to.
+const BUS_PIECES: [&str; 2] = ["log_hongs_bus", "log_hongs_bus_source"];
+
+/// The Electric Nexus is not a factory piece protogrid models, so neither it nor its placing item
+/// reaches the catalog. The unpowered Protocol Stash is the same building as the powered one, and
+/// Protogrid models power only as coverage, so only the powered variant is listed.
+const ELECTRIC_NEXUS: &str = "power_port_1";
+const ELECTRIC_NEXUS_ITEM: &str = "item_port_power_port_1";
+const UNPOWERED_PROTOCOL_STASH: &str = "storager_nop_1";
+
 /// Decorations, plots and towers are placeable but not part of a factory layout: keep what moves
 /// items or fluids, or carries power.
 fn is_factory_piece(id: &str, building: &raw::Building) -> bool {
-	!building.input_ports.is_empty() || !building.output_ports.is_empty() || id.starts_with("power_")
+	id != ELECTRIC_NEXUS
+		&& id != UNPOWERED_PROTOCOL_STASH
+		&& (!building.input_ports.is_empty()
+			|| !building.output_ports.is_empty()
+			|| id.starts_with("power_")
+			|| BUS_PIECES.contains(&id))
+}
+
+/// The depot role of a building, read from its id: the game marks no such role in a table.
+fn depot_of(id: &str) -> Option<Depot> {
+	match id {
+		"log_hongs_bus" => Some(Depot::Section),
+		"log_hongs_bus_source" => Some(Depot::Port),
+		"loader_1" => Some(Depot::Loader),
+		"unloader_1" => Some(Depot::Unloader),
+		"sp_hub_1" | "sp_sub_hub_1" => Some(Depot::Store),
+		_ => None,
+	}
+}
+
+/// The storage a building models, read from its id: the game marks no such role in a table.
+fn storage_of(id: &str) -> Option<Storage> {
+	match id {
+		"storager_1" => Some(Storage::Protocol),
+		_ => None,
+	}
 }
 
 fn insert(buildings: &mut BTreeMap<BuildingId, BuildingDef>, def: BuildingDef) {
@@ -151,6 +187,9 @@ fn item_defs(
 	let raw_items: BTreeMap<String, raw::Item> = parse(texts, Table::Item)?;
 	let mut released = BTreeMap::new();
 	for (id, factory_item) in &factory {
+		if id == ELECTRIC_NEXUS_ITEM {
+			continue;
+		}
 		let raw_item = raw_items
 			.get(id)
 			.ok_or_else(|| ConvertError::MissingItem { item: id.clone() })?;
@@ -421,6 +460,8 @@ fn building_def(
 		power_supply: power.supply(id),
 		power_reach: power.reach(id)?,
 		logistics: underground_end(id),
+		depot: depot_of(id),
+		storage: storage_of(id),
 		outside_only: OUTSIDE_ONLY.contains(&id),
 		extraction,
 		environment: environment_of(id),
@@ -467,6 +508,8 @@ fn unit_def(
 		power_supply: 0,
 		power_reach: 0,
 		logistics: unit_role(kind, unit),
+		depot: None,
+		storage: None,
 		outside_only: false,
 		extraction: None,
 		environment: None,
@@ -497,6 +540,8 @@ fn spawner_def() -> BuildingDef {
 		power_supply: 0,
 		power_reach: 0,
 		logistics: None,
+		depot: None,
+		storage: None,
 		outside_only: false,
 		extraction: None,
 		environment: None,

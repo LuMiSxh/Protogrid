@@ -8,7 +8,7 @@ use protogrid_core::sim::Status;
 #[test]
 fn an_output_stack_of_fifty_clogs_a_machine_for_good() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("unloader_1", (10, 2));
+	let source = rig.place_at("protogrid_spawner", (10, 2));
 	let furnace = rig.furnace((10, 6), false);
 	rig.link((source, UNLOADER_OUT), (furnace, MACHINE_IN));
 	let bar = ItemId(BAR.to_owned());
@@ -42,7 +42,7 @@ fn an_output_stack_of_fifty_clogs_a_machine_for_good() {
 #[test]
 fn each_output_item_keeps_its_own_stack_of_fifty() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("unloader_1", (10, 2));
+	let source = rig.place_at("protogrid_spawner", (10, 2));
 	let pump = rig.place_at("protogrid_spawner", (2, 7));
 	let furnace = rig.place_at("furnance_1", (10, 6));
 	rig.run(furnace, COPPER_RECIPE);
@@ -85,8 +85,8 @@ fn each_output_item_keeps_its_own_stack_of_fifty() {
 fn an_input_stack_of_fifty_while_crafts_go_on_is_overfed() {
 	let mut rig = Rig::new();
 	let (first, second) = (
-		rig.place_at("unloader_1", (8, 2)),
-		rig.place_at("unloader_1", (11, 2)),
+		rig.place_at("protogrid_spawner", (8, 2)),
+		rig.place_at("protogrid_spawner", (15, 2)),
 	);
 	let furnace = rig.furnace((10, 6), true);
 	rig.link((first, UNLOADER_OUT), (furnace, MACHINE_IN));
@@ -127,8 +127,8 @@ fn an_input_stack_of_fifty_while_crafts_go_on_is_overfed() {
 fn two_input_stacks_of_fifty_are_capped_independently() {
 	let mut rig = Rig::new();
 	let (first, second) = (
-		rig.place_at("unloader_1", (8, 2)),
-		rig.place_at("unloader_1", (11, 2)),
+		rig.place_at("protogrid_spawner", (8, 2)),
+		rig.place_at("protogrid_spawner", (15, 2)),
 	);
 	let furnace = rig.place_at("furnance_1", (10, 6));
 	rig.run(furnace, COPPER_RECIPE);
@@ -188,7 +188,7 @@ fn two_input_stacks_of_fifty_are_capped_independently() {
 #[test]
 fn a_craft_that_would_overflow_an_output_does_not_start() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("unloader_1", (10, 2));
+	let source = rig.place_at("protogrid_spawner", (10, 2));
 	let grinder = rig.place_at("grinder_1", (10, 6));
 	rig.run(grinder, FLOUR_RECIPE);
 	rig.place_at("power_pole_2", (14, 6));

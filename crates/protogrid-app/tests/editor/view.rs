@@ -4,6 +4,15 @@
 use super::*;
 
 #[test]
+fn contains_accepts_the_sheet_edges_and_rejects_outside() {
+	let ed = editor();
+	assert!(ed.contains(Tile::new(0, 0)));
+	assert!(ed.contains(Tile::new(79, 79)));
+	assert!(!ed.contains(Tile::new(80, 0)));
+	assert!(!ed.contains(Tile::new(0, 80)));
+}
+
+#[test]
 fn pan_gestures_move_the_camera_without_touching_the_selection() {
 	let mut ed = editor();
 	place_unit(&mut ed, 10, 10);
@@ -101,7 +110,10 @@ fn a_warning_that_names_no_facility_centres_on_its_tile() {
 
 #[test]
 fn following_frames_the_agents_edit_and_stays_put_when_off() {
-	assert_eq!(camera_after_agent_places(false), Camera::fitted([1280.0, 1280.0]));
+	assert_eq!(
+		camera_after_agent_places(false),
+		Camera::fitted_to([0.0, 0.0, 1280.0, 1280.0], [1280.0, 1280.0])
+	);
 	let camera = camera_after_agent_places(true);
 	assert_eq!(camera.scale, 2.0);
 	// The unit covers tiles 50..53 by 30..33, so its middle goes to the middle of the pane.
@@ -118,9 +130,15 @@ fn fit_and_reset_keys_move_the_camera() {
 		precise: true,
 		zoom: false,
 	});
-	assert_ne!(ed.camera(), Camera::fitted([1280.0, 1280.0]));
+	assert_ne!(
+		ed.camera(),
+		Camera::fitted_to([0.0, 0.0, 1280.0, 1280.0], [1280.0, 1280.0])
+	);
 	key(&mut ed, Key::Char('0'), NONE);
-	assert_eq!(ed.camera(), Camera::fitted([1280.0, 1280.0]));
+	assert_eq!(
+		ed.camera(),
+		Camera::fitted_to([0.0, 0.0, 1280.0, 1280.0], [1280.0, 1280.0])
+	);
 	// `q` pipettes now, and fit content has no default key, so the fit itself is driven by command.
 	command(&mut ed, Command::FitContent);
 	assert_eq!(ed.camera().scale, 2.0);

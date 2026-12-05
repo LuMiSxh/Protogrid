@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MPL-2.0"
@@ -20,16 +20,24 @@ base64 = "0.22"
 dirs = "7"
 flate2 = "1"
 getrandom = "0.3"
-image = { version = "0.25", default-features = false, features = ["png", "webp"] }
+image = { version = "0.25", default-features = false, features = [
+    "png",
+    "webp",
+] }
 rmcp = { version = "3.12", features = [
-	"client",
-	"server",
-	"transport-io",
-	"transport-streamable-http-client-reqwest",
-	"transport-streamable-http-server",
+    "client",
+    "server",
+    "transport-io",
+    "transport-streamable-http-client-reqwest",
+    "transport-streamable-http-server",
 ] }
 subtle = "2.6"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync"] }
+tokio = { version = "1", features = [
+    "rt-multi-thread",
+    "macros",
+    "net",
+    "sync",
+] }
 tempfile = "3"
 tokio-util = "0.7"
 tower = { version = "0.5", features = ["util"] }

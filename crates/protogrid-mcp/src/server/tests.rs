@@ -16,6 +16,7 @@ fn every_tool_is_advertised_in_order() {
 		[
 			"get_blueprint",
 			"overview",
+			"set_focus",
 			"list_catalog",
 			"search_catalog",
 			"plan_production",

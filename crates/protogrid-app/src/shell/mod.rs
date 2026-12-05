@@ -13,7 +13,7 @@ use crate::app::State;
 use crate::input::{Command, Event, Panel};
 use crate::ui::icons;
 use crate::ui::{self, LABEL, colors, radius};
-use crate::{palette, planner, recipes, review, topbar};
+use crate::{palette, planner, recipes, review, stats, supply, topbar};
 
 /// The width of the tool rail.
 pub const RAIL_W: f32 = 48.0;
@@ -25,22 +25,55 @@ pub const RIGHT_W: f32 = 480.0;
 pub const STATUS_H: f32 = 28.0;
 /// The gap kept between a dock and the window's edges.
 const MARGIN: f32 = 8.0;
-/// The tools of the rail, in order: their key, label and the command they arm.
-type ToolSpec = (&'static str, &'static str, &'static Icon, fn() -> Command);
+/// The tools of the rail, in order: their key, label, icon, tooltip description and the command
+/// they arm.
+type ToolSpec = (
+	&'static str,
+	&'static str,
+	&'static Icon,
+	&'static str,
+	fn() -> Command,
+);
 
-const TOOLS: [ToolSpec; 2] = [
-	("tool-comment", "Note", &icons::MESSAGE_SQUARE_TEXT, || {
-		Command::ArmComment
-	}),
-	("tool-pair", "Link", &icons::LINK_2, || Command::ArmPair),
+const TOOLS: [ToolSpec; 3] = [
+	(
+		"tool-comment",
+		"Note",
+		&icons::MESSAGE_SQUARE_TEXT,
+		"Comment on the sheet",
+		|| Command::ArmComment,
+	),
+	(
+		"tool-pair",
+		"Link",
+		&icons::LINK_2,
+		"Link an underground inlet and outlet",
+		|| Command::ArmPair,
+	),
+	(
+		"tool-focus",
+		"Focus",
+		&icons::FOCUS,
+		"Mark a temporary focus area for agents",
+		|| Command::ArmFocus,
+	),
 ];
 /// The tabs of the right-hand panel, in strip order.
-const RIGHT_TABS: [Panel; 4] = [Panel::Plan, Panel::Recipes, Panel::Sheet, Panel::Layers];
+const RIGHT_TABS: [Panel; 6] = [
+	Panel::Plan,
+	Panel::Recipes,
+	Panel::Supply,
+	Panel::Stats,
+	Panel::Sheet,
+	Panel::Layers,
+];
 
 /// Which docks are expanded, the active right tab, and the forms the docked views keep between frames.
 pub struct Shell {
 	pub(crate) plan: planner::Form,
 	pub(crate) recipes: recipes::Browser,
+	pub(crate) supply: supply::Form,
+	pub(crate) stats: stats::Page,
 	palette: bool,
 	panel: bool,
 	status: bool,
@@ -68,6 +101,8 @@ impl Default for Shell {
 		Shell {
 			plan: planner::Form::default(),
 			recipes: recipes::Browser::default(),
+			supply: supply::Form::default(),
+			stats: stats::Page::default(),
 			palette: true,
 			panel: true,
 			status: true,
@@ -180,21 +215,30 @@ fn bottom() -> f32 {
 
 /// The vertical rail of tools, pinned under the top bar against the left edge.
 fn rail(s: &State) -> El {
-	let tools = TOOLS
-		.into_iter()
-		.fold(col().gap(4.0), |rail, (key, title, mark, command)| {
+	let tools = TOOLS.into_iter().fold(
+		col().gap(4.0),
+		|rail, (key, title, mark, description, command)| {
 			let armed = match command() {
 				Command::ArmComment => s.editor.comment_armed(),
 				Command::ArmPair => s.editor.pair_armed(),
+				Command::ArmFocus => s.editor.focus_armed(),
 				_ => false,
 			};
+			let action = match command() {
+				Command::ArmComment => "comment",
+				Command::ArmPair => "pair_underground",
+				Command::ArmFocus => "focus_area",
+				_ => "",
+			};
+			let help = with_chord(s.editor.keymap(), action, description);
 			rail.child(
-				tool_button(key, title, mark, armed).on_press(move |s: &mut State| {
+				tool_button(key, title, mark, armed, help).on_press(move |s: &mut State| {
 					let command = if armed { Command::Cancel } else { command() };
 					s.editor.handle(Event::Command(command));
 				}),
 			)
-		});
+		},
+	);
 	ui::glass(radius::MD)
 		.key("tool-rail")
 		.role("toolbar")
@@ -210,8 +254,24 @@ fn rail(s: &State) -> El {
 		.child(ui::spacer())
 		.child(ui::separator())
 		.child(
-			tool_button("tool-help", "Help", &icons::CIRCLE_HELP, false)
-				.on_press_tx(|s: &mut State, tx: &mut Tx| s.open_help(tx)),
+			tool_button(
+				"tool-settings",
+				"Settings",
+				&icons::SETTINGS,
+				false,
+				with_chord(s.editor.keymap(), "settings", "Open settings"),
+			)
+			.on_press(|s: &mut State| s.open_settings()),
+		)
+		.child(
+			tool_button(
+				"tool-help",
+				"Help",
+				&icons::CIRCLE_HELP,
+				false,
+				"Show every shortcut".to_owned(),
+			)
+			.on_press_tx(|s: &mut State, tx: &mut Tx| s.open_help(tx)),
 		)
 }
 
@@ -221,6 +281,11 @@ fn draw_tools(s: &State) -> El {
 	let c = colors();
 	let active = s.editor.medium();
 	let armed = s.editor.route_armed();
+	let route_help = format!(
+		"Draw a belt or pipe route (Belt {}, Pipe {})",
+		chord_or(s.editor.keymap(), "draw_belt"),
+		chord_or(s.editor.keymap(), "draw_pipe")
+	);
 	col()
 		.key("draw-tools")
 		.w(40.0)
@@ -230,16 +295,23 @@ fn draw_tools(s: &State) -> El {
 		.fill(c.field)
 		.border(1.0, c.line)
 		.child(
-			draw_button("tool-route", "Route", &icons::ROUTE, armed, None, false).on_press(
-				|s: &mut State| {
-					let command = if s.editor.route_armed() {
-						Command::Cancel
-					} else {
-						Command::ArmDraw(s.editor.medium())
-					};
-					s.editor.handle(Event::Command(command));
-				},
-			),
+			draw_button(
+				"tool-route",
+				"Route",
+				&icons::ROUTE,
+				armed,
+				None,
+				false,
+				route_help,
+			)
+			.on_press(|s: &mut State| {
+				let command = if s.editor.route_armed() {
+					Command::Cancel
+				} else {
+					Command::ArmDraw(s.editor.medium())
+				};
+				s.editor.handle(Event::Command(command));
+			}),
 		)
 		.children([Layer::Belt, Layer::Pipe].map(|layer| {
 			let key = match layer {
@@ -250,6 +322,10 @@ fn draw_tools(s: &State) -> El {
 				Layer::Belt => &icons::MOVE_RIGHT,
 				Layer::Pipe => &icons::CYLINDER,
 			};
+			let help = match layer {
+				Layer::Belt => with_chord(s.editor.keymap(), "draw_belt", "Draw a belt line"),
+				Layer::Pipe => with_chord(s.editor.keymap(), "draw_pipe", "Draw a pipe line"),
+			};
 			draw_button(
 				key,
 				title_of(layer),
@@ -257,6 +333,7 @@ fn draw_tools(s: &State) -> El {
 				armed && active == layer,
 				Some(crate::layers::layer_color(layer)),
 				true,
+				help,
 			)
 			.on_press(move |s: &mut State| {
 				let command = if s.editor.draw_armed(layer) {
@@ -269,6 +346,21 @@ fn draw_tools(s: &State) -> El {
 		}))
 }
 
+fn chord_or(keymap: &crate::keymap::Keymap, action: &str) -> String {
+	keymap
+		.chord_of(action)
+		.map_or_else(|| "unbound".to_owned(), |chord| chord.label())
+}
+
+/// A description with the action's current chord in brackets, or just the description when the
+/// action is unbound.
+fn with_chord(keymap: &crate::keymap::Keymap, action: &str, description: &str) -> String {
+	match keymap.chord_of(action) {
+		Some(chord) => format!("{description} ({})", chord.label()),
+		None => description.to_owned(),
+	}
+}
+
 fn draw_button(
 	key: &str,
 	title: &str,
@@ -276,6 +368,7 @@ fn draw_button(
 	lit: bool,
 	accent: Option<rune::Color>,
 	caption: bool,
+	help: String,
 ) -> El {
 	let c = colors();
 	let accent = accent.unwrap_or(c.accent);
@@ -295,6 +388,7 @@ fn draw_button(
 		.hover_fill(if lit { accent.alpha(0.18) } else { c.raised })
 		.press_fill(c.raised)
 		.label(title)
+		.help(help)
 		.child(icon(mark, if caption { 13.0 } else { 18.0 }).color(if lit { accent } else { c.dim }));
 	if caption {
 		button.child(text(title).font(LABEL).color(if lit { c.text } else { c.dim }))
@@ -310,8 +404,9 @@ fn title_of(layer: Layer) -> &'static str {
 	}
 }
 
-/// One square tool button: a Lucide icon in the armed tint, its name the accessible label.
-fn tool_button(key: &str, title: &str, mark: &'static Icon, lit: bool) -> El {
+/// One square tool button: a Lucide icon in the armed tint, its name the accessible label and its
+/// description the visible tooltip.
+fn tool_button(key: &str, title: &str, mark: &'static Icon, lit: bool, help: String) -> El {
 	let c = colors();
 	el().key(key)
 		.w(40.0)
@@ -323,6 +418,7 @@ fn tool_button(key: &str, title: &str, mark: &'static Icon, lit: bool) -> El {
 		.hover_fill(if lit { c.accent.alpha(0.16) } else { c.raised })
 		.press_fill(c.raised)
 		.label(title)
+		.help(help)
 		.child(icon(mark, 18.0).color(if lit { c.text } else { c.dim }))
 }
 
@@ -399,6 +495,8 @@ fn body(s: &State, panel: Panel) -> El {
 	match panel {
 		Panel::Plan => planner::view(s),
 		Panel::Recipes => recipes::view(s),
+		Panel::Supply => supply::view(s),
+		Panel::Stats => stats::view(s),
 		Panel::Sheet => review::view(s),
 		Panel::Layers => layers_tab::view(s),
 		Panel::Palette | Panel::Controls => planner::view(s),
@@ -430,6 +528,8 @@ fn key(panel: Panel) -> &'static str {
 		Panel::Palette => "palette",
 		Panel::Plan => "plan",
 		Panel::Recipes => "recipes",
+		Panel::Supply => "supply",
+		Panel::Stats => "stats",
 		Panel::Sheet => "sheet",
 		Panel::Layers => "layers",
 		Panel::Controls => "controls",
@@ -441,6 +541,8 @@ fn title(panel: Panel) -> &'static str {
 		Panel::Palette => "Palette",
 		Panel::Plan => "Plan",
 		Panel::Recipes => "Recipes",
+		Panel::Supply => "Supply",
+		Panel::Stats => "Stats",
 		Panel::Sheet => "Sheet",
 		Panel::Layers => "Layers",
 		Panel::Controls => "Status",

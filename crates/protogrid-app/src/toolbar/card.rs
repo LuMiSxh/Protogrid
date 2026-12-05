@@ -21,6 +21,9 @@ pub fn view(
 		.w(WIDTH)
 		.transition(ui::presence())
 		.child(strip(bar, catalog, sprites, expanded));
+	if let Some(storage) = &bar.storage {
+		card = card.child(storage_row(bar.facility, storage));
+	}
 	if let Some(card_sim) = &bar.sim {
 		card = card
 			.child(ui::separator())
@@ -183,7 +186,8 @@ fn chrome_height(bar: &Toolbar, expanded: bool) -> f32 {
 	} else {
 		0.0
 	};
-	HEIGHT + limits + environment + rule + details + sim_height(bar)
+	let storage = if bar.storage.is_some() { ROW } else { 0.0 };
+	HEIGHT + limits + environment + storage + rule + details + sim_height(bar)
 }
 
 /// The Simulate section: a rule, padding, the status line, the primed row and, for a source, its
@@ -304,6 +308,39 @@ fn item_button(control: &Control) -> El {
 		s.editor.handle(Event::Command(Command::OpenItemPicker));
 		tx.focus_when_shown("toolbar-item-search", false);
 	})
+}
+
+/// A Protocol Stash's mode: local holds items, remote sends them to the depot every 15 seconds.
+fn storage_row(facility: FacilityId, storage: &StorageCard) -> El {
+	let remote = storage.mode == StorageMode::Remote;
+	let mode = |key: &str, label: &str, lit: bool, target: StorageMode| {
+		ui::chip(key, label, lit).on_press(move |s: &mut State| {
+			s.editor.handle(Event::Command(Command::SetStorageMode {
+				facility,
+				mode: target,
+			}));
+		})
+	};
+	row()
+		.key("toolbar-storage")
+		.h(ROW)
+		.px(8.0)
+		.gap(6.0)
+		.center_y()
+		.child(ui::label("Storage"))
+		.child(ui::spacer())
+		.child(mode(
+			"toolbar-storage-remote",
+			"Remote",
+			remote,
+			StorageMode::Remote,
+		))
+		.child(mode(
+			"toolbar-storage-local",
+			"Local",
+			!remote,
+			StorageMode::Local,
+		))
 }
 
 /// The Simulate section: a dot in the status colour and its line, then for a source its rate: raised, lowered

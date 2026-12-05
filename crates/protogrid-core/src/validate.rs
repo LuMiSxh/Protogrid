@@ -4,12 +4,14 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::catalog::{BuildingDef, Catalog, Flow, ItemKind, LIMIT_STEP, Layer, Logistics, RecipeId};
+use crate::catalog::{
+	BuildingDef, Catalog, Depot, Flow, ItemKind, LIMIT_STEP, Layer, Logistics, RecipeId, Side, Storage,
+};
 
 use crate::error::{Error, Result};
 use crate::geometry::{Placement, PortPlacement, Tile};
 use crate::model::{
-	Blueprint, ConduitId, Facility, FacilityId, PortRef, Settings, Sheet, SheetId, Underground,
+	Blueprint, ConduitId, Facility, FacilityId, PortRef, Settings, Sheet, SheetId, StorageMode, Underground,
 };
 use crate::support::{
 	Overlap, UNDERGROUND_MAX_LENGTH, overlap, passes, underground_tier, within_underground_reach,
@@ -36,6 +38,17 @@ impl Blueprint {
 			}
 			if catalog.item(&prime.item).is_none() {
 				return Err(Error::UnknownItem(prime.item.clone()));
+			}
+		}
+		for (item, &rate) in &self.scenario.supplies.rates {
+			if catalog.item(item).is_none() {
+				return Err(Error::UnknownItem(item.clone()));
+			}
+			if !rate.is_finite() || rate < 0.0 {
+				return Err(Error::InvalidSupply {
+					item: item.clone(),
+					rate,
+				});
 			}
 		}
 		for (&facility, &rate) in &self.scenario.sources {
@@ -112,7 +125,74 @@ impl Sheet {
 				}
 			}
 		}
+		self.validate_depots(catalog)?;
 		Ok(solid)
+	}
+
+	/// A Depot Bus Section must touch a Depot Bus Port or another section. A Depot Loader or Unloader
+	/// only attaches to a bus: one of its edge tiles must touch the bus footprint, and none of its
+	/// ports may open into the bus.
+	fn validate_depots(&self, catalog: &Catalog) -> Result<()> {
+		let mut ports: HashSet<Tile> = HashSet::new();
+		let mut sections: Vec<(FacilityId, HashSet<Tile>)> = Vec::new();
+		for (&id, facility) in &self.facilities {
+			let def = catalog
+				.building(&facility.building)
+				.ok_or_else(|| Error::UnknownBuilding(facility.building.clone()))?;
+			let placement = Placement {
+				def,
+				at: facility.at,
+				rotation: facility.rotation,
+			};
+			match def.depot {
+				Some(Depot::Port) => ports.extend(placement.footprint().tiles()),
+				Some(Depot::Section) => sections.push((id, placement.footprint().tiles().collect())),
+				_ => {}
+			}
+		}
+		let bus: HashSet<Tile> = ports
+			.iter()
+			.copied()
+			.chain(sections.iter().flat_map(|(_, tiles)| tiles.iter().copied()))
+			.collect();
+		for (&id, facility) in &self.facilities {
+			let def = catalog
+				.building(&facility.building)
+				.ok_or_else(|| Error::UnknownBuilding(facility.building.clone()))?;
+			if !matches!(def.depot, Some(Depot::Loader | Depot::Unloader)) {
+				continue;
+			}
+			let placement = Placement {
+				def,
+				at: facility.at,
+				rotation: facility.rotation,
+			};
+			let touches = placement
+				.footprint()
+				.tiles()
+				.any(|tile| Side::ALL.iter().any(|side| bus.contains(&tile.neighbor(*side))));
+			if !touches {
+				return Err(Error::DepotNeedsBus { facility: id });
+			}
+			if placement.ports().any(|port| bus.contains(&port.outside())) {
+				return Err(Error::DepotFacesBus { facility: id });
+			}
+		}
+		for (id, tiles) in &sections {
+			let touches = tiles.iter().any(|tile| {
+				Side::ALL.iter().any(|side| {
+					let neighbor = tile.neighbor(*side);
+					ports.contains(&neighbor)
+						|| sections
+							.iter()
+							.any(|(other, other_tiles)| other != id && other_tiles.contains(&neighbor))
+				})
+			});
+			if !touches {
+				return Err(Error::DepotSectionNeedsLink { facility: *id });
+			}
+		}
+		Ok(())
 	}
 
 	fn validate_conduits(
@@ -337,9 +417,20 @@ fn validate_settings(
 		item,
 		limit,
 		environment,
+		storage_mode,
+		port_items,
 	} = &facility.settings;
 	if facility.settings.is_default() {
 		return Ok(());
+	}
+	if *storage_mode == StorageMode::Local && def.storage != Some(Storage::Protocol) {
+		return Err(Error::InvalidStorageMode {
+			facility: id,
+			mode: *storage_mode,
+		});
+	}
+	for (&port, item) in port_items {
+		validate_port_item(catalog, id, def, port, item)?;
 	}
 	if let Some(gas) = environment {
 		match catalog.item(gas) {
@@ -402,6 +493,43 @@ fn validate_settings(
 		}),
 		_ => Ok(()),
 	}
+}
+
+/// A per-port item belongs to a Depot Store or Unloader, on an output belt port, and is a solid.
+fn validate_port_item(
+	catalog: &Catalog,
+	facility: FacilityId,
+	def: &BuildingDef,
+	port: usize,
+	item: &crate::catalog::ItemId,
+) -> Result<()> {
+	let rejected = |reason| Error::InvalidPortItem {
+		facility,
+		port,
+		item: item.clone(),
+		reason,
+	};
+	if !matches!(def.depot, Some(Depot::Store | Depot::Unloader)) {
+		return Err(rejected("only a Depot Store or Depot Unloader takes port items"));
+	}
+	let found = def
+		.ports
+		.get(port)
+		.ok_or_else(|| rejected("the facility has no such port"))?;
+	if found.flow != Flow::Output {
+		return Err(rejected("the port is not an output"));
+	}
+	if found.layer != Layer::Belt {
+		return Err(rejected("the port is not on the belt layer"));
+	}
+	let kind = catalog
+		.item(item)
+		.ok_or_else(|| Error::UnknownItem(item.clone()))?
+		.kind;
+	if kind != ItemKind::Solid {
+		return Err(rejected("the item is not a solid"));
+	}
+	Ok(())
 }
 
 /// Every recipe must exist in the catalog and run in the facility or its cache source. A facility

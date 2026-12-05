@@ -50,6 +50,8 @@ fn building(id: &str, w: u8, h: u8, ports: Vec<PortDef>) -> (BuildingId, Buildin
 			sim_only: false,
 			outside_only: false,
 			logistics: None,
+			depot: None,
+			storage: None,
 		},
 	)
 }
@@ -182,3 +184,4 @@ mod ops;
 mod persistence;
 mod placement;
 mod routing;
+mod sheets;

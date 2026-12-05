@@ -123,6 +123,11 @@ impl Editor {
 		&self.keymap
 	}
 
+	/// The keymap, for the settings window to rebind and reset.
+	pub fn keymap_mut(&mut self) -> &mut Keymap {
+		&mut self.keymap
+	}
+
 	/// Whether the facility is on a shown layer; a hidden one cannot be picked.
 	pub(super) fn is_visible(&self, id: FacilityId) -> bool {
 		self.scene
@@ -274,6 +279,10 @@ impl Editor {
 		matches!(self.tool, Tool::Pair)
 	}
 
+	pub fn focus_armed(&self) -> bool {
+		matches!(self.tool, Tool::Focus)
+	}
+
 	/// Whether a belt or pipe is being drawn with the Belt or Pipe tool, so a right-click pins it.
 	pub fn drawing(&self) -> bool {
 		matches!(
@@ -326,6 +335,10 @@ impl Editor {
 			},
 			Tool::Pair => ActiveTool {
 				name: "Pair",
+				medium: None,
+			},
+			Tool::Focus => ActiveTool {
+				name: "Focus",
 				medium: None,
 			},
 			Tool::Draw(layer) => ActiveTool {
@@ -431,7 +444,7 @@ impl Editor {
 		match (&self.gesture, self.space) {
 			(Gesture::Pan { .. }, _) => Pointer::Grabbing,
 			(_, true) => Pointer::Grab,
-			_ if self.route_armed() => Pointer::Crosshair,
+			_ if self.route_armed() || self.focus_armed() => Pointer::Crosshair,
 			_ => Pointer::Default,
 		}
 	}
@@ -507,6 +520,11 @@ impl Editor {
 			],
 			(_, Tool::Pair) => vec![
 				Cue::new(&["Drag"], "inlet to outlet to link"),
+				Cue::new(&["Esc"], "stop"),
+			],
+			(_, Tool::Focus) => vec![
+				Cue::new(&["Drag"], "mark a focus area"),
+				Cue::new(&["Click"], "clear the focus"),
 				Cue::new(&["Esc"], "stop"),
 			],
 			(_, Tool::Draw(layer)) => vec![

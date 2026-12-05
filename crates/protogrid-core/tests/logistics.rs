@@ -37,6 +37,7 @@ fn def(id: &str, logistics: Option<Logistics>, ports: Vec<PortDef>) -> (Building
 			power_draw: 0,
 			power_supply: 0,
 			power_reach: 0,
+			depot: None,
 			extraction: None,
 			environment: None,
 			activation: None,
@@ -45,6 +46,7 @@ fn def(id: &str, logistics: Option<Logistics>, ports: Vec<PortDef>) -> (Building
 			sim_only: false,
 			outside_only: false,
 			logistics,
+			storage: None,
 		},
 	)
 }

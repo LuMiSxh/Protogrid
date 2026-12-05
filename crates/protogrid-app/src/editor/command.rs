@@ -26,6 +26,8 @@ impl Editor {
 		self.selection = Selection::default();
 		self.gesture = Gesture::Idle;
 		self.changed();
+		self.zoom = None;
+		self.camera = Camera::fitted_to(self.sheet_world(), self.viewport);
 		if self.ticks.is_some() {
 			self.command(Command::TickReset);
 		}
@@ -39,12 +41,14 @@ impl Editor {
 		self.selection = Selection::default();
 		self.gesture = Gesture::Idle;
 		self.changed();
+		self.zoom = None;
+		self.camera = Camera::fitted_to(self.sheet_world(), self.viewport);
 	}
 
 	/// Adds an empty sheet named by its count, sized like a new blueprint's, and shows it.
 	pub fn add_sheet(&mut self) {
 		let name = format!("Sheet {}", self.session().blueprint().sheets().len() + 1);
-		let side = u16::try_from(GRID).unwrap_or(u16::MAX);
+		let side = u16::try_from(DEFAULT_GRID).unwrap_or(u16::MAX);
 		let Some(outcome) = self.apply(Op::AddSheet {
 			name,
 			w: side,
@@ -65,6 +69,36 @@ impl Editor {
 	/// Removes `sheet` with what it holds; the core refuses the last sheet, and the status bar says so.
 	pub fn remove_sheet(&mut self, sheet: SheetId) {
 		self.apply(Op::RemoveSheet { sheet });
+	}
+
+	/// Whether the current sheet may read and write the shared depot pool.
+	pub fn set_sheet_depot(&mut self, enabled: bool) {
+		self.apply(Op::SetSheetDepot {
+			sheet: self.sheet,
+			enabled,
+		});
+	}
+
+	/// Sets the external supply of `item` per minute; `None` restores its default.
+	pub fn set_supply(&mut self, item: ItemId, rate: Option<f64>) {
+		self.apply(Op::SetSupply { item, rate });
+	}
+
+	/// Sets how a Protocol Stash handles its contents.
+	pub fn set_storage_mode(&mut self, facility: FacilityId, mode: StorageMode) {
+		self.apply(Op::SetStorageMode { facility, mode });
+	}
+
+	/// Sets or clears the item one output port of a Depot Store or Unloader delivers.
+	pub fn set_port_item(&mut self, facility: FacilityId, port: usize, item: Option<ItemId>) {
+		self.apply(Op::SetPortItem { facility, port, item });
+	}
+
+	/// Sets what a machine holds when a fresh run starts; a new prime starts the run over.
+	pub fn set_prime(&mut self, facility: FacilityId, prime: Option<protogrid_core::sim::Prime>) {
+		if self.apply(Op::SetPrime { facility, prime }).is_some() {
+			self.command(Command::TickReset);
+		}
 	}
 
 	pub(super) fn command(&mut self, command: Command) -> Effect {
@@ -102,7 +136,7 @@ impl Editor {
 			Command::ToggleFollow => self.follow = !self.follow,
 			Command::ResetView => {
 				self.zoom = None;
-				self.camera = Camera::fitted(self.viewport);
+				self.camera = Camera::fitted_to(self.sheet_world(), self.viewport);
 			}
 			Command::FitContent => self.fit_content(),
 			Command::OpenRecipePicker => self.picker = Some(Picker::Recipe { extra: false }),
@@ -181,6 +215,7 @@ impl Editor {
 				self.picker = None;
 				self.apply(Op::SetRecipe { facility, recipe });
 			}
+			Command::SetStorageMode { facility, mode } => self.set_storage_mode(facility, mode),
 			Command::SetVariant { facility, building } => {
 				self.apply(Op::SetVariant { facility, building });
 			}
@@ -188,7 +223,12 @@ impl Editor {
 				self.picker = None;
 				self.apply(Op::Configure { facility, settings });
 			}
-			Command::New | Command::Open | Command::Save | Command::SaveAs | Command::TogglePanel(_) => {
+			Command::New
+			| Command::Open
+			| Command::Save
+			| Command::SaveAs
+			| Command::Settings
+			| Command::TogglePanel(_) => {
 				return Effect::Ignored;
 			}
 			Command::ArmSlot(slot) => match palette::hotkey_building(slot) {
@@ -201,6 +241,8 @@ impl Editor {
 				recipe: None,
 			}),
 			Command::ArmComment => self.arm(Tool::Comment),
+			Command::ArmFocus => self.arm_focus(),
+			Command::ClearFocus => self.clear_focus(),
 			Command::ArmPair => {
 				self.shown.insert(Overlay::Underground);
 				self.arm(Tool::Pair);
@@ -295,7 +337,14 @@ impl Editor {
 	/// Esc backs out one level: an open comment, a running gesture, then the armed tool, then the selection.
 	fn cancel(&mut self) {
 		self.error = None;
-		if self.comment.take().is_none() {
+		if self.comment.take().is_some() {
+			self.refresh_ghost();
+			return;
+		}
+		if matches!(self.tool, Tool::Focus) || matches!(self.gesture, Gesture::Focus { .. }) {
+			self.tool = Tool::None;
+			self.gesture = Gesture::Idle;
+		} else {
 			self.back_out();
 		}
 		self.refresh_ghost();
@@ -310,6 +359,60 @@ impl Editor {
 			self.picker = None;
 		} else {
 			self.selection.apply(&[], SelectMode::Replace);
+		}
+	}
+
+	fn arm_focus(&mut self) {
+		if matches!(self.tool, Tool::Focus) {
+			self.tool = Tool::None;
+		} else {
+			self.tool = Tool::Focus;
+		}
+		self.refresh_ghost();
+	}
+
+	fn clear_focus(&mut self) {
+		self.shared.lock().clear_focus();
+		if matches!(self.tool, Tool::Focus) {
+			self.tool = Tool::None;
+		}
+		self.refresh_ghost();
+	}
+
+	/// Sets the session's temporary focus on the current sheet; a refusal is the status error.
+	pub(super) fn set_focus_area(&mut self, area: Rect) {
+		if let Err(error) = self.shared.lock().set_focus(self.sheet, area) {
+			self.error = Some(error.info());
+		}
+	}
+
+	/// Clears the temporary focus without touching the blueprint or its history.
+	pub(super) fn clear_focus_area(&mut self) {
+		self.shared.lock().clear_focus();
+	}
+
+	/// Resizes the current sheet; a refusal leaves it as it was and reports why.
+	pub fn resize_sheet(&mut self, w: u16, h: u16, margin: u16) -> Result<(), ErrorInfo> {
+		let called = self.shared.lock().call(
+			Origin::User,
+			Op::ResizeSheet {
+				sheet: self.sheet,
+				w,
+				h,
+				margin,
+			},
+		);
+		match called {
+			Ok(_) => {
+				self.clear_focus_area();
+				self.changed();
+				Ok(())
+			}
+			Err(error) => {
+				let info = error.info();
+				self.error = Some(info.clone());
+				Err(info)
+			}
 		}
 	}
 

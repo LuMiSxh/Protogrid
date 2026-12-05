@@ -8,8 +8,10 @@
 mod card;
 
 use protogrid_core::calc::{Rates, sheet_throughput};
-use protogrid_core::catalog::{BuildingDef, BuildingId, Catalog, ItemId, Layer, RecipeDef, RecipeId, Size};
-use protogrid_core::{Facility, FacilityId, Scenario, Settings};
+use protogrid_core::catalog::{
+	BuildingDef, BuildingId, Catalog, ItemId, Layer, RecipeDef, RecipeId, Size, Storage,
+};
+use protogrid_core::{Facility, FacilityId, Scenario, Settings, StorageMode};
 use rune::{El, TextEdit, Tx, col, el, row};
 
 use crate::app::State;
@@ -98,8 +100,16 @@ pub struct Toolbar {
 	pub control: Option<Control>,
 	/// A Gas Dispersing Unit's chosen environment, in any mode.
 	pub environment: Option<EnvironmentCard>,
+	/// A Protocol Stash's local or remote mode.
+	pub storage: Option<StorageCard>,
 	/// Simulate mode's view of the facility; `None` while the mode is off.
 	pub sim: Option<SimCard>,
+}
+
+/// A Protocol Stash's storage mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StorageCard {
+	pub mode: StorageMode,
 }
 
 /// What the card adds in Simulate mode: the facility's status and, for a source, its rate.
@@ -249,6 +259,9 @@ pub fn toolbar(editor: &Editor) -> Option<Toolbar> {
 			.map_or_default(|layer| layer.limits().collect()),
 		settings: placed.settings.clone(),
 	});
+	let storage = (def.storage == Some(Storage::Protocol)).then_some(StorageCard {
+		mode: placed.settings.storage_mode,
+	});
 	let environment = def.environment.as_ref().map(|spec| EnvironmentCard {
 		gas: placed.settings.environment.clone(),
 		picker_open: editor.environment_picker() == Some(facility),
@@ -282,6 +295,7 @@ pub fn toolbar(editor: &Editor) -> Option<Toolbar> {
 			.map_or_default(|rate| amounts(catalog, &rate.outputs)),
 		control,
 		environment,
+		storage,
 		sim: sim_card(editor, facility, def, &placed, session.blueprint().scenario()),
 	})
 }

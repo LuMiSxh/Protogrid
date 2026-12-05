@@ -30,6 +30,7 @@ pub fn tabs(s: &State) -> El {
 			|bar, (id, name)| bar.child(tab(s, id, name, id == current)),
 		)
 		.child(ui::button("sheet-add", "+").on_press(|s: &mut State| s.editor.add_sheet()))
+		.child(ui::button("sheet-area", "Area…").on_press(|s: &mut State| s.open_area()))
 }
 
 /// A sheet's tab, or its name field while the sheet is being renamed. The current tab is the one

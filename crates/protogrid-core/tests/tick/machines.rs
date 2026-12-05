@@ -41,7 +41,7 @@ fn a_primed_machine_starts_from_the_item_it_holds() {
 #[test]
 fn a_machine_crafts_for_the_recipe_duration_and_hands_out_its_product() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("unloader_1", (10, 2));
+	let source = rig.place_at("protogrid_spawner", (10, 2));
 	let furnace = rig.furnace((10, 6), true);
 	rig.link((source, UNLOADER_OUT), (furnace, MACHINE_IN));
 
@@ -63,7 +63,7 @@ fn a_machine_crafts_for_the_recipe_duration_and_hands_out_its_product() {
 #[test]
 fn a_straight_chain_carries_the_recipe_rate() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("unloader_1", (10, 2));
+	let source = rig.place_at("protogrid_spawner", (10, 2));
 	let furnace = rig.furnace((10, 6), true);
 	rig.link((source, UNLOADER_OUT), (furnace, MACHINE_IN));
 	let belt = rig.conduit_to(furnace, MACHINE_IN);
@@ -76,7 +76,7 @@ fn a_straight_chain_carries_the_recipe_rate() {
 #[test]
 fn a_starved_machine_runs_at_half_speed() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("unloader_1", (10, 2));
+	let source = rig.place_at("protogrid_spawner", (10, 2));
 	let furnace = rig.furnace((10, 6), true);
 	rig.link((source, UNLOADER_OUT), (furnace, MACHINE_IN));
 	let belt = rig.conduit_to(furnace, MACHINE_IN);
@@ -97,7 +97,7 @@ fn a_starved_machine_runs_at_half_speed() {
 #[test]
 fn a_machine_short_of_one_input_is_starved_for_only_that_item() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("unloader_1", (10, 2));
+	let source = rig.place_at("protogrid_spawner", (10, 2));
 	let furnace = rig.place_at("furnance_1", (10, 6));
 	rig.run(furnace, COPPER_RECIPE);
 	rig.place_at("power_pole_2", (14, 6));

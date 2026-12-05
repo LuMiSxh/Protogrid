@@ -6,7 +6,7 @@ use super::*;
 #[test]
 fn a_source_item_is_set_from_the_card_in_any_mode_and_simulate_asks_only_for_a_rate() {
 	let mut ed = editor();
-	place_building(&mut ed, "unloader_1", 5, 5);
+	place_building(&mut ed, "protogrid_spawner", 5, 5);
 	click(&mut ed, 5, 5, NONE);
 	assert!(ed.ticks().is_none());
 	let card = toolbar::toolbar(&ed).expect("a card");
@@ -38,7 +38,7 @@ fn a_source_item_is_set_from_the_card_in_any_mode_and_simulate_asks_only_for_a_r
 			cap: 30.0
 		}
 	);
-	assert_eq!(ed.readout().as_deref(), Some("Depot Unloader: Idle"));
+	assert_eq!(ed.readout().as_deref(), Some("Spawner: Idle"));
 	command(
 		&mut ed,
 		Command::SetSourceRate {
@@ -53,7 +53,7 @@ fn a_source_item_is_set_from_the_card_in_any_mode_and_simulate_asks_only_for_a_r
 			cap: 30.0
 		}
 	);
-	assert_eq!(ed.readout().as_deref(), Some("Depot Unloader: Not connected"));
+	assert_eq!(ed.readout().as_deref(), Some("Spawner: Not connected"));
 
 	command(&mut ed, Command::Undo);
 	assert_eq!(
@@ -89,11 +89,11 @@ fn a_mining_rig_card_offers_its_ores_and_shows_the_data_rate_read_only() {
 #[test]
 fn an_agent_rate_shows_in_the_report_and_hint_and_survives_undo_and_redo() {
 	let mut ed = editor();
-	place_building(&mut ed, "unloader_1", 5, 5);
+	place_building(&mut ed, "protogrid_spawner", 5, 5);
 	pick_item(&mut ed, A, Some(IRON_ORE));
 	command(&mut ed, Command::ToggleSimulate);
 	hover(&mut ed, 5, 5);
-	assert_eq!(ed.readout().as_deref(), Some("Depot Unloader: Idle"));
+	assert_eq!(ed.readout().as_deref(), Some("Spawner: Idle"));
 
 	let op = Op::SetSourceRate {
 		facility: A,
@@ -105,7 +105,7 @@ fn an_agent_rate_shows_in_the_report_and_hint_and_survives_undo_and_redo() {
 	ed.follow_agent(&[]);
 	let rate = |ed: &Editor| ed.session().blueprint().scenario().sources.get(&A).copied();
 	assert_eq!(rate(&ed), Some(15.0));
-	assert_eq!(ed.readout().as_deref(), Some("Depot Unloader: Not connected"));
+	assert_eq!(ed.readout().as_deref(), Some("Spawner: Not connected"));
 
 	command(&mut ed, Command::Undo);
 	assert_eq!(rate(&ed), None);
@@ -117,7 +117,7 @@ fn an_agent_rate_shows_in_the_report_and_hint_and_survives_undo_and_redo() {
 #[test]
 fn simulate_mode_plays_ticks_on_command_updates_in_place_and_keeps_its_speed() {
 	let mut ed = editor();
-	place_building(&mut ed, "unloader_1", 5, 5);
+	place_building(&mut ed, "protogrid_spawner", 5, 5);
 	assert!(ed.ticks().is_none(), "Simulate mode is off");
 
 	command(&mut ed, Command::ToggleSimulate);
@@ -134,7 +134,7 @@ fn simulate_mode_plays_ticks_on_command_updates_in_place_and_keeps_its_speed() {
 	assert!(ed.advance_ticks(0.125), "a playing run plays what the time owes");
 	assert_eq!(ed.ticks().map(|run| run.state().tick), Some(75));
 
-	place_building(&mut ed, "unloader_1", 9, 9);
+	place_building(&mut ed, "protogrid_spawner", 9, 9);
 	let run = ed.ticks().expect("ticks mode");
 	assert_eq!(
 		(run.state().tick, run.playing(), run.speed()),
@@ -158,9 +158,9 @@ fn simulate_mode_plays_ticks_on_command_updates_in_place_and_keeps_its_speed() {
 #[test]
 fn simulate_mode_keeps_the_run_and_its_items_through_edits_until_reset() {
 	let mut ed = editor();
-	place_building(&mut ed, "unloader_1", 5, 5);
+	place_rot(&mut ed, "protogrid_spawner", 5, 5, Rotation::Deg90);
 	place_building(&mut ed, "loader_1", 5, 11);
-	// The unloader's belt port sits on (5, 5), the loader's on (5, 11): draw the run between them.
+	// The spawner's belt port sits on (5, 5), the loader's on (5, 11): draw the run between them.
 	press(&mut ed, [88.0, 94.0], Button::Primary, NONE);
 	hover(&mut ed, 5, 11);
 	assert!(
@@ -180,7 +180,8 @@ fn simulate_mode_keeps_the_run_and_its_items_through_edits_until_reset() {
 			.copied()
 			.collect()
 	};
-	assert_eq!(drawn, [CONDUIT], "the run between the ports is drawn");
+	assert_eq!(drawn, [ConduitId(5)], "the run between the ports is drawn");
+	let conduit = drawn[0];
 	pick_item(&mut ed, A, Some("item_carbon_enr_powder"));
 	command(
 		&mut ed,
@@ -194,7 +195,7 @@ fn simulate_mode_keeps_the_run_and_its_items_through_edits_until_reset() {
 	let before = ed.ticks().expect("ticks mode").state().clone();
 	assert_eq!(before.tick, 200);
 	assert!(
-		!before.conduits[&CONDUIT].items.is_empty(),
+		!before.conduits[&conduit].items.is_empty(),
 		"the belt carries items"
 	);
 
@@ -209,8 +210,8 @@ fn simulate_mode_keeps_the_run_and_its_items_through_edits_until_reset() {
 	let run = ed.ticks().expect("ticks mode");
 	assert_eq!(run.state().tick, 200);
 	assert_eq!(
-		run.state().conduits[&CONDUIT].items,
-		before.conduits[&CONDUIT].items
+		run.state().conduits[&conduit].items,
+		before.conduits[&conduit].items
 	);
 
 	// So do placing and deleting a facility elsewhere.
@@ -218,31 +219,31 @@ fn simulate_mode_keeps_the_run_and_its_items_through_edits_until_reset() {
 	let run = ed.ticks().expect("ticks mode");
 	assert_eq!(run.state().tick, 200);
 	assert_eq!(
-		run.state().conduits[&CONDUIT].items,
-		before.conduits[&CONDUIT].items
+		run.state().conduits[&conduit].items,
+		before.conduits[&conduit].items
 	);
 	click(&mut ed, 20, 20, NONE);
 	command(&mut ed, Command::Delete);
 	let run = ed.ticks().expect("ticks mode");
 	assert_eq!(run.state().tick, 200);
 	assert_eq!(
-		run.state().conduits[&CONDUIT].items,
-		before.conduits[&CONDUIT].items
+		run.state().conduits[&conduit].items,
+		before.conduits[&conduit].items
 	);
 
 	// Only Reset returns to 0 and empties the runs.
 	command(&mut ed, Command::TickReset);
 	let run = ed.ticks().expect("ticks mode");
 	assert_eq!(run.state().tick, 0);
-	assert!(run.state().conduits[&CONDUIT].items.is_empty());
+	assert!(run.state().conduits[&conduit].items.is_empty());
 }
 
 #[test]
 fn tick_markers_follow_a_belt_that_turns_into_a_facility() {
 	let mut ed = editor();
-	place_building(&mut ed, "unloader_1", 5, 5);
+	place_rot(&mut ed, "protogrid_spawner", 5, 5, Rotation::Deg90);
 	place_building(&mut ed, "loader_1", 9, 7);
-	// The unloader's south port is on (5, 5), the loader's north port on (9, 7): the belt leaves
+	// The spawner's south port is on (5, 5), the loader's north port on (9, 7): the belt leaves
 	// (5, 6) east and its last tile (9, 6) turns south into the loader.
 	press(&mut ed, [88.0, 94.0], Button::Primary, NONE);
 	hover(&mut ed, 9, 7);

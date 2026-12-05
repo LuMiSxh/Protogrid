@@ -83,6 +83,7 @@ impl State {
 			Some(Command::Open) => self.open_blueprint(tx),
 			Some(Command::Save) => self.save_blueprint(tx),
 			Some(Command::SaveAs) => self.save_blueprint_as(tx),
+			Some(Command::Settings) => self.open_settings(),
 			Some(Command::TogglePanel(panel)) => self.shell.toggle(panel),
 			_ => return false,
 		}
@@ -223,7 +224,11 @@ impl State {
 			"tool-help",
 			move |s: &mut State, picked: Option<&str>, _: &mut Tx| {
 				if let Some(command) = picked.and_then(|id| commands.get(id)) {
-					s.editor.handle(Event::Command(command.clone()));
+					if matches!(command, Command::Settings) {
+						s.open_settings();
+					} else {
+						s.editor.handle(Event::Command(command.clone()));
+					}
 				}
 			},
 		);

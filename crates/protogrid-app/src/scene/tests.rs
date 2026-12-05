@@ -15,6 +15,7 @@ fn facility(building: &str, recipe: Option<&str>, item: Option<&str>) -> Facilit
 			item: item.map(|id| ItemId(id.to_owned())),
 			limit: None,
 			environment: None,
+			..Settings::default()
 		},
 	}
 }

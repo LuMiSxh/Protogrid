@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use protogrid_core::catalog::{BuildingId, ItemId, Layer, RecipeId};
-use protogrid_core::{FacilityId, Settings, Tile};
+use protogrid_core::{FacilityId, Settings, StorageMode, Tile};
 
 use crate::ticks::Speed;
 
@@ -68,6 +68,8 @@ pub enum Panel {
 	Palette,
 	Plan,
 	Recipes,
+	Supply,
+	Stats,
 	Sheet,
 	Layers,
 	Controls,
@@ -97,6 +99,10 @@ pub enum Command {
 	ArmPair,
 	/// Arms the belt or pipe tool: drag from a port to another to connect them.
 	ArmDraw(Layer),
+	/// Arms the focus tool: drag a temporary region for agents, or click to clear it.
+	ArmFocus,
+	/// Clears the temporary agent focus.
+	ClearFocus,
 	/// Remembers the medium a later Route starts on, without arming the tool.
 	SetMedium(Layer),
 	/// Arms the building of a palette hotkey slot, 1 to 9.
@@ -153,6 +159,11 @@ pub enum Command {
 		facility: FacilityId,
 		recipe: Option<RecipeId>,
 	},
+	/// Sets how a Protocol Stash holds its contents.
+	SetStorageMode {
+		facility: FacilityId,
+		mode: StorageMode,
+	},
 	/// Shows or hides following the agent: the camera moves to what it edits.
 	ToggleFollow,
 	/// Shows the whole sheet.
@@ -172,11 +183,12 @@ pub enum Command {
 	},
 	/// Shows or hides a floating window: the shell runs it, so the editor never acts on it.
 	TogglePanel(Panel),
-	/// File commands: the shell runs them, so the editor never acts on them.
+	/// File and settings commands: the shell runs them, so the editor never acts on them.
 	New,
 	Open,
 	Save,
 	SaveAs,
+	Settings,
 }
 
 #[derive(Clone, Debug, PartialEq)]

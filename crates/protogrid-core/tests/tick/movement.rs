@@ -49,7 +49,7 @@ fn an_underground_outlet_touching_a_port_carries_the_lane_through() {
 #[test]
 fn an_item_moves_half_a_tile_a_second() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("unloader_1", (10, 2));
+	let source = rig.place_at("protogrid_spawner", (10, 2));
 	let sink = rig.place_at("loader_1", (10, 12));
 	rig.link((source, UNLOADER_OUT), (sink, LOADER_IN));
 	let belt = rig.conduit_to(sink, LOADER_IN);
@@ -67,7 +67,7 @@ fn an_item_moves_half_a_tile_a_second() {
 #[test]
 fn a_blocked_head_backs_the_queue_up_one_tile_apart() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("unloader_1", (10, 2));
+	let source = rig.place_at("protogrid_spawner", (10, 2));
 	let furnace = rig.place_at("furnance_1", (10, 6));
 	rig.run(furnace, RECIPE);
 	rig.link((source, UNLOADER_OUT), (furnace, MACHINE_IN));
@@ -88,7 +88,7 @@ fn a_blocked_head_backs_the_queue_up_one_tile_apart() {
 #[test]
 fn an_oversupplied_belt_carries_the_lane_cap() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("unloader_1", (10, 2));
+	let source = rig.place_at("protogrid_spawner", (10, 2));
 	let sink = rig.place_at("loader_1", (10, 5));
 	rig.link((source, UNLOADER_OUT), (sink, LOADER_IN));
 	let belt = rig.conduit_to(sink, LOADER_IN);

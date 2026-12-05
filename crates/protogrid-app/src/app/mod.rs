@@ -34,7 +34,8 @@ use crate::sprites::Sprites;
 use crate::ticks::TickRun;
 use crate::ui::{self, colors};
 use crate::{
-	comments, layers, mcp, palette, recipes, review, settings, shell, sim_controls, toolbar, topbar,
+	area, comments, layers, mcp, palette, recipes, review, settings, shell, sim_controls, stats, toolbar,
+	topbar,
 };
 
 pub const WINDOW: (f32, f32) = (1280.0, 800.0);
@@ -134,6 +135,10 @@ impl Problem<'_> {
 
 pub struct State {
 	pub(crate) editor: Editor,
+	/// Where the settings and autosave live; `None` keeps both in memory only.
+	pub(crate) config_dir: Option<PathBuf>,
+	/// The settings window: whether it is open, its page and the chord capture in flight.
+	pub(crate) settings: settings::Window,
 	/// The game's images, decoding in the background.
 	pub(crate) sprites: Rc<Sprites>,
 	/// The camera's pan as a live value, so a pan moves the world without building the view.
@@ -181,10 +186,16 @@ pub struct State {
 	pub(crate) dialog: Option<Dialog>,
 	/// The share code the import dialog holds.
 	pub(crate) code: TextEdit,
+	/// The sheet area dialog's draft, while it is open.
+	pub(crate) area: Option<area::Draft>,
+	pub(crate) area_width: TextEdit,
+	pub(crate) area_height: TextEdit,
 	/// The docked shell: which docks are expanded, the active tab, and the forms in them.
 	pub(crate) shell: Shell,
 	/// The Sheet tab's report, rebuilt on an edit instead of on every frame it is open.
 	pub(crate) review: review::Cache,
+	/// The Stats tab's full-run history of the tick simulation.
+	pub(crate) stats: stats::Cache,
 	/// Whether the facility toolbar shows its details.
 	pub(crate) expanded: bool,
 	/// Whether the pointer is over the sheet pane, and whether over the toolbar card inside it.
@@ -200,9 +211,10 @@ pub struct State {
 impl State {
 	/// A state whose settings and autosave live in `config_dir`; with none, it reads and writes nothing.
 	pub fn new(config_dir: Option<&Path>) -> State {
-		let (keymap, notices) = settings::load(config_dir);
-		let autosave = config_dir.map(persist::autosave_path);
-		let recent_file = config_dir.map(recent::file);
+		let config_dir = config_dir.map(Path::to_path_buf);
+		let (keymap, notices) = settings::load(config_dir.as_deref());
+		let autosave = config_dir.as_deref().map(persist::autosave_path);
+		let recent_file = config_dir.as_deref().map(recent::file);
 		let recent = recent::load(recent_file.as_deref());
 		let waker: Arc<OnceLock<Waker>> = Arc::default();
 		let wake: Waker = {
@@ -238,6 +250,8 @@ impl State {
 		let shown_title = file.title();
 		State {
 			waker,
+			config_dir,
+			settings: settings::Window::default(),
 			sprites: Rc::new(Sprites::new(wake, editor.catalog())),
 			file,
 			shown_title,
@@ -253,6 +267,8 @@ impl State {
 	pub fn with_editor(editor: Editor, changes: Receiver<Change>) -> State {
 		let file = Filing::untitled(editor.session().document());
 		State {
+			config_dir: None,
+			settings: settings::Window::default(),
 			pan_live: Live::new(editor.camera().pan),
 			scale_live: Live::new(editor.camera().scale),
 			zoom_live: LiveText::new(zoom_text(editor.camera().scale)),
@@ -272,8 +288,12 @@ impl State {
 			sheet_name: TextEdit::new(""),
 			dialog: None,
 			code: TextEdit::new(""),
+			area: None,
+			area_width: TextEdit::new(""),
+			area_height: TextEdit::new(""),
 			shell: Shell::default(),
 			review: review::Cache::default(),
+			stats: stats::Cache::default(),
 			expanded: false,
 			over_pane: false,
 			over_card: false,
@@ -405,6 +425,11 @@ impl State {
 		&self.editor
 	}
 
+	/// Where the autosave is written, for the settings page; `None` keeps the blueprint in memory.
+	pub(crate) fn autosave_path(&self) -> Option<&Path> {
+		self.autosave.as_deref()
+	}
+
 	/// Feeds events to the editor; unless the view must be rebuilt, the handler goes live-only.
 	fn feed(&mut self, events: impl IntoIterator<Item = Event>, tx: &mut Tx) -> Effect {
 		let effect = events
@@ -418,7 +443,14 @@ impl State {
 			tx.wake_after(ZOOM_WAKE);
 		}
 		self.sync_comment(tx);
-		if effect != Effect::Redraw {
+		// The facility card and the hover card are laid out from the camera or the hovered
+		// facility, so a camera move must rebuild them rather than leave them behind a live-only
+		// update.
+		let hover_card = self.over_canvas()
+			&& !self.editor.armed()
+			&& !self.editor.gesture_running()
+			&& self.editor.hovered_facility().is_some();
+		if effect != Effect::Redraw && self.editor.single_facility().is_none() && !hover_card {
 			tx.live_only();
 		}
 		effect
@@ -546,6 +578,15 @@ impl State {
 	}
 
 	fn key(&mut self, ev: &KeyEvent, down: bool, tx: &mut Tx) -> bool {
+		if self.settings.open {
+			if down && self.capture_key(ev) {
+				return true;
+			}
+			if down && matches!(ev.key, RuneKey::Escape) {
+				self.close_settings();
+			}
+			return true;
+		}
 		if down && (self.focus_search(ev, tx) || self.file_shortcut(ev, tx)) {
 			return true;
 		}
@@ -642,12 +683,27 @@ pub fn poll(s: &mut State, seconds: f64, tx: &mut Tx) -> bool {
 	let agents = s.follow_agents();
 	// Only the Sheet tab reads the report, so the heavy analysis waits until it opens.
 	let review = s.shell.is_open(Panel::Sheet) && s.review.refresh(&s.editor);
+	// The cache tracks the run even while the Stats tab is closed, but only a visible Stats tab
+	// needs a view commit for a new sample.
+	let stats = match s.editor.ticks() {
+		Some(run) => s.stats.observe(run.state()) && s.shell.is_open(Panel::Stats),
+		None => false,
+	};
 	let file = s.sync_file();
-	zoom || animated || agents || review || file
+	zoom || animated || agents || review || stats || file
 }
 
 /// The app-wide key hook, for the keys that arrive while nothing has focus.
 pub fn global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+	if s.settings.open {
+		if s.capture_key(ev) {
+			return true;
+		}
+		if matches!(ev.key, RuneKey::Escape) {
+			s.close_settings();
+		}
+		return true;
+	}
 	s.focus_search(ev, tx) || s.file_shortcut(ev, tx)
 }
 
@@ -660,8 +716,8 @@ impl Default for State {
 /// The help menu's submenu for a shortcut action.
 fn shortcut_group(action: &str) -> &'static str {
 	match action {
-		"new" | "open" | "save" | "save_as" => "File",
-		"comment" | "pair_underground" | "draw_belt" | "draw_pipe" => "Draw",
+		"new" | "open" | "save" | "save_as" | "settings" => "File",
+		"comment" | "pair_underground" | "draw_belt" | "draw_pipe" | "focus_area" => "Draw",
 		_ if action.starts_with("palette_") => "Palette slots",
 		_ if action.starts_with("sim_") || action == "toggle_simulate" => "Simulation",
 		_ if action.starts_with("toggle_") || matches!(action, "reset_view" | "fit_content") => "View",
@@ -697,7 +753,7 @@ fn mods(mods: RuneMods) -> Mods {
 }
 
 /// The editor key and modifiers a Rune key event stands for, if it stands for one.
-fn key_of(ev: &KeyEvent) -> Option<(Key, Mods)> {
+pub(crate) fn key_of(ev: &KeyEvent) -> Option<(Key, Mods)> {
 	let held = mods(ev.mods);
 	match &ev.key {
 		RuneKey::Escape => Some((Key::Escape, held)),
@@ -732,6 +788,8 @@ pub fn view(s: &State, _: &mut Cx<State>) -> El {
 	root.child(topbar::view(s))
 		.child(recipes::pins(s))
 		.child(share::dialog(s))
+		.child(area::dialog(s))
+		.child(settings::view(s))
 }
 
 /// The card beside the pointer for the facility under it, while no tool is armed and no gesture

@@ -14,7 +14,7 @@ fn bundled_catalog_matches_the_pinned_game_data() {
 	let catalog = Catalog::bundled().expect("bundled catalog parses");
 	assert_eq!(catalog.version, "1.7.2@12286495-6");
 	assert_eq!(catalog.buildings.len(), 63);
-	assert_eq!(catalog.facilities().count(), 59);
+	assert_eq!(catalog.facilities().count(), 60);
 
 	let furnace = catalog
 		.building(&BuildingId("furnance_1".into()))
@@ -54,6 +54,20 @@ fn only_the_relays_are_placed_outside_facilities() {
 		),
 		(true, true, false)
 	);
+}
+
+#[test]
+fn the_automation_cores_are_depot_stores_and_the_stashes_are_protocol_storage() {
+	let catalog = Catalog::bundled().expect("bundled catalog parses");
+	let building = |id: &str| {
+		catalog
+			.building(&BuildingId(id.into()))
+			.expect("building present")
+	};
+	assert_eq!(building("sp_hub_1").depot, Some(Depot::Store));
+	assert_eq!(building("sp_sub_hub_1").depot, Some(Depot::Store));
+	assert_eq!(building("storager_1").storage, Some(Storage::Protocol));
+	assert!(catalog.building(&BuildingId("storager_nop_1".into())).is_none());
 }
 
 #[test]

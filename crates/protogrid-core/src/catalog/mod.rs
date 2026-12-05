@@ -74,6 +74,26 @@ impl Side {
 	}
 }
 
+/// The role a building plays around a Depot Bus: the bus itself, the loader and unloader attached to
+/// it, or a store that deposits into and withdraws from the shared depot pool.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Depot {
+	/// The Depot Bus Port a section network hangs from.
+	Port,
+	/// A Depot Bus Section; it must touch a port or another section.
+	Section,
+	Loader,
+	Unloader,
+	Store,
+}
+
+/// The storage a building models: a Protocol Stash holds items in slots and flushes them to the
+/// depot in remote mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Storage {
+	Protocol,
+}
+
 /// The part a building plays in the logistics network, beyond moving items through a machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Logistics {
@@ -214,6 +234,13 @@ pub struct BuildingDef {
 	/// Set for bridges, splitters, convergers and underground pipe ends.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub logistics: Option<Logistics>,
+	/// Set for the Depot Bus, Loader, Unloader and the PAC stores; the loader and unloader attach only
+	/// to a bus.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub depot: Option<Depot>,
+	/// Set for a building with storage behaviour, such as the Protocol Stash.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub storage: Option<Storage>,
 	/// Set for mining rigs and pumps: what they can take from the world.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub extraction: Option<Extraction>,

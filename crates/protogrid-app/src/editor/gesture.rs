@@ -106,6 +106,9 @@ impl Editor {
 				changed = true;
 			}
 			Gesture::Conduit { .. } | Gesture::Pair { .. } => changed = true,
+			Gesture::Focus { to, .. } => {
+				changed |= std::mem::replace(to, tile) != tile;
+			}
 			Gesture::Drag(drag) => {
 				let offset = drag.offset_to(tile);
 				changed |= std::mem::replace(&mut drag.offset, offset) != offset;
@@ -157,6 +160,8 @@ impl Editor {
 			self.begin_pair(tile);
 		} else if let Tool::Draw(layer) = self.tool {
 			self.begin_draw(world, layer, tile);
+		} else if matches!(self.tool, Tool::Focus) {
+			self.gesture = Gesture::Focus { from: tile, to: tile };
 		} else if let Some(id) = self.scene.note_at(world) {
 			self.begin_note(id, tile, mods);
 		} else if let Some(from) = self.port_at(world, PORT_GRAB, Flow::Output) {
@@ -285,11 +290,13 @@ impl Editor {
 				role,
 				targets,
 			} if !cancelled => self.finish_pair(source, role, &targets),
+			Gesture::Focus { from, to } if !cancelled => self.finish_focus(from, to),
 			Gesture::Box { .. }
 			| Gesture::Drag(_)
 			| Gesture::Conduit { .. }
 			| Gesture::Note { .. }
-			| Gesture::Pair { .. } => {}
+			| Gesture::Pair { .. }
+			| Gesture::Focus { .. } => {}
 		}
 		self.refresh_ghost();
 		Effect::Redraw
@@ -396,6 +403,7 @@ impl Editor {
 			Gesture::Box { to, .. } => *to = world,
 			Gesture::Drag(drag) => drag.offset = drag.offset_to(tile),
 			Gesture::Note { press, offset, .. } => *offset = (tile.x - press.x, tile.y - press.y),
+			Gesture::Focus { to, .. } => *to = tile,
 			Gesture::Idle | Gesture::Pan { .. } | Gesture::Conduit { .. } | Gesture::Pair { .. } => {}
 		}
 		self.refresh_ghost();
@@ -421,6 +429,35 @@ impl Editor {
 		}
 	}
 
+	/// Normalizes the focus drag inside the sheet and hands it to the session; a click clears it.
+	fn finish_focus(&mut self, from: Tile, to: Tile) {
+		if from == to {
+			self.clear_focus_area();
+			return;
+		}
+		let bounds = self.sheet_bounds();
+		let max = Tile::new(
+			(bounds.min.x + bounds.w - 1).max(bounds.min.x),
+			(bounds.min.y + bounds.h - 1).max(bounds.min.y),
+		);
+		let clamp = |tile: Tile| {
+			Tile::new(
+				tile.x.clamp(bounds.min.x, max.x),
+				tile.y.clamp(bounds.min.y, max.y),
+			)
+		};
+		let (from, to) = (clamp(from), clamp(to));
+		let x0 = from.x.min(to.x);
+		let y0 = from.y.min(to.y);
+		let x1 = from.x.max(to.x);
+		let y1 = from.y.max(to.y);
+		self.set_focus_area(Rect {
+			min: Tile::new(x0, y0),
+			w: x1 - x0 + 1,
+			h: y1 - y0 + 1,
+		});
+	}
+
 	/// Frames everything on the sheet, or the whole sheet while it is empty.
 	pub(super) fn fit_content(&mut self) {
 		let scene = &self.scene;
@@ -437,7 +474,7 @@ impl Editor {
 		self.zoom = None;
 		self.camera = match camera::bounds(spots) {
 			Some(target) => Camera::framing(target, self.viewport, FOLLOW_MARGIN, FOLLOW_MAX_SCALE),
-			None => Camera::fitted(self.viewport),
+			None => Camera::fitted_to(self.sheet_world(), self.viewport),
 		};
 	}
 }

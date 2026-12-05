@@ -46,9 +46,29 @@ fn zoom_clamps_to_the_limits() {
 }
 
 #[test]
-fn tiles_floor_towards_negative_and_the_sheet_ends_at_the_grid() {
+fn tiles_floor_towards_negative() {
 	assert_eq!(tile_at([17.0, 33.0]), Tile::new(1, 2));
 	assert_eq!(tile_at([-0.5, 0.0]), Tile::new(-1, 0));
-	assert!(on_sheet(tile_at([WORLD - 1.0, 0.0])));
-	assert!(!on_sheet(tile_at([WORLD, 0.0])));
+}
+
+#[test]
+fn fitting_frames_a_small_sheet_at_the_origin() {
+	assert_eq!(
+		Camera::fitted_to([0.0, 0.0, 160.0, 160.0], [320.0, 320.0]),
+		Camera {
+			scale: 2.0,
+			pan: [0.0, 0.0]
+		}
+	);
+}
+
+#[test]
+fn fitting_frames_a_sheet_off_the_origin() {
+	assert_eq!(
+		Camera::fitted_to([160.0, 160.0, 160.0, 160.0], [320.0, 320.0]),
+		Camera {
+			scale: 2.0,
+			pan: [-320.0, -320.0]
+		}
+	);
 }

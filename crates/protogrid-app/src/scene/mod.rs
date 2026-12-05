@@ -14,12 +14,12 @@ use protogrid_core::{
 	Rotation, SheetId, Tile, Underground, power_report,
 };
 
-use crate::camera::{GRID, TILE, WorldRect, on_sheet, rect_world, tile_at, tile_rect};
+use crate::camera::{MAX_GRID, TILE, WorldRect, rect_world, tile_at, tile_rect};
 use crate::pieces::{centre, polyline};
 
 /// Tiles per index bucket edge.
 const BUCKET: i32 = 8;
-const BUCKETS: i32 = (GRID + BUCKET - 1) / BUCKET;
+const BUCKETS: i32 = (MAX_GRID + BUCKET - 1) / BUCKET;
 
 /// A facility with its footprint and ports resolved against the catalog.
 pub struct Placed {
@@ -107,7 +107,6 @@ pub struct Run {
 	pub tiles: Vec<Tile>,
 }
 
-#[derive(Default)]
 pub struct Scene {
 	facilities: Vec<Placed>,
 	conduits: Vec<Run>,
@@ -121,6 +120,36 @@ pub struct Scene {
 	warned_conduits: BTreeSet<ConduitId>,
 	/// Underground pairs as the world centres of their two ports.
 	undergrounds: Vec<[[f32; 2]; 2]>,
+	/// The sheet's total buildable rectangle.
+	bounds: Rect,
+	/// The AIC area inside its margin.
+	aic: Rect,
+}
+
+impl Default for Scene {
+	fn default() -> Self {
+		Self {
+			facilities: Vec::new(),
+			conduits: Vec::new(),
+			notes: Vec::new(),
+			slot: HashMap::new(),
+			buckets: vec![Vec::new(); (BUCKETS * BUCKETS) as usize],
+			unpowered: BTreeSet::new(),
+			warned_facilities: BTreeSet::new(),
+			warned_conduits: BTreeSet::new(),
+			undergrounds: Vec::new(),
+			bounds: Rect {
+				min: Tile::new(0, 0),
+				w: 0,
+				h: 0,
+			},
+			aic: Rect {
+				min: Tile::new(0, 0),
+				w: 0,
+				h: 0,
+			},
+		}
+	}
 }
 
 impl Scene {
@@ -165,7 +194,23 @@ impl Scene {
 			warned_facilities,
 			warned_conduits,
 			undergrounds,
+			bounds: Rect {
+				min: Tile::new(0, 0),
+				w: i32::from(sheet.w),
+				h: i32::from(sheet.h),
+			},
+			aic: sheet.aic(),
 		}
+	}
+
+	/// The sheet's total buildable rectangle.
+	pub fn bounds(&self) -> Rect {
+		self.bounds
+	}
+
+	/// The AIC area inside the sheet's margin.
+	pub fn aic(&self) -> Rect {
+		self.aic
 	}
 
 	pub fn facilities(&self) -> &[Placed] {
@@ -274,7 +319,7 @@ impl Scene {
 
 	/// The facility covering `tile`.
 	pub fn facility_at(&self, tile: Tile) -> Option<FacilityId> {
-		on_sheet(tile).then_some(())?;
+		contains(self.bounds, tile).then_some(())?;
 		self.buckets[bucket_of(tile)]
 			.iter()
 			.map(|&i| &self.facilities[i as usize])
@@ -474,7 +519,10 @@ fn index(facilities: &[Placed]) -> Vec<Vec<u32>> {
 	let mut buckets = vec![Vec::new(); (BUCKETS * BUCKETS) as usize];
 	for (i, placed) in facilities.iter().enumerate() {
 		let Rect { min, w, h } = placed.rect;
-		let last = Tile::new((min.x + w - 1).min(GRID - 1), (min.y + h - 1).min(GRID - 1));
+		let last = Tile::new(
+			(min.x + w - 1).min(MAX_GRID - 1),
+			(min.y + h - 1).min(MAX_GRID - 1),
+		);
 		for by in min.y.max(0) / BUCKET..=last.y / BUCKET {
 			for bx in min.x.max(0) / BUCKET..=last.x / BUCKET {
 				buckets[(by * BUCKETS + bx) as usize].push(i as u32);

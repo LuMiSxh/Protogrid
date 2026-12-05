@@ -80,6 +80,7 @@ fn a_pipe_filter_at_the_minimum_does_not_warn_facilities_inside_the_globe() {
 		item: Some(item("item_gas_inert")),
 		limit: Some(6),
 		environment: None,
+		..Settings::default()
 	};
 	rig.session
 		.call(
@@ -194,7 +195,7 @@ fn an_expanded_crucible_hosts_two_recipes() {
 #[test]
 fn a_crucible_passes_an_unused_solid_through() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("unloader_1", (5, 5));
+	let source = rig.place_at("protogrid_spawner", (5, 5));
 	let crucible = rig.place_at("mix_pool_1", (10, 5));
 	rig.place_at("power_pole_2", (15, 5));
 	rig.run(crucible, "pool_copper_enr_1");
@@ -207,7 +208,7 @@ fn a_crucible_passes_an_unused_solid_through() {
 	sim.run(2000);
 	assert!(
 		sim.state().facilities[&sink]
-			.consumed
+			.stored
 			.get(&item(powder))
 			.copied()
 			.unwrap_or(0)

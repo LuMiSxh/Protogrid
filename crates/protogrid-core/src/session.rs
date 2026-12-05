@@ -11,7 +11,8 @@ use serde::{Deserialize, Serialize};
 use crate::clip::{Clip, ConduitPart};
 use crate::document::Document;
 use crate::error::{Error, Result};
-use crate::model::{Blueprint, FacilityId};
+use crate::geometry::{Rect, Tile};
+use crate::model::{Blueprint, FacilityId, SheetId};
 use crate::op::{Op, Outcome};
 
 /// Undo steps kept; the oldest are dropped first.
@@ -41,6 +42,8 @@ pub struct Session {
 	undo: VecDeque<JournalEntry>,
 	redo: Vec<JournalEntry>,
 	next_entry: u64,
+	/// A temporary region an agent is working in. It is neither saved nor undone.
+	focus: Option<(SheetId, Rect)>,
 }
 
 impl Session {
@@ -49,13 +52,14 @@ impl Session {
 	}
 
 	/// Opens a saved document, rejecting it if it does not fit `catalog`.
-	pub fn open(catalog: Arc<Catalog>, document: Document) -> Result<Self> {
+	pub fn open(catalog: Arc<Catalog>, mut document: Document) -> Result<Self> {
 		if document.catalog_version != catalog.version {
 			return Err(Error::CatalogMismatch {
 				found: document.catalog_version,
 				expected: catalog.version.clone(),
 			});
 		}
+		document.blueprint.migrate();
 		document.blueprint.validate(&catalog)?;
 		Ok(Self::with_blueprint(catalog, document.blueprint))
 	}
@@ -67,6 +71,7 @@ impl Session {
 			undo: VecDeque::new(),
 			redo: Vec::new(),
 			next_entry: 0,
+			focus: None,
 		}
 	}
 
@@ -98,13 +103,28 @@ impl Session {
 		let outcome = match op {
 			Op::Batch { ops } => {
 				let mut outcome = Outcome::default();
+				// A depot part and its bus may land in either order, so a part that lacks its bus
+				// is only fatal once the batch ends.
+				let mut pending = None;
 				for (index, op) in ops.iter().enumerate() {
 					let applied = op
 						.apply(&self.catalog, &mut work)
 						.map_err(|error| error.in_batch(index))?;
-					work.validate(&self.catalog)
-						.map_err(|error| error.in_batch(index))?;
+					match work.validate(&self.catalog) {
+						Ok(()) => pending = None,
+						Err(
+							error @ (Error::DepotNeedsBus { .. }
+							| Error::DepotFacesBus { .. }
+							| Error::DepotSectionNeedsLink { .. }),
+						) => {
+							pending = Some(error.in_batch(index));
+						}
+						Err(error) => return Err(error.in_batch(index)),
+					}
 					outcome.absorb(applied);
+				}
+				if let Some(error) = pending {
+					return Err(error);
 				}
 				outcome
 			}
@@ -175,5 +195,30 @@ impl Session {
 
 	pub fn document(&self) -> Document {
 		Document::new(self.catalog.version.clone(), self.blueprint.clone())
+	}
+
+	/// The temporary region an agent is working in, if any.
+	pub fn focus(&self) -> Option<(SheetId, Rect)> {
+		self.focus
+	}
+
+	/// Marks a non-empty area of `sheet` as the temporary focus. Recorded in no journal and no
+	/// document, so it never undoes or dirties the blueprint.
+	pub fn set_focus(&mut self, sheet: SheetId, area: Rect) -> Result<()> {
+		let found = self.blueprint.sheet(sheet).ok_or(Error::UnknownSheet(sheet))?;
+		let bounds = Rect {
+			min: Tile::new(0, 0),
+			w: i32::from(found.w),
+			h: i32::from(found.h),
+		};
+		if area.w <= 0 || area.h <= 0 || !bounds.contains_rect(area) {
+			return Err(Error::InvalidFocus { sheet, area });
+		}
+		self.focus = Some((sheet, area));
+		Ok(())
+	}
+
+	pub fn clear_focus(&mut self) {
+		self.focus = None;
 	}
 }

@@ -7,7 +7,7 @@ use std::hint::black_box;
 use std::time::Instant;
 
 use protogrid_app::app::{PANE_SIZE, State, WINDOW, poll, view};
-use protogrid_app::camera::{GRID, TILE, WorldRect, tile_rect};
+use protogrid_app::camera::{DEFAULT_GRID, TILE, WorldRect, tile_rect};
 use protogrid_app::editor::{Editor, bundled_session};
 use protogrid_app::scene::Scene;
 use protogrid_core::catalog::{BuildingId, Layer};
@@ -172,8 +172,8 @@ fn report(name: &str, frames: &[Frame]) {
 fn empty_point(rt: &Rt) -> (f32, f32) {
 	let editor = rt.state.editor();
 	let camera = editor.camera();
-	for y in (0..GRID).rev() {
-		for x in 0..GRID {
+	for y in (0..DEFAULT_GRID).rev() {
+		for x in 0..DEFAULT_GRID {
 			let tile = Tile::new(x, y);
 			let [wx, wy, _, _] = tile_rect(tile);
 			let (sx, sy) = (
@@ -257,7 +257,12 @@ fn time_ns(iterations: usize, mut f: impl FnMut(usize)) -> f64 {
 }
 
 fn picking(scene: &Scene) {
-	let tile = |i: usize| Tile::new((i * 7 % GRID as usize) as i32, (i * 13 % GRID as usize) as i32);
+	let tile = |i: usize| {
+		Tile::new(
+			(i * 7 % DEFAULT_GRID as usize) as i32,
+			(i * 13 % DEFAULT_GRID as usize) as i32,
+		)
+	};
 	let at = time_ns(200_000, |i| {
 		black_box(scene.facility_at(tile(i)));
 	});

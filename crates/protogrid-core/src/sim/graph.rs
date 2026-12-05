@@ -5,10 +5,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::calc::{Rates, facility_rate};
 use crate::catalog::{
-	BuildingDef, Catalog, EnvironmentSpec, Flow, ItemId, ItemKind, Layer, Logistics, PortDef,
+	BuildingDef, Catalog, Depot, EnvironmentSpec, Flow, ItemId, ItemKind, Layer, Logistics, PortDef, Storage,
 };
 use crate::geometry::{Placement, PortPlacement, Tile};
-use crate::model::{ConduitId, Facility, FacilityId, PortRef, Sheet};
+use crate::model::{ConduitId, Facility, FacilityId, PortRef, Sheet, StorageMode};
 use crate::power::power_report;
 use crate::{Blueprint, Scenario};
 
@@ -43,8 +43,28 @@ pub(super) enum Role {
 	},
 	/// An underground inlet or outlet; its lane is the wire that joins the two ends.
 	Link,
+	/// A depot part: it deposits into, withdraws from or does both with the shared pool. `enabled`
+	/// is the sheet's depot flag.
+	Depot {
+		deposit: bool,
+		withdraw: Vec<DepotPort>,
+		enabled: bool,
+	},
+	/// A Protocol Stash: holds its slots and flushes them to the pool in remote mode.
+	Storage {
+		mode: StorageMode,
+		enabled: bool,
+	},
 	Idle,
 	Unpowered,
+}
+
+/// One output port a depot part withdraws through.
+#[derive(Debug, Clone)]
+pub(super) struct DepotPort {
+	pub port: usize,
+	pub item: ItemId,
+	pub layer: Layer,
 }
 
 /// One recipe a facility runs, with the outputs it makes at full speed.
@@ -166,6 +186,7 @@ pub(super) fn build(blueprint: &Blueprint, catalog: &Catalog, scenario: &Scenari
 				catalog,
 				def,
 				facility,
+				sheet.depot,
 				scenario.sources.get(&id).copied(),
 				unpowered.contains(&id),
 			);
@@ -245,15 +266,76 @@ fn source_rates(
 	def.can_source(catalog).then(|| Rates::from([(item, rate)]))
 }
 
+/// What a depot building does: a bus idles, a loader deposits, an unloader withdraws, and a PAC
+/// does both.
+fn depot_role(def: &BuildingDef, facility: &Facility, enabled: bool) -> Option<Role> {
+	let (deposit, withdraw) = match def.depot? {
+		Depot::Port | Depot::Section => return Some(Role::Idle),
+		Depot::Loader => (true, Vec::new()),
+		Depot::Unloader => (false, withdraw_ports(def, facility)),
+		Depot::Store => (true, withdraw_ports(def, facility)),
+	};
+	Some(Role::Depot {
+		deposit,
+		withdraw,
+		enabled,
+	})
+}
+
+/// The output belt ports a depot part withdraws through. Per-port items win; an old save with none
+/// uses its one item on every output port.
+fn withdraw_ports(def: &BuildingDef, facility: &Facility) -> Vec<DepotPort> {
+	let belt_outputs = || {
+		def.ports
+			.iter()
+			.enumerate()
+			.filter(|(_, port)| port.flow == Flow::Output && port.layer == Layer::Belt)
+	};
+	let chosen: Vec<(usize, ItemId)> = if facility.settings.port_items.is_empty() {
+		match &facility.settings.item {
+			Some(item) => belt_outputs().map(|(port, _)| (port, item.clone())).collect(),
+			None => Vec::new(),
+		}
+	} else {
+		facility
+			.settings
+			.port_items
+			.iter()
+			.filter_map(|(&port, item)| {
+				let def = def.ports.get(port)?;
+				(def.flow == Flow::Output && def.layer == Layer::Belt).then(|| (port, item.clone()))
+			})
+			.collect()
+	};
+	chosen
+		.into_iter()
+		.map(|(port, item)| DepotPort {
+			port,
+			item,
+			layer: Layer::Belt,
+		})
+		.collect()
+}
+
 fn role_of(
 	catalog: &Catalog,
 	def: &BuildingDef,
 	facility: &Facility,
+	sheet_depot: bool,
 	scenario_rate: Option<f64>,
 	unpowered: bool,
 ) -> Role {
 	if unpowered {
 		return Role::Unpowered;
+	}
+	if let Some(role) = depot_role(def, facility, sheet_depot) {
+		return role;
+	}
+	if def.storage == Some(Storage::Protocol) {
+		return Role::Storage {
+			mode: facility.settings.storage_mode,
+			enabled: sheet_depot,
+		};
 	}
 	if let Some(rates) = source_rates(catalog, def, facility, scenario_rate) {
 		return Role::Source(lanes(catalog, &rates));

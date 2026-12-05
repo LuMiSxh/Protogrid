@@ -37,6 +37,82 @@ fn save_and_load_round_trip() {
 }
 
 #[test]
+fn a_sheet_margin_survives_save_and_load() {
+	let mut session = new_session();
+	session
+		.call(
+			Origin::User,
+			Op::ResizeSheet {
+				sheet: SHEET,
+				w: 20,
+				h: 20,
+				margin: 4,
+			},
+		)
+		.expect("resize");
+
+	let json = session.document().to_json().expect("save");
+	let saved: serde_json::Value = serde_json::from_str(&json).expect("json");
+	assert_eq!(saved["blueprint"]["sheets"]["1"]["margin"], 4);
+	let document = Document::from_json(&json).expect("load");
+	let reopened = Session::open(catalog(), document).expect("open");
+	assert_eq!(reopened.blueprint().sheet(SHEET).expect("sheet").margin, 4);
+}
+
+#[test]
+fn a_sheet_depot_flag_survives_save_and_load() {
+	let mut session = new_session();
+	session
+		.call(
+			Origin::User,
+			Op::SetSheetDepot {
+				sheet: SHEET,
+				enabled: false,
+			},
+		)
+		.expect("turn the depot off");
+
+	let json = session.document().to_json().expect("save");
+	let saved: serde_json::Value = serde_json::from_str(&json).expect("json");
+	assert_eq!(saved["blueprint"]["sheets"]["1"]["depot"], false);
+	let document = Document::from_json(&json).expect("load");
+	let reopened = Session::open(catalog(), document.clone()).expect("open");
+	assert!(!reopened.blueprint().sheet(SHEET).expect("sheet").depot);
+
+	let code = protogrid_core::codec::encode(&document).expect("encode");
+	let decoded = protogrid_core::codec::decode(&code).expect("decode");
+	assert!(!decoded.blueprint.sheet(SHEET).expect("sheet").depot);
+}
+
+#[test]
+fn an_unpowered_protocol_stash_opens_as_the_powered_one() {
+	let catalog = std::sync::Arc::new(Catalog::bundled().expect("bundled catalog"));
+	let mut session = Session::new(std::sync::Arc::clone(&catalog));
+	session
+		.call(
+			Origin::User,
+			Op::AddSheet {
+				name: "main".to_owned(),
+				w: 10,
+				h: 10,
+			},
+		)
+		.expect("add sheet");
+	session
+		.call(Origin::User, place_op("storager_1", 2, 2))
+		.expect("place the stash");
+	let json = session.document().to_json().expect("save");
+	let json = json.replace("storager_1", "storager_nop_1");
+	let document = Document::from_json(&json).expect("load");
+	let reopened = Session::open(catalog, document).expect("open the old variant");
+	let (_, placed) = reopened
+		.blueprint()
+		.facility(FacilityId(2))
+		.expect("the stash survives");
+	assert_eq!(placed.building.0, "storager_1");
+}
+
+#[test]
 fn load_rejects_unknown_versions_and_foreign_catalogs() {
 	assert_matches!(
 		Document::from_json(r#"{"version": 2, "unrelated": true}"#),

@@ -90,6 +90,7 @@ fn the_defaults_are_the_documented_bindings() {
 	let shift = Mods { shift: true, ..NONE };
 	assert_eq!(keymap.command(Key::Char('.'), shift), Some(Command::TickFaster));
 	assert_eq!(keymap.command(Key::Char(','), shift), Some(Command::TickSlower));
+	assert_eq!(keymap.command(Key::Char('f'), shift), Some(Command::ArmFocus));
 	assert_eq!(keymap.command(Key::Char('j'), NONE), None);
 	assert_eq!(keymap.command(Key::Char('1'), PRIMARY), None);
 	assert_eq!(keymap.command(Key::Char('c'), NONE), None);
@@ -189,4 +190,75 @@ fn a_clash_goes_to_the_later_entry_and_is_reported() {
 	let (keymap, problems) = Keymap::with_overrides(&table("cut = \"j\"\ncopy = \"j\"\n"));
 	assert_eq!(problems.len(), 1);
 	assert_eq!(keymap.command(Key::Char('j'), NONE), Some(Command::Copy));
+}
+
+#[test]
+fn settings_opens_on_the_primary_comma() {
+	assert_eq!(
+		Keymap::default().command(Key::Char(','), PRIMARY),
+		Some(Command::Settings)
+	);
+	assert_eq!(
+		Keymap::default().chord_of("settings"),
+		Some(Chord::new(Key::Char(','), PRIMARY))
+	);
+}
+
+#[test]
+fn chord_of_returns_the_bound_chord_or_none() {
+	assert_eq!(
+		Keymap::default().chord_of("rotate"),
+		Some(Chord::new(Key::Char('r'), NONE))
+	);
+	assert_eq!(Keymap::default().chord_of("fit_content"), None);
+	assert_eq!(Keymap::default().chord_of("unknown"), None);
+}
+
+#[test]
+fn rebind_moves_the_chord_and_names_the_action_it_displaced() {
+	let chord = Chord::new(Key::Char('d'), PRIMARY);
+	let mut keymap = Keymap::default();
+	assert_eq!(keymap.rebind("delete", chord), Some("duplicate"));
+	assert_eq!(keymap.chord_of("delete"), Some(chord));
+	assert_eq!(keymap.chord_of("duplicate"), None);
+	assert_eq!(keymap.command(Key::Char('d'), PRIMARY), Some(Command::Delete));
+}
+
+#[test]
+fn rebinding_an_already_held_chord_reports_nothing() {
+	let chord = Chord::new(Key::Char('r'), NONE);
+	let mut keymap = Keymap::default();
+	assert_eq!(keymap.rebind("rotate", chord), None);
+	assert_eq!(keymap.chord_of("rotate"), Some(chord));
+}
+
+#[test]
+fn reset_restores_one_action_and_reset_all_restores_every_action() {
+	let mut keymap = Keymap::default();
+	keymap.rebind("rotate", Chord::new(Key::Char('j'), NONE));
+	keymap.reset("rotate");
+	assert_eq!(keymap.chord_of("rotate"), Some(Chord::new(Key::Char('r'), NONE)));
+	assert_eq!(keymap.command(Key::Char('j'), NONE), None);
+
+	keymap.rebind("delete", Chord::new(Key::Char('j'), NONE));
+	keymap.reset("undo");
+	keymap.reset_all();
+	assert_eq!(keymap, Keymap::default());
+}
+
+#[test]
+fn overrides_round_trip_through_with_overrides() {
+	let mut keymap = Keymap::default();
+	keymap.rebind("rotate", Chord::new(Key::Char('j'), NONE));
+	keymap.rebind("delete", Chord::new(Key::Char('y'), NONE));
+
+	let overrides = keymap.overrides();
+	assert_eq!(overrides.len(), 2);
+	assert_eq!(overrides["rotate"].as_str(), Some("j"));
+	assert_eq!(overrides["delete"].as_str(), Some("y"));
+
+	let (loaded, problems) = Keymap::with_overrides(&overrides);
+	assert_eq!(problems, []);
+	assert_eq!(loaded.chord_of("rotate"), Some(Chord::new(Key::Char('j'), NONE)));
+	assert_eq!(loaded.chord_of("delete"), Some(Chord::new(Key::Char('y'), NONE)));
 }

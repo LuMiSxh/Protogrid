@@ -10,10 +10,12 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use flate2::Compression;
 use flate2::read::DeflateDecoder;
 use flate2::write::DeflateEncoder;
-use protogrid_core::catalog::{BuildingId, Catalog, ItemId, RecipeId};
+use protogrid_core::catalog::{BuildingDef, BuildingId, Catalog, Depot, ItemId, RecipeId, Side};
 use protogrid_core::codec::{self, APP_VERSION, CodecError, SHARE_VERSION};
 use protogrid_core::sim::Prime;
-use protogrid_core::{Document, FacilityId, Op, Origin, PortRef, Rotation, Session, Settings, SheetId, Tile};
+use protogrid_core::{
+	Document, FacilityId, Op, Origin, Placement, PortRef, Rotation, Session, Settings, SheetId, Tile,
+};
 use serde_json::{Value, json};
 
 /// A code gameheads wrote; protogrid used to read these and now refuses them.
@@ -34,15 +36,67 @@ fn session() -> (Session, SheetId) {
 	(session, SheetId(1))
 }
 
+/// The 4x4 bus a depot part attaches to in these fixtures.
+const BUS: &str = "log_hongs_bus_source";
+
 fn place(session: &mut Session, sheet: SheetId, building: &str, (x, y): (i32, i32)) -> FacilityId {
-	let place = Op::Place {
+	let id = BuildingId(building.to_owned());
+	let def = session
+		.catalog()
+		.building(&id)
+		.expect("building is in the catalog");
+	let at = Tile::new(x, y);
+	let part = Op::Place {
 		sheet,
-		building: BuildingId(building.to_owned()),
-		at: Tile::new(x, y),
+		building: id,
+		at,
 		rotation: Rotation::Deg0,
 		recipe: None,
 	};
-	session.call(Origin::User, place).expect("place").facilities[0]
+	if !matches!(def.depot, Some(Depot::Loader | Depot::Unloader)) {
+		return session.call(Origin::User, part).expect("place").facilities[0];
+	}
+	for bus_at in bus_spots(def, at, Rotation::Deg0) {
+		let bus = Op::Place {
+			sheet,
+			building: BuildingId(BUS.to_owned()),
+			at: bus_at,
+			rotation: Rotation::Deg0,
+			recipe: None,
+		};
+		let batch = Op::Batch {
+			ops: vec![part.clone(), bus],
+		};
+		if let Ok(outcome) = session.call(Origin::User, batch) {
+			return outcome.facilities[0];
+		}
+	}
+	panic!("no free Depot Bus spot for {building} at {at:?}");
+}
+
+/// The first spot tried is behind the part's port, then east and west and the remaining sides.
+fn bus_spots(def: &BuildingDef, at: Tile, rotation: Rotation) -> Vec<Tile> {
+	let placement = Placement { def, at, rotation };
+	let footprint = placement.footprint();
+	let port_side = placement.ports().next().map(|port| port.side);
+	let mut sides = Vec::new();
+	if let Some(behind) = port_side.map(Side::opposite) {
+		sides.push(behind);
+	}
+	for side in [Side::East, Side::West, Side::North, Side::South] {
+		if Some(side) != port_side && !sides.contains(&side) {
+			sides.push(side);
+		}
+	}
+	sides
+		.into_iter()
+		.map(|side| match side {
+			Side::North => Tile::new(footprint.min.x - 1, footprint.min.y - 4),
+			Side::South => Tile::new(footprint.min.x - 1, footprint.min.y + footprint.h),
+			Side::East => Tile::new(footprint.min.x + footprint.w, footprint.min.y - 1),
+			Side::West => Tile::new(footprint.min.x - 4, footprint.min.y - 1),
+		})
+		.collect()
 }
 
 fn configure(session: &mut Session, facility: FacilityId, settings: Settings) {
@@ -62,6 +116,7 @@ fn rich_session() -> Session {
 			item: Some(ItemId("item_iron_powder".to_owned())),
 			limit: None,
 			environment: None,
+			..Settings::default()
 		},
 	);
 	let rate = Op::SetSourceRate {
@@ -108,6 +163,7 @@ fn rich_session() -> Session {
 			item: Some(ItemId("item_liquid_water".to_owned())),
 			limit: Some(6),
 			environment: None,
+			..Settings::default()
 		},
 	);
 
@@ -119,6 +175,7 @@ fn rich_session() -> Session {
 			item: None,
 			limit: None,
 			environment: Some(ItemId("item_gas_inert".to_owned())),
+			..Settings::default()
 		},
 	);
 
@@ -182,7 +239,7 @@ fn a_share_code_names_the_protogrid_and_catalog_versions() {
 	);
 	assert_eq!(
 		payload["document"]["blueprint"]["scenario"]["primes"],
-		json!({"5": {"item": "item_liquid_water", "count": 25}})
+		json!({"6": {"item": "item_liquid_water", "count": 25}})
 	);
 }
 
@@ -269,6 +326,24 @@ fn a_document_without_a_document_member_is_json_error() {
 		decode_error(&share_code(r#"{"format":1,"app":"0.1.0"}"#)),
 		CodecError::Json(_)
 	));
+}
+
+#[test]
+fn a_share_code_keeps_a_sheet_margin() {
+	let (mut session, sheet) = session();
+	let resize = Op::ResizeSheet {
+		sheet,
+		w: 40,
+		h: 40,
+		margin: 5,
+	};
+	session.call(Origin::User, resize).expect("resize");
+	let document = session.document();
+
+	let code = codec::encode(&document).expect("encodes");
+	let decoded = codec::decode(&code).expect("decodes");
+	assert_eq!(decoded, document);
+	assert_eq!(decoded.blueprint.sheet(sheet).expect("sheet").margin, 5);
 }
 
 #[test]

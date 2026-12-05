@@ -4,9 +4,11 @@
 
 use protogrid_app::app::{State, WINDOW, poll, view};
 use protogrid_app::editor::Pointer;
+use protogrid_app::input::{Key as EditorKey, Mods as EditorMods};
+use protogrid_app::keymap::Chord;
 use protogrid_app::ticks::Speed;
-use protogrid_core::catalog::BuildingId;
-use protogrid_core::{Op, Rect, Rotation, SheetId, Tile};
+use protogrid_core::catalog::{BuildingId, ItemId};
+use protogrid_core::{Op, Rect, Rotation, SheetId, StorageMode, Tile};
 use rune::{Env, Key, KeyEvent, MagnifyEvent, Mods, PointerButton, PopupEntry, Runtime, WheelEvent};
 
 const DT: f64 = 1.0 / 60.0;
@@ -41,6 +43,22 @@ fn cmd(shift: bool) -> Mods {
 		shift,
 		..Mods::default()
 	}
+}
+
+/// The modifier the keymap's `primary` resolves to on this platform.
+fn primary() -> Mods {
+	if cfg!(target_os = "macos") {
+		cmd(false)
+	} else {
+		Mods {
+			ctrl: true,
+			..Mods::default()
+		}
+	}
+}
+
+fn primary_label() -> &'static str {
+	if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" }
 }
 
 fn command_key(rt: &mut Runtime<State>, c: char, mods: Mods) {
@@ -149,6 +167,35 @@ fn place(rt: &mut Runtime<State>, building: &str, x: i32, y: i32) {
 
 fn facilities(rt: &Runtime<State>) -> usize {
 	rt.state.editor().scene().facilities().len()
+}
+
+#[test]
+fn the_area_button_opens_its_modal_and_escape_closes_it() {
+	let mut rt = plain_runtime();
+	let [x, y, w, h] = rect_of(&rt, "sheet-area");
+	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+	assert!(has_element(&rt, "area-dialog"));
+	assert!(has_element(&rt, "area-width"));
+	assert!(has_element(&rt, "area-outside"));
+
+	plain_key(&mut rt, Key::Escape);
+	assert!(!has_element(&rt, "area-dialog"));
+}
+
+#[test]
+fn shift_f_arms_the_focus_tool_and_escape_stops_it() {
+	let mut rt = plain_runtime();
+	rt.key(KeyEvent {
+		key: Key::Text("f".to_owned()),
+		mods: Mods {
+			shift: true,
+			..Mods::default()
+		},
+	});
+	rt.frame(DT);
+	assert!(rt.state.editor().focus_armed());
+	plain_key(&mut rt, Key::Escape);
+	assert!(!rt.state.editor().focus_armed());
 }
 
 #[test]
@@ -333,22 +380,142 @@ fn the_help_button_opens_the_grouped_shortcut_menu() {
 	let mut rt = plain_runtime();
 	let [x, y, w, h] = rect_of(&rt, "tool-help");
 	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
-	let titles: Vec<String> = rt
-		.popup_menu()
-		.map(|menu| {
-			menu.entries()
-				.iter()
-				.filter_map(|entry| match entry {
-					PopupEntry::Submenu { title, .. } => Some(title.clone()),
-					_ => None,
-				})
-				.collect()
-		})
-		.unwrap_or_default();
+	{
+		let menu = rt.popup_menu().expect("the help menu is open");
+		let titles: Vec<String> = menu
+			.entries()
+			.iter()
+			.filter_map(|entry| match entry {
+				PopupEntry::Submenu { title, .. } => Some(title.clone()),
+				_ => None,
+			})
+			.collect();
+		assert_eq!(
+			titles,
+			["File", "Edit", "Draw", "View", "Simulation", "Palette slots"]
+		);
+		for id in ["help-undo", "help-rotate", "help-comment", "help-settings"] {
+			assert!(menu.find(id).is_some(), "the help menu lists {id}");
+		}
+	}
+	assert!(rt.resolve_popup(Some("help-settings")).is_ok());
+	rt.frame(DT);
+	assert!(has_element(&rt, "settings-window"));
+}
+
+#[test]
+fn the_rail_tooltips_name_their_chord() {
+	let rt = plain_runtime();
+	let help = |key: &str| {
+		rt.elements()
+			.into_iter()
+			.find(|element| element.key.as_deref() == Some(key))
+			.and_then(|element| element.help)
+	};
+	assert_eq!(help("tool-comment").as_deref(), Some("Comment on the sheet (N)"));
 	assert_eq!(
-		titles,
-		["File", "Edit", "Draw", "View", "Simulation", "Palette slots"]
+		help("tool-pair").as_deref(),
+		Some("Link an underground inlet and outlet (U)")
 	);
+	assert_eq!(
+		help("tool-route").as_deref(),
+		Some("Draw a belt or pipe route (Belt F, Pipe H)")
+	);
+	assert_eq!(help("medium-belt").as_deref(), Some("Draw a belt line (F)"));
+	assert_eq!(help("medium-pipe").as_deref(), Some("Draw a pipe line (H)"));
+	assert_eq!(help("tool-help").as_deref(), Some("Show every shortcut"));
+	let settings_help = format!("Open settings ({}+,)", primary_label());
+	assert_eq!(help("tool-settings").as_deref(), Some(settings_help.as_str()));
+}
+
+#[test]
+fn cmd_comma_and_the_rail_gear_open_the_settings_window() {
+	let mut rt = plain_runtime();
+	key_with_mods(&mut rt, Key::Command(','), primary());
+	assert!(has_element(&rt, "settings-window"));
+
+	plain_key(&mut rt, Key::Escape);
+	assert!(!has_element(&rt, "settings-window"));
+
+	let [x, y, w, h] = rect_of(&rt, "tool-settings");
+	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+	assert!(has_element(&rt, "settings-window"));
+	let [x, y, w, h] = rect_of(&rt, "settings-tab-keybindings");
+	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+	assert!(has_element(&rt, "settings-action-rotate"));
+}
+
+#[test]
+fn rebinding_rotate_to_j_updates_the_keymap_without_closing_the_window() {
+	let mut rt = plain_runtime();
+	key_with_mods(&mut rt, Key::Command(','), primary());
+	let [x, y, w, h] = rect_of(&rt, "settings-tab-keybindings");
+	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+	let [x, y, w, h] = rect_of(&rt, "settings-rebind-rotate");
+	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+	assert!(has_element(&rt, "settings-capture"));
+
+	plain_key(&mut rt, Key::Text("j".to_owned()));
+	assert_eq!(
+		rt.state.editor().keymap().chord_of("rotate"),
+		Some(Chord::new(EditorKey::Char('j'), EditorMods::default()))
+	);
+	assert!(has_element(&rt, "settings-window"));
+	assert!(!has_element(&rt, "settings-capture"));
+}
+
+#[test]
+fn a_displaced_binding_shows_a_notice_line() {
+	let mut rt = plain_runtime();
+	key_with_mods(&mut rt, Key::Command(','), primary());
+	let [x, y, w, h] = rect_of(&rt, "settings-tab-keybindings");
+	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+	let [x, y, w, h] = rect_of(&rt, "settings-rebind-rotate");
+	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+
+	command_key(&mut rt, 'd', primary());
+	let notice = rt
+		.elements()
+		.into_iter()
+		.find(|element| element.key.as_deref() == Some("settings-notice"))
+		.and_then(|element| element.text);
+	assert_eq!(
+		notice.as_deref(),
+		Some(format!("{}+D was moved from Duplicate to Rotate", primary_label()).as_str())
+	);
+}
+
+#[test]
+fn escape_cancels_capture_before_closing_the_settings_window() {
+	let mut rt = plain_runtime();
+	key_with_mods(&mut rt, Key::Command(','), primary());
+	let [x, y, w, h] = rect_of(&rt, "settings-tab-keybindings");
+	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+	let [x, y, w, h] = rect_of(&rt, "settings-rebind-rotate");
+	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+
+	plain_key(&mut rt, Key::Escape);
+	assert!(has_element(&rt, "settings-window"));
+	assert!(!has_element(&rt, "settings-capture"));
+
+	plain_key(&mut rt, Key::Escape);
+	assert!(!has_element(&rt, "settings-window"));
+}
+
+#[test]
+fn the_keybinding_search_filters_action_rows() {
+	let mut rt = plain_runtime();
+	key_with_mods(&mut rt, Key::Command(','), primary());
+	let [x, y, w, h] = rect_of(&rt, "settings-tab-keybindings");
+	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+	assert!(has_element(&rt, "settings-action-undo"));
+
+	let [x, y, w, h] = rect_of(&rt, "settings-search");
+	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+	rt.paste("rotate");
+	rt.frame(DT);
+	assert!(has_element(&rt, "settings-action-rotate"));
+	assert!(!has_element(&rt, "settings-action-undo"));
 }
 
 #[test]
@@ -961,6 +1128,242 @@ fn a_starved_machine_counts_on_the_transport_chip_and_jumps_to_the_sheet() {
 fn key_with_mods(rt: &mut Runtime<State>, key: Key, mods: Mods) {
 	rt.key(KeyEvent { key, mods });
 	rt.frame(DT);
+}
+
+/// The first key on screen that starts with `prefix`.
+fn key_starting(rt: &Runtime<State>, prefix: &str) -> String {
+	rt.elements()
+		.into_iter()
+		.filter_map(|element| element.key)
+		.find(|key| key.starts_with(prefix))
+		.expect("an element with the prefix is on screen")
+}
+
+/// Scrolls the right panel until `key` lies inside its visible body.
+fn reveal_in_panel(rt: &mut Runtime<State>, key: &str) {
+	let [px, py, pw, ph] = rect_of(rt, "panel-dock");
+	let top = py + 80.0;
+	let bottom = py + ph - 20.0;
+	for _ in 0..40 {
+		let [_, y, _, h] = rect_of(rt, key);
+		if y >= top && y + h <= bottom {
+			return;
+		}
+		let dy = if y < top { 40.0 } else { -40.0 };
+		rt.wheel_event(WheelEvent::new(0.0, dy).at(px + pw / 2.0, bottom - 10.0));
+		rt.frame(DT);
+		rt.frame(DT);
+	}
+}
+
+/// Searches the palette for `query` and places `building` at a tile, as a user would.
+fn place_after_search(rt: &mut Runtime<State>, query: &str, building: &str, x: i32, y: i32) {
+	command_key(rt, 'k', cmd(false));
+	command_key(rt, 'a', cmd(false));
+	rt.paste(query);
+	rt.frame(DT);
+	arm_from_palette(rt, building);
+	let at = at_tile(rt, x, y);
+	click_at(rt, at, PointerButton::Primary);
+}
+
+#[test]
+fn the_supply_tab_edits_depot_rates_and_stashes() {
+	let mut rt = plain_runtime();
+	place_after_search(&mut rt, "storager", "storager_1", 10, 10);
+	place_after_search(&mut rt, "sub_hub", "sp_sub_hub_1", 20, 20);
+
+	let [x, y, w, h] = rect_of(&rt, "tab-supply");
+	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+	assert!(has_element(&rt, "supply-tab"));
+	assert!(has_element(&rt, "supply-sheet-depot"));
+
+	let [x, y, w, h] = rect_of(&rt, "supply-sheet-depot");
+	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+	let depot = {
+		let session = rt.state.editor().session();
+		session
+			.blueprint()
+			.sheet(SheetId(1))
+			.expect("the sheet exists")
+			.depot
+	};
+	assert!(!depot);
+	assert_eq!(
+		last_op(&rt),
+		Some(Op::SetSheetDepot {
+			sheet: SheetId(1),
+			enabled: false,
+		})
+	);
+
+	let [x, y, w, h] = rect_of(&rt, "supply-rate-row-item_iron_ore");
+	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+	let [x, y, w, h] = rect_of(&rt, "supply-rate-input");
+	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+	assert_eq!(focused_key(&rt).as_deref(), Some("supply-rate-input"));
+	command_key(&mut rt, 'a', cmd(false));
+	rt.paste("1500");
+	rt.frame(DT);
+	let [x, y, w, h] = rect_of(&rt, "supply-rate-apply");
+	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+	let rate = {
+		let session = rt.state.editor().session();
+		session
+			.blueprint()
+			.scenario()
+			.supplies
+			.rates
+			.get(&ItemId("item_iron_ore".to_owned()))
+			.copied()
+	};
+	assert_eq!(rate, Some(1500.0));
+	assert_eq!(
+		last_op(&rt),
+		Some(Op::SetSupply {
+			item: ItemId("item_iron_ore".to_owned()),
+			rate: Some(1500.0),
+		})
+	);
+
+	assert!(has_element(&rt, "supply-stashes"));
+	assert!(has_element(&rt, "supply-outlets"));
+	let local = key_starting(&rt, "stash-local-");
+	reveal_in_panel(&mut rt, &local);
+	let [x, y, w, h] = rect_of(&rt, &local);
+	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+	let mode = {
+		let session = rt.state.editor().session();
+		session
+			.blueprint()
+			.sheets()
+			.values()
+			.flat_map(|sheet| sheet.facilities.values())
+			.find(|facility| facility.building.0 == "storager_1")
+			.map(|facility| facility.settings.storage_mode)
+	};
+	assert_eq!(mode, Some(StorageMode::Local));
+
+	assert!(has_element(&rt, "supply-outlets"));
+}
+
+#[test]
+fn the_protocol_stash_card_sets_local_without_a_variant_switch() {
+	let mut rt = plain_runtime();
+	place_after_search(&mut rt, "storager", "storager_1", 10, 10);
+	assert!(has_element(&rt, "toolbar-storage"));
+	assert!(!has_element(&rt, "toolbar-variant-storager_nop_1"));
+
+	let [x, y, w, h] = rect_of(&rt, "toolbar-storage-local");
+	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+	let mode = {
+		let session = rt.state.editor().session();
+		session
+			.blueprint()
+			.sheets()
+			.values()
+			.flat_map(|sheet| sheet.facilities.values())
+			.find(|facility| facility.building.0 == "storager_1")
+			.map(|facility| facility.settings.storage_mode)
+	};
+	assert_eq!(mode, Some(StorageMode::Local));
+
+	let [x, y, w, h] = rect_of(&rt, "tab-supply");
+	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+	assert!(has_element(&rt, "supply-stashes"));
+}
+
+/// Runs a Spawner making iron ore for two game seconds, opens Stats and charts its item.
+fn stats_chart_with_a_spawner() -> Runtime<State> {
+	let mut rt = plain_runtime();
+	place_after_search(&mut rt, "spawner", "protogrid_spawner", 10, 10);
+	assert_eq!(facilities(&rt), 1);
+	assert!(has_element(&rt, "toolbar"));
+
+	// Give the source an item and a rate directly: this test is about the stats, not the picker.
+	{
+		let mut session = rt.state.editor().session();
+		session
+			.call(
+				protogrid_core::Origin::User,
+				Op::Configure {
+					facility: protogrid_core::FacilityId(2),
+					settings: protogrid_core::Settings {
+						item: Some(ItemId("item_iron_ore".to_owned())),
+						..Default::default()
+					},
+				},
+			)
+			.expect("the spawner takes an item");
+		session
+			.call(
+				protogrid_core::Origin::User,
+				Op::SetSourceRate {
+					facility: protogrid_core::FacilityId(2),
+					rate: Some(30.0),
+				},
+			)
+			.expect("the spawner takes a rate");
+	}
+	rt.frame(DT);
+
+	let [x, y, w, h] = rect_of(&rt, "simulate-toggle");
+	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+	assert!(has_element(&rt, "sim-transport"));
+
+	for _ in 0..2 {
+		let [x, y, w, h] = rect_of(&rt, "sim-1s");
+		click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+	}
+
+	let [x, y, w, h] = rect_of(&rt, "tab-stats");
+	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+	assert!(has_element(&rt, "stats-tab"));
+	assert!(!has_element(&rt, "stats-empty"));
+	let facility = key_starting(&rt, "stats-facility-");
+	assert!(has_element(&rt, &facility));
+	let item = key_starting(&rt, "stats-item-");
+	reveal_in_panel(&mut rt, &item);
+	let [x, y, w, h] = rect_of(&rt, &item);
+	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+	rt
+}
+
+#[test]
+fn the_stats_tab_charts_items_and_clears_on_reset() {
+	let mut rt = stats_chart_with_a_spawner();
+	assert!(has_element(&rt, "stats-chart"));
+	assert!(has_element(&rt, "stats-chart-legend"));
+
+	let [x, y, w, h] = rect_of(&rt, "sim-reset");
+	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+	rt.frame(DT);
+	assert!(has_element(&rt, "stats-empty"));
+	assert!(!has_element(&rt, "stats-chart"));
+}
+
+#[test]
+fn the_stats_chart_reads_a_hovered_moment_and_the_settled_surplus() {
+	let mut rt = stats_chart_with_a_spawner();
+	assert!(has_element(&rt, "stats-chart-settled"));
+	let settled = texts_in(&rt, rect_of(&rt, "stats-chart-settled")).join(" ");
+	assert!(settled.contains("Settles at"), "{settled}");
+	assert!(settled.contains("surplus/min"), "{settled}");
+
+	reveal_in_panel(&mut rt, "stats-chart");
+	let [x, y, w, h] = rect_of(&rt, "stats-chart");
+	rt.pointer_move(x + w * 0.5, y + h * 0.5);
+	rt.frame(DT);
+	assert!(has_element(&rt, "stats-chart-readout"));
+	let readout = texts_in(&rt, rect_of(&rt, "stats-chart-readout")).join(" ");
+	for expected in ["produced", "consumed", "surplus", "stock"] {
+		assert!(readout.contains(expected), "{expected} missing from {readout}");
+	}
+
+	rt.pointer_move(700.0, 400.0);
+	rt.frame(DT);
+	assert!(!has_element(&rt, "stats-chart-readout"));
+	assert!(has_element(&rt, "stats-chart-range"));
 }
 
 #[test]

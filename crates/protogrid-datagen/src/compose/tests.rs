@@ -34,6 +34,7 @@ fn building(w: u8, h: u8, ports: Vec<PortDef>) -> BuildingDef {
 		power_draw: 0,
 		power_supply: 0,
 		power_reach: 0,
+		depot: None,
 		extraction: None,
 		environment: None,
 		activation: None,
@@ -42,6 +43,7 @@ fn building(w: u8, h: u8, ports: Vec<PortDef>) -> BuildingDef {
 		sim_only: false,
 		outside_only: false,
 		logistics: None,
+		storage: None,
 	}
 }
 

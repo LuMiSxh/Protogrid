@@ -60,6 +60,11 @@ impl FromStr for Chord {
 }
 
 impl Chord {
+	/// A chord from a captured key and the modifiers held with it.
+	pub const fn new(key: Key, mods: Mods) -> Chord {
+		Chord { key, mods }
+	}
+
 	/// `+`-separated, any case: the modifiers `primary` (also `mod`), `cmd` (also `command`), `ctrl`
 	/// (also `control`), `shift` and `alt`, then one key: `escape`, `delete`, `space` or a single
 	/// character.
@@ -182,7 +187,7 @@ pub struct Action {
 
 /// Every bindable action with its default chords. Holding Space for pan and Cmd+K for search are
 /// not actions.
-pub const ACTIONS: [Action; 45] = [
+pub const ACTIONS: [Action; 47] = [
 	Action {
 		name: "undo",
 		command: Command::Undo,
@@ -325,6 +330,11 @@ pub const ACTIONS: [Action; 45] = [
 		default: &[chord(Key::Char('h'), NONE)],
 	},
 	Action {
+		name: "focus_area",
+		command: Command::ArmFocus,
+		default: &[chord(Key::Char('f'), SHIFT)],
+	},
+	Action {
 		name: "toggle_palette",
 		command: Command::TogglePanel(Panel::Palette),
 		default: &[chord(Key::Char('l'), NONE)],
@@ -376,6 +386,11 @@ pub const ACTIONS: [Action; 45] = [
 		)],
 	},
 	Action {
+		name: "settings",
+		command: Command::Settings,
+		default: &[chord(Key::Char(','), PRIMARY)],
+	},
+	Action {
 		name: "palette_1",
 		command: Command::ArmSlot(1),
 		default: &[chord(Key::Char('1'), NONE)],
@@ -422,7 +437,7 @@ pub const ACTIONS: [Action; 45] = [
 	},
 ];
 
-/// `toggle_underground` as `Toggle Underground`, for the help menu.
+/// `toggle_underground` as `Toggle Underground`, for the help menu and the settings table.
 fn readable(name: &str) -> String {
 	name.split('_')
 		.map(|word| {
@@ -434,6 +449,11 @@ fn readable(name: &str) -> String {
 		})
 		.collect::<Vec<String>>()
 		.join(" ")
+}
+
+/// The readable title of an action, as the settings table and the help menu show it.
+pub fn action_title(name: &str) -> String {
+	readable(name)
 }
 
 /// Something in the settings that was not applied.
@@ -502,6 +522,77 @@ impl Keymap {
 			.iter()
 			.find(|action| action.name == name)
 			.map(|action| action.command.clone())
+	}
+
+	/// The first chord bound to `action`, or `None` when it is unbound.
+	pub fn chord_of(&self, action: &str) -> Option<Chord> {
+		self.bindings
+			.iter()
+			.find(|(_, name)| *name == action)
+			.map(|&(chord, _)| chord)
+	}
+
+	/// Binds `chord` to `action` and drops whatever else held it. Returns the action displaced from
+	/// that chord, when it was another one.
+	pub fn rebind(&mut self, action: &'static str, chord: Chord) -> Option<&'static str> {
+		if !ACTIONS.iter().any(|known| known.name == action) {
+			return None;
+		}
+		let displaced = self
+			.bindings
+			.iter()
+			.find(|(taken, name)| *taken == chord && *name != action)
+			.map(|&(_, name)| name);
+		self.bindings
+			.retain(|(taken, name)| *taken != chord && *name != action);
+		self.bindings.push((chord, action));
+		displaced
+	}
+
+	/// Restores `action` to its default chords, displacing any chord another action took meanwhile.
+	pub fn reset(&mut self, action: &str) {
+		let Some(default) = ACTIONS.iter().find(|known| known.name == action) else {
+			return;
+		};
+		self.bindings.retain(|(_, name)| *name != action);
+		let mut problems = Vec::new();
+		for &chord in default.default {
+			bind(&mut self.bindings, chord, default.name, &mut problems);
+		}
+	}
+
+	/// Restores every action to its defaults.
+	pub fn reset_all(&mut self) {
+		*self = Keymap::default();
+	}
+
+	/// The actions whose bindings differ from the defaults, as the `[keymap]` table a save writes.
+	/// An action with one chord is a string, several are a list, and none is an empty list.
+	pub fn overrides(&self) -> toml::Table {
+		let mut overrides = toml::Table::new();
+		for action in &ACTIONS {
+			let current: Vec<Chord> = self
+				.bindings
+				.iter()
+				.filter(|(_, name)| *name == action.name)
+				.map(|&(chord, _)| chord)
+				.collect();
+			if current.as_slice() == action.default {
+				continue;
+			}
+			let value = match current.as_slice() {
+				[] => toml::Value::Array(Vec::new()),
+				[chord] => toml::Value::String(chord.to_string()),
+				chords => toml::Value::Array(
+					chords
+						.iter()
+						.map(|chord| toml::Value::String(chord.to_string()))
+						.collect(),
+				),
+			};
+			overrides.insert(action.name.to_owned(), value);
+		}
+		overrides
 	}
 
 	/// The first chord bound to `command`, as a label: `G`, `Cmd+N`, `Esc`.

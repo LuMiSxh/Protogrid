@@ -17,7 +17,7 @@ fn entered(state: &TickState, conduit: ConduitId, item: &str) -> u64 {
 #[test]
 fn a_splitter_serves_its_outputs_in_turn() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("unloader_1", (20, 2));
+	let source = rig.place_at("protogrid_spawner", (20, 2));
 	let splitter = rig.place_at("log_splitter", (21, 5));
 	let (east, west) = (rig.furnace((26, 8), true), rig.furnace((14, 8), true));
 	rig.link((source, UNLOADER_OUT), (splitter, UNIT_IN));
@@ -49,7 +49,7 @@ fn a_splitter_serves_its_outputs_in_turn() {
 #[test]
 fn a_splitter_between_two_machines_shares_evenly() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("unloader_1", (20, 2));
+	let source = rig.place_at("protogrid_spawner", (20, 2));
 	let splitter = rig.place_at("log_splitter", (21, 5));
 	let (east, west) = (rig.furnace((26, 8), true), rig.furnace((14, 8), true));
 	rig.link((source, UNLOADER_OUT), (splitter, UNIT_IN));
@@ -63,7 +63,7 @@ fn a_splitter_between_two_machines_shares_evenly() {
 #[test]
 fn a_clogged_splitter_output_fills_its_stacks_and_passes_its_share_to_the_other() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("unloader_1", (20, 2));
+	let source = rig.place_at("protogrid_spawner", (20, 2));
 	let splitter = rig.place_at("log_splitter", (21, 5));
 	let (east, west) = (rig.furnace((26, 8), true), rig.furnace((14, 8), false));
 	rig.link((source, UNLOADER_OUT), (splitter, UNIT_IN));
@@ -99,13 +99,13 @@ fn a_clogged_splitter_output_fills_its_stacks_and_passes_its_share_to_the_other(
 #[test]
 fn a_jam_before_a_filtering_port_stops_that_run() {
 	let mut rig = Rig::new();
-	let (source, unloaders) = mixed_source(&mut rig, (21, 3), &[POWDER, IRON]);
-	let splitter = rig.place_at("log_splitter", (21, 5));
-	let port = rig.place("log_conditioner", (26, 5), Rotation::Deg270);
+	let (source, unloaders) = mixed_source(&mut rig, (21, 7), &[POWDER, IRON]);
+	let splitter = rig.place_at("log_splitter", (21, 9));
+	let port = rig.place("log_conditioner", (26, 9), Rotation::Deg270);
 	rig.filter(port, POWDER);
 	let (east_sink, west_sink) = (
-		rig.place_at("loader_1", (28, 8)),
-		rig.place_at("loader_1", (15, 8)),
+		rig.place_at("loader_1", (28, 12)),
+		rig.place_at("loader_1", (15, 12)),
 	);
 	rig.link((source, CONVERGER_OUT), (splitter, UNIT_IN));
 	rig.link((splitter, SPLITTER_E), (port, UNIT_IN));
@@ -128,21 +128,23 @@ fn a_jam_before_a_filtering_port_stops_that_run() {
 	);
 }
 
-/// A converger at `(x, y)` fed from the north and west by one unloader for each of `items`, the way a
-/// source that delivers several items looks. Returns the converger and the unloaders in item order.
+/// A converger at `(x, y)` fed from the north and west by one spawner for each of `items`, the way a
+/// source that delivers several items looks. Returns the converger and the spawners in item order.
 fn mixed_source(rig: &mut Rig, (x, y): (i32, i32), items: &[&str]) -> (FacilityId, Vec<FacilityId>) {
 	let converger = rig.place_at("log_converger", (x, y));
-	let feeds = [((x - 1, y - 3), CONVERGER_N), ((x - 8, y - 1), CONVERGER_W)];
-	let unloaders = feeds
+	let feeds = [(x, y - 3), (x - 7, y - 1)];
+	let spawners = feeds
 		.into_iter()
 		.take(items.len())
-		.map(|(at, port)| {
-			let unloader = rig.place_at("unloader_1", at);
-			rig.link((unloader, UNLOADER_OUT), (converger, port));
-			unloader
+		.enumerate()
+		.map(|(index, at)| {
+			let port = if index == 0 { CONVERGER_N } else { CONVERGER_W };
+			let spawner = rig.place("protogrid_spawner", at, Rotation::Deg90);
+			rig.link((spawner, UNLOADER_OUT), (converger, port));
+			spawner
 		})
 		.collect();
-	(converger, unloaders)
+	(converger, spawners)
 }
 
 /// A splitter has one hand-out pointer, as the game's does (Luca-confirmed): two items that arrive
@@ -151,11 +153,11 @@ fn mixed_source(rig: &mut Rig, (x, y): (i32, i32), items: &[&str]) -> (FacilityI
 #[test]
 fn items_arriving_in_lockstep_lock_to_one_output_each() {
 	let mut rig = Rig::new();
-	let (source, unloaders) = mixed_source(&mut rig, (21, 3), &[POWDER, IRON]);
-	let splitter = rig.place_at("log_splitter", (21, 5));
+	let (source, unloaders) = mixed_source(&mut rig, (21, 7), &[POWDER, IRON]);
+	let splitter = rig.place_at("log_splitter", (21, 9));
 	let (east_sink, west_sink) = (
-		rig.place_at("loader_1", (28, 8)),
-		rig.place_at("loader_1", (15, 8)),
+		rig.place_at("loader_1", (28, 12)),
+		rig.place_at("loader_1", (15, 12)),
 	);
 	rig.link((source, CONVERGER_OUT), (splitter, UNIT_IN));
 	rig.link((splitter, SPLITTER_E), (east_sink, LOADER_IN));

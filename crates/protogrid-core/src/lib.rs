@@ -29,7 +29,7 @@ pub use error::{DiagnosticTarget, Error, ErrorInfo};
 pub use geometry::{InvalidRotation, Placement, PortPlacement, Rect, Rotation, Tile};
 pub use model::{
 	Blueprint, Comment, CommentId, Conduit, ConduitEnd, ConduitId, Facility, FacilityId, PortRef, Settings,
-	Sheet, SheetId, Underground,
+	Sheet, SheetId, StorageMode, Underground,
 };
 pub use op::{Op, Outcome};
 pub use path::{PathError, TilePath};

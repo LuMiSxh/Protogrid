@@ -17,10 +17,12 @@ use protogrid_app::ticks::Speed;
 use protogrid_app::toolbar;
 use protogrid_app::toolbar::{Amount, Delivery, Side};
 use protogrid_app::topbar;
-use protogrid_core::catalog::{BuildingId, ItemId, Layer, RecipeId, Side as PortSide, Size};
+use protogrid_core::catalog::{
+	BuildingDef, BuildingId, Depot, ItemId, Layer, RecipeId, Side as PortSide, Size,
+};
 use protogrid_core::{
-	Clip, CommentId, ConduitEnd, ConduitId, ConduitPart, Facility, FacilityId, Op, Placement, PortRef, Rect,
-	Rotation, Settings, SheetId, Tile, TilePath,
+	Clip, CommentId, ConduitEnd, ConduitId, ConduitPart, Facility, FacilityId, Op, Origin, Placement,
+	PortRef, Rect, Rotation, Settings, SheetId, Tile, TilePath,
 };
 use protogrid_mcp::{AgentTools, Change, SharedSession};
 use serde_json::json;
@@ -29,6 +31,7 @@ mod agents;
 mod comments;
 mod drawing;
 mod editing;
+mod focus;
 mod placing;
 mod selecting;
 mod sim;
@@ -202,8 +205,105 @@ fn settle(ed: &mut Editor) {
 }
 
 fn place_building(ed: &mut Editor, id: &str, x: i32, y: i32) {
-	command(ed, Command::Arm(building(id)));
-	click(ed, x, y, NONE);
+	let building_id = building(id);
+	let def = ed
+		.catalog()
+		.building(&building_id)
+		.expect("building present")
+		.clone();
+	if !matches!(def.depot, Some(Depot::Loader | Depot::Unloader)) {
+		command(ed, Command::Arm(building_id));
+		click(ed, x, y, NONE);
+		return;
+	}
+	let size = Placement {
+		def: &def,
+		at: Tile::new(0, 0),
+		rotation: Rotation::Deg0,
+	}
+	.footprint();
+	let at = Tile::new(x - size.w / 2, y - size.h / 2);
+	let sheet = ed.sheet();
+	for bus_at in bus_spots(&def, at, Rotation::Deg0) {
+		let ops = vec![
+			Op::Place {
+				sheet,
+				building: building_id.clone(),
+				at,
+				rotation: Rotation::Deg0,
+				recipe: None,
+			},
+			Op::Place {
+				sheet,
+				building: building("log_hongs_bus_source"),
+				at: bus_at,
+				rotation: Rotation::Deg0,
+				recipe: None,
+			},
+		];
+		let outcome = {
+			let mut session = ed.session();
+			session.call(Origin::User, Op::Batch { ops })
+		};
+		let Ok(outcome) = outcome else {
+			continue;
+		};
+		let bus_tile = {
+			let session = ed.session();
+			let (_, bus) = session
+				.blueprint()
+				.facility(outcome.facilities[1])
+				.expect("bus placed");
+			bus.at
+		};
+		ed.follow_agent(&[outcome]);
+		click(ed, x, y, NONE);
+		click(ed, bus_tile.x, bus_tile.y, SHIFT);
+		return;
+	}
+	panic!("no free Depot Bus spot for {id} at ({x}, {y})");
+}
+
+/// Places `id` directly with a rotation, without the palette or the bus helper.
+fn place_rot(ed: &mut Editor, id: &str, x: i32, y: i32, rotation: Rotation) {
+	let op = Op::Place {
+		sheet: ed.sheet(),
+		building: building(id),
+		at: Tile::new(x, y),
+		rotation,
+		recipe: None,
+	};
+	let outcome = {
+		let mut session = ed.session();
+		session.call(Origin::User, op)
+	}
+	.expect("the building fits");
+	ed.follow_agent(&[outcome]);
+}
+
+/// The first spot tried is behind the part's port, then east and west and the remaining sides.
+fn bus_spots(def: &BuildingDef, at: Tile, rotation: Rotation) -> Vec<Tile> {
+	let placement = Placement { def, at, rotation };
+	let footprint = placement.footprint();
+	let port_side = placement.ports().next().map(|port| port.side);
+	let mut sides = Vec::new();
+	if let Some(behind) = port_side.map(PortSide::opposite) {
+		sides.push(behind);
+	}
+	for side in [PortSide::East, PortSide::West, PortSide::North, PortSide::South] {
+		if Some(side) != port_side && !sides.contains(&side) {
+			sides.push(side);
+		}
+	}
+	sides
+		.into_iter()
+		.map(|side| match side {
+			PortSide::North => Tile::new(footprint.min.x - 1, footprint.min.y - 4),
+			PortSide::South => Tile::new(footprint.min.x - 1, footprint.min.y + footprint.h),
+			PortSide::East => Tile::new(footprint.min.x + footprint.w, footprint.min.y - 1),
+			PortSide::West => Tile::new(footprint.min.x - 4, footprint.min.y - 1),
+		})
+		.collect()
 }
 
 /// Pump at tile centre (5, 5): its pipe output sits on tile (6, 5), outside (7, 5). Loader at
@@ -343,6 +443,7 @@ fn pick_item(ed: &mut Editor, facility: FacilityId, item: Option<&str>) {
 		item: item.map(|id| ItemId(id.to_owned())),
 		limit: None,
 		environment: None,
+		..Settings::default()
 	};
 	command(ed, Command::Configure { facility, settings });
 }

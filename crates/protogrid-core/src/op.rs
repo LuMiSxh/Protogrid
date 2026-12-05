@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::catalog::{BuildingId, Catalog, Layer, RecipeId};
+use crate::catalog::{BuildingId, Catalog, ItemId, Layer, RecipeId};
 use serde::{Deserialize, Serialize};
 
 use crate::clip::{Clip, id_set};
@@ -12,7 +12,7 @@ use crate::error::{Error, Result};
 use crate::geometry::{Rotation, Tile};
 use crate::model::{
 	Blueprint, Comment, CommentId, Conduit, ConduitEnd, ConduitId, Facility, FacilityId, PortRef, Settings,
-	Sheet, SheetId,
+	Sheet, SheetId, StorageMode,
 };
 use crate::path::TilePath;
 use crate::support::underground_lanes;
@@ -25,9 +25,23 @@ pub enum Op {
 		w: u16,
 		h: u16,
 	},
+	/// Resizes a sheet and sets its AIC margin. Content moves with the AIC area by the change in
+	/// margin, so a layout anchored inside it stays put when build-outside is toggled.
+	ResizeSheet {
+		sheet: SheetId,
+		w: u16,
+		h: u16,
+		#[serde(default)]
+		margin: u16,
+	},
 	RenameSheet {
 		sheet: SheetId,
 		name: String,
+	},
+	/// Whether the sheet may read and write the shared depot pool.
+	SetSheetDepot {
+		sheet: SheetId,
+		enabled: bool,
 	},
 	/// Deletes the sheet with its facilities, conduits and comments; the last sheet cannot go.
 	RemoveSheet {
@@ -90,6 +104,20 @@ pub enum Op {
 		#[serde(default)]
 		settings: Settings,
 	},
+	/// Sets how a Protocol Stash handles its contents; only a building with [`crate::catalog::Storage::Protocol`]
+	/// may be set to Local.
+	SetStorageMode {
+		facility: FacilityId,
+		mode: StorageMode,
+	},
+	/// Sets or clears (`None`) the item one output port of a Depot Store or Unloader delivers. The port must
+	/// exist, be an output on the belt layer, and carry a solid item.
+	SetPortItem {
+		facility: FacilityId,
+		port: usize,
+		#[serde(default)]
+		item: Option<ItemId>,
+	},
 	/// Sets how fast a source facility delivers its item in the simulation, in items per minute; `None` or 0
 	/// removes it. The facility must be a source whose data gives no rate (validation applies
 	/// [`crate::catalog::BuildingDef::can_source`]); the item is its `settings.item`, set with `Configure`.
@@ -97,6 +125,14 @@ pub enum Op {
 	SetSourceRate {
 		facility: FacilityId,
 		#[serde(deserialize_with = "Option::deserialize")]
+		rate: Option<f64>,
+	},
+	/// Sets how fast `item` is supplied from outside the facilities, in items per minute; `Some(0)` turns
+	/// it off and `None` removes the override. The item must be in the catalog and the rate finite and
+	/// non-negative.
+	SetSupply {
+		item: ItemId,
+		#[serde(default)]
 		rate: Option<f64>,
 	},
 	/// Sets what a machine holds when a fresh run starts, such as the seed that primes a plant loop;
@@ -218,9 +254,11 @@ impl Op {
 				bp.sheets.insert(id, Sheet::new(name.clone(), *w, *h));
 				outcome.sheets.push(id);
 			}
+			Self::ResizeSheet { sheet, w, h, margin } => resize_sheet(bp, *sheet, *w, *h, *margin)?,
 			Self::RenameSheet { sheet, name } => {
 				bp.sheet_mut(*sheet)?.name = name.clone();
 			}
+			Self::SetSheetDepot { sheet, enabled } => bp.sheet_mut(*sheet)?.depot = *enabled,
 			Self::RemoveSheet { sheet } => remove_sheet(bp, *sheet)?,
 			Self::Place {
 				sheet,
@@ -294,6 +332,40 @@ impl Op {
 					.and_then(|(def, item)| def.item_lane_cap(catalog, item));
 				if let (Some(cap), Some(&rate)) = (cap, bp.scenario.sources.get(facility)) {
 					bp.scenario.set(*facility, Some(rate.min(f64::from(cap))));
+				}
+			}
+			Self::SetStorageMode { facility, mode } => {
+				let found = bp
+					.sheets
+					.values_mut()
+					.find_map(|sheet| sheet.facilities.get_mut(facility));
+				let placed = found.ok_or(Error::UnknownFacility(*facility))?;
+				placed.settings.storage_mode = *mode;
+			}
+			Self::SetPortItem { facility, port, item } => {
+				let found = bp
+					.sheets
+					.values_mut()
+					.find_map(|sheet| sheet.facilities.get_mut(facility));
+				let placed = found.ok_or(Error::UnknownFacility(*facility))?;
+				match item {
+					Some(item) => placed.settings.port_items.insert(*port, item.clone()),
+					None => placed.settings.port_items.remove(port),
+				};
+			}
+			Self::SetSupply { item, rate } => {
+				if let Some(rate) = rate.filter(|rate| !rate.is_finite() || *rate < 0.0) {
+					return Err(Error::InvalidSupply {
+						item: item.clone(),
+						rate,
+					});
+				}
+				catalog
+					.item(item)
+					.ok_or_else(|| Error::UnknownItem(item.clone()))?;
+				match rate {
+					Some(rate) => bp.scenario.supplies.set(item.clone(), *rate),
+					None => bp.scenario.supplies.remove(item),
 				}
 			}
 			Self::SetSourceRate { facility, rate } => {
@@ -403,6 +475,34 @@ impl Op {
 		}
 		Ok(outcome)
 	}
+}
+
+fn resize_sheet(bp: &mut Blueprint, id: SheetId, w: u16, h: u16, margin: u16) -> Result<()> {
+	if w == 0 || h == 0 || 2 * u32::from(margin) >= u32::from(w.min(h)) {
+		return Err(Error::InvalidSheetSize {
+			sheet: id,
+			w,
+			h,
+			margin,
+		});
+	}
+	let sheet = bp.sheet_mut(id)?;
+	let shift = i32::from(margin) - i32::from(sheet.margin);
+	if shift != 0 {
+		for facility in sheet.facilities.values_mut() {
+			facility.at = facility.at.shifted(shift, shift);
+		}
+		for conduit in sheet.conduits.values_mut() {
+			conduit.path = conduit.path.shifted(shift, shift);
+		}
+		for comment in sheet.comments.values_mut() {
+			comment.at = comment.at.shifted(shift, shift);
+		}
+	}
+	sheet.w = w;
+	sheet.h = h;
+	sheet.margin = margin;
+	Ok(())
 }
 
 fn remove_sheet(bp: &mut Blueprint, id: SheetId) -> Result<()> {

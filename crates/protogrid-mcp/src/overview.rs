@@ -23,8 +23,15 @@ struct Placed<'a> {
 	glyph: char,
 }
 
-/// The overview of `sheet`, whose id is `sheet_id`.
-pub fn json(sheet_id: SheetId, sheet: &Sheet, scenario: &Scenario, catalog: &Catalog) -> Value {
+/// The overview of `sheet`, whose id is `sheet_id`. `focus` is the temporary region when it belongs
+/// to this sheet.
+pub fn json(
+	sheet_id: SheetId,
+	sheet: &Sheet,
+	scenario: &Scenario,
+	catalog: &Catalog,
+	focus: Option<Rect>,
+) -> Value {
 	let placed = placed(sheet, catalog);
 	let port_at = ports_by_ref(&placed);
 	let touching = analysis::touching_links(sheet, catalog);
@@ -51,12 +58,19 @@ pub fn json(sheet_id: SheetId, sheet: &Sheet, scenario: &Scenario, catalog: &Cat
 		"sheet": sheet_id,
 		"name": sheet.name,
 		"size": { "w": sheet.w, "h": sheet.h },
+		"aic": rect_json(sheet.aic()),
+		"focus": focus.map_or(Value::Null, rect_json),
 		"area": area,
 		"ascii": ascii,
 		"legend": legend,
 		"connections": connections,
 		"comments": comments,
 	})
+}
+
+/// A rectangle as `{x, y, w, h}`.
+pub(crate) fn rect_json(rect: Rect) -> Value {
+	json!({ "x": rect.min.x, "y": rect.min.y, "w": rect.w, "h": rect.h })
 }
 
 fn placed<'a>(sheet: &'a Sheet, catalog: &'a Catalog) -> Vec<Placed<'a>> {

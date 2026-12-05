@@ -1,20 +1,74 @@
 // SPDX-License-Identifier: MPL-2.0
 use super::*;
 use crate::editor::bundled_session;
-use protogrid_core::catalog::{BuildingId, ItemId, Layer};
-use protogrid_core::{FacilityId, Op, Origin, PortRef, Rotation, Scenario, Settings, Tile, TilePath};
+use protogrid_core::catalog::{BuildingDef, BuildingId, Depot, ItemId, Layer, Side};
+use protogrid_core::{
+	FacilityId, Op, Origin, Placement, PortRef, Rotation, Scenario, Settings, Tile, TilePath,
+};
 use tempfile::tempdir;
 
+/// The 4x4 bus a depot part attaches to in these fixtures.
+const BUS: &str = "log_hongs_bus_source";
+
 fn place(session: &mut Session, sheet: SheetId, building: &str, x: i32, y: i32) -> FacilityId {
-	let op = Op::Place {
+	let id = BuildingId(building.to_owned());
+	let def = session
+		.catalog()
+		.building(&id)
+		.expect("building is in the catalog");
+	let at = Tile::new(x, y);
+	let part = Op::Place {
 		sheet,
-		building: BuildingId(building.to_owned()),
-		at: Tile::new(x, y),
+		building: id,
+		at,
 		rotation: Rotation::Deg0,
 		recipe: None,
 	};
-	let outcome = session.call(Origin::User, op).expect("the building fits");
-	outcome.facilities[0]
+	if !matches!(def.depot, Some(Depot::Loader | Depot::Unloader)) {
+		let outcome = session.call(Origin::User, part).expect("the building fits");
+		return outcome.facilities[0];
+	}
+	for bus_at in bus_spots(def, at, Rotation::Deg0) {
+		let bus = Op::Place {
+			sheet,
+			building: BuildingId(BUS.to_owned()),
+			at: bus_at,
+			rotation: Rotation::Deg0,
+			recipe: None,
+		};
+		let batch = Op::Batch {
+			ops: vec![part.clone(), bus],
+		};
+		if let Ok(outcome) = session.call(Origin::User, batch) {
+			return outcome.facilities[0];
+		}
+	}
+	panic!("no free Depot Bus spot for {building} at {at:?}");
+}
+
+/// The first spot tried is behind the part's port, then east and west and the remaining sides.
+fn bus_spots(def: &BuildingDef, at: Tile, rotation: Rotation) -> Vec<Tile> {
+	let placement = Placement { def, at, rotation };
+	let footprint = placement.footprint();
+	let port_side = placement.ports().next().map(|port| port.side);
+	let mut sides = Vec::new();
+	if let Some(behind) = port_side.map(Side::opposite) {
+		sides.push(behind);
+	}
+	for side in [Side::East, Side::West, Side::North, Side::South] {
+		if Some(side) != port_side && !sides.contains(&side) {
+			sides.push(side);
+		}
+	}
+	sides
+		.into_iter()
+		.map(|side| match side {
+			Side::North => Tile::new(footprint.min.x - 1, footprint.min.y - 4),
+			Side::South => Tile::new(footprint.min.x - 1, footprint.min.y + footprint.h),
+			Side::East => Tile::new(footprint.min.x + footprint.w, footprint.min.y - 1),
+			Side::West => Tile::new(footprint.min.x - 4, footprint.min.y - 1),
+		})
+		.collect()
 }
 
 #[test]
@@ -67,6 +121,7 @@ fn a_scenario_round_trips_through_a_save_and_an_old_save_loads_empty() {
 			item: Some(item.clone()),
 			limit: None,
 			environment: None,
+			..Settings::default()
 		},
 	};
 	session.call(Origin::User, configure).expect("an item");

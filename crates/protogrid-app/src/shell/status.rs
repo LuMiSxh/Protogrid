@@ -36,17 +36,19 @@ pub fn bar(s: &State) -> El {
 			row()
 				.key("status-tile")
 				.h(16.0)
+				.w(80.0)
 				.gap(5.0)
 				.center_y()
 				.child(ui::dim("tile"))
-				.child(ui::number(tile(s))),
+				.child(ui::number(tile(s)).w(52.0)),
 		)
 		.child(
 			row()
 				.key("status-zoom")
 				.h(16.0)
+				.w(56.0)
 				.center_y()
-				.child(ui::number(zoom(s)).live_text(&s.zoom_live)),
+				.child(ui::number(zoom(s)).w(40.0).live_text(&s.zoom_live)),
 		)
 		.child(
 			row()

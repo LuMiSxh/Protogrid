@@ -4,10 +4,10 @@
 use std::sync::Arc;
 
 use protogrid_core::analysis::{Warning, analyze};
-use protogrid_core::catalog::{BuildingId, Catalog, Layer};
+use protogrid_core::catalog::{BuildingDef, BuildingId, Catalog, Depot, Layer, Side};
 use protogrid_core::{
-	ConduitEnd, ConduitId, ConduitPart, Document, FacilityId, Op, Origin, PortRef, Rotation, Session,
-	SheetId, Tile, TilePath, codec,
+	ConduitEnd, ConduitId, ConduitPart, Document, FacilityId, Op, Origin, Placement, PortRef, Rotation,
+	Session, SheetId, Tile, TilePath, codec,
 };
 
 const SHEET: SheetId = SheetId(1);
@@ -22,6 +22,80 @@ fn session() -> Session {
 	};
 	session.call(Origin::User, op).expect("add sheet");
 	session
+}
+
+/// The 4x4 bus a depot part attaches to in these fixtures.
+const BUS: &str = "log_hongs_bus_source";
+
+/// Places `building` and its bus for a depot part, part first so the part keeps its id.
+fn place_building(session: &mut Session, building: &str, at: Tile, rotation: Rotation) -> FacilityId {
+	let id = BuildingId(building.to_owned());
+	let def = session
+		.catalog()
+		.building(&id)
+		.expect("building is in the catalog");
+	let part = Op::Place {
+		sheet: SHEET,
+		building: id,
+		at,
+		rotation,
+		recipe: None,
+	};
+	if !matches!(def.depot, Some(Depot::Loader | Depot::Unloader)) {
+		return session.call(Origin::User, part).expect("places").facilities[0];
+	}
+	for bus_at in bus_spots(def, at, rotation) {
+		let bus = Op::Place {
+			sheet: SHEET,
+			building: BuildingId(BUS.to_owned()),
+			at: bus_at,
+			rotation: Rotation::Deg0,
+			recipe: None,
+		};
+		let batch = Op::Batch {
+			ops: vec![part.clone(), bus],
+		};
+		if let Ok(outcome) = session.call(Origin::User, batch) {
+			return outcome.facilities[0];
+		}
+	}
+	panic!("no free Depot Bus spot for {building} at {at:?}");
+}
+
+/// The first spot tried is behind the part's port, then east and west and the remaining sides.
+fn bus_spots(def: &BuildingDef, at: Tile, rotation: Rotation) -> Vec<Tile> {
+	let placement = Placement { def, at, rotation };
+	let footprint = placement.footprint();
+	let port_side = placement.ports().next().map(|port| port.side);
+	let mut sides = Vec::new();
+	if let Some(behind) = port_side.map(Side::opposite) {
+		sides.push(behind);
+	}
+	for side in [Side::East, Side::West, Side::North, Side::South] {
+		if Some(side) != port_side && !sides.contains(&side) {
+			sides.push(side);
+		}
+	}
+	sides
+		.into_iter()
+		.map(|side| match side {
+			Side::North => Tile::new(footprint.min.x - 1, footprint.min.y - 4),
+			Side::South => Tile::new(footprint.min.x - 1, footprint.min.y + footprint.h),
+			Side::East => Tile::new(footprint.min.x + footprint.w, footprint.min.y - 1),
+			Side::West => Tile::new(footprint.min.x - 4, footprint.min.y - 1),
+		})
+		.collect()
+}
+
+/// The bus most recently placed by [`place_building`].
+fn latest_bus(session: &Session) -> FacilityId {
+	let sheet = session.blueprint().sheet(SHEET).expect("sheet");
+	sheet
+		.facilities
+		.iter()
+		.rev()
+		.find_map(|(&id, facility)| (facility.building.0 == BUS).then_some(id))
+		.expect("a bus was placed")
 }
 
 fn tiles(row: &[(i32, i32)]) -> Vec<Tile> {
@@ -222,15 +296,8 @@ fn a_tile_and_a_line_copy_and_paste_as_free_runs() {
 #[test]
 fn a_facility_copy_does_not_copy_its_attached_run_twice() {
 	let mut session = session();
-	let place = |session: &mut Session, building: &str, at: Tile| -> FacilityId {
-		let op = Op::Place {
-			sheet: SHEET,
-			building: BuildingId(building.to_owned()),
-			at,
-			rotation: Rotation::Deg0,
-			recipe: None,
-		};
-		session.call(Origin::User, op).expect("places").facilities[0]
+	let place = |session: &mut Session, building: &str, at: Tile| {
+		place_building(session, building, at, Rotation::Deg0)
 	};
 	let source = place(&mut session, "unloader_1", Tile::new(4, 5));
 	let sink = place(&mut session, "loader_1", Tile::new(4, 11));
@@ -271,17 +338,11 @@ fn a_facility_copy_does_not_copy_its_attached_run_twice() {
 #[test]
 fn copying_one_facility_keeps_the_copied_end_of_its_run_wired() {
 	let mut session = session();
-	let place = |session: &mut Session, building: &str, at: Tile| -> FacilityId {
-		let op = Op::Place {
-			sheet: SHEET,
-			building: BuildingId(building.to_owned()),
-			at,
-			rotation: Rotation::Deg0,
-			recipe: None,
-		};
-		session.call(Origin::User, op).expect("places").facilities[0]
+	let place = |session: &mut Session, building: &str, at: Tile| {
+		place_building(session, building, at, Rotation::Deg0)
 	};
 	let source = place(&mut session, "unloader_1", Tile::new(4, 5));
+	let source_bus = latest_bus(&session);
 	let sink = place(&mut session, "loader_1", Tile::new(4, 11));
 	let path = TilePath::new(tiles(&[(5, 6), (5, 7), (5, 8), (5, 9), (5, 10)])).expect("a path");
 	let draw = Op::Draw {
@@ -301,7 +362,7 @@ fn copying_one_facility_keeps_the_copied_end_of_its_run_wired() {
 
 	let clip = session
 		.blueprint()
-		.copy(&[source])
+		.copy(&[source, source_bus])
 		.expect("copies the facility and the wired end of its run");
 	assert_eq!(clip.conduits.len(), 1);
 	assert_eq!(
@@ -337,18 +398,13 @@ fn copying_one_facility_keeps_the_copied_end_of_its_run_wired() {
 #[test]
 fn a_pasted_facility_pair_keeps_its_copied_run_connected() {
 	let mut session = session();
-	let place = |session: &mut Session, building: &str, at: Tile| -> FacilityId {
-		let op = Op::Place {
-			sheet: SHEET,
-			building: BuildingId(building.to_owned()),
-			at,
-			rotation: Rotation::Deg0,
-			recipe: None,
-		};
-		session.call(Origin::User, op).expect("places").facilities[0]
+	let place = |session: &mut Session, building: &str, at: Tile| {
+		place_building(session, building, at, Rotation::Deg0)
 	};
 	let source = place(&mut session, "unloader_1", Tile::new(4, 5));
+	let source_bus = latest_bus(&session);
 	let sink = place(&mut session, "loader_1", Tile::new(4, 11));
+	let sink_bus = latest_bus(&session);
 	let path = TilePath::new(tiles(&[(5, 6), (5, 7), (5, 8), (5, 9), (5, 10)])).expect("a path");
 	let draw = Op::Draw {
 		sheet: SHEET,
@@ -367,7 +423,7 @@ fn a_pasted_facility_pair_keeps_its_copied_run_connected() {
 
 	let clip = session
 		.blueprint()
-		.copy(&[source, sink])
+		.copy(&[source, source_bus, sink, sink_bus])
 		.expect("copies both facilities and their run");
 	let pasted = session
 		.call(
@@ -393,7 +449,7 @@ fn a_pasted_facility_pair_keeps_its_copied_run_connected() {
 	assert_eq!(
 		conduit.to,
 		Some(PortRef {
-			facility: pasted.facilities[1],
+			facility: pasted.facilities[2],
 			port: 0
 		})
 	);

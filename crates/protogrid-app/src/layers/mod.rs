@@ -12,13 +12,13 @@ use crate::pieces::{Piece, boundary, pieces};
 use crate::ui;
 use protogrid_core::catalog::{Catalog, Flow, ItemId, Layer, Rarity, Side};
 use protogrid_core::sim::TickState;
-use protogrid_core::{CommentId, ConduitId, PortPlacement, Rotation, Tile};
+use protogrid_core::{CommentId, ConduitId, PortPlacement, Rect, Rotation, Tile};
 use rune::tok::{motion, type_};
 use rune::{
 	Color, El, ImageFilter, LineCap, Shape, Spring, Transition, canvas, canvas_with, el, memo, oklch, text,
 };
 
-use crate::camera::{GRID, TILE, WORLD, WorldRect, on_sheet, rect_world, tile_rect};
+use crate::camera::{TILE, WORLD, WorldRect, rect_world, tile_rect};
 use crate::editor::{Editor, PairPreview, PortArrow, Verdict};
 use crate::flash::{Flash, Pulse};
 use crate::input::Overlay;
@@ -70,7 +70,18 @@ pub fn stack(
 	tick: Option<&TickState>,
 	shows: impl Fn(Overlay) -> bool,
 ) -> Vec<El> {
-	let mut built = vec![memo("grid", (), grid)];
+	let (bounds, aic) = (scene.bounds(), scene.aic());
+	let grid_key = (
+		bounds.min.x,
+		bounds.min.y,
+		bounds.w,
+		bounds.h,
+		aic.min.x,
+		aic.min.y,
+		aic.w,
+		aic.h,
+	);
+	let mut built = vec![memo("grid", grid_key, move || grid(bounds, aic))];
 	if shows(Overlay::Underground) {
 		let pairs = Rc::clone(scene);
 		built.push(memo("undergrounds", revision, move || undergrounds(pairs)));
@@ -150,28 +161,76 @@ pub fn port_arrows(editor: &Editor, sprites: &Sprites) -> Option<El> {
 	let selected = editor
 		.port_arrows()
 		.into_iter()
-		.map(|(_, port, wired)| (port, wired));
+		.enumerate()
+		.map(|(index, (_, port, wired))| (format!("port-arrow-{index}"), port, wired));
 	let ghost_wires = editor.ghost_connection_tiles();
-	let ghosts = editor
-		.ghost_ports()
-		.into_iter()
-		.map(|port| (port, ghost_wires.contains(&port.tile)));
-	Some(layer(
-		selected.chain(ghosts).fold(el(), |layer, (port, wired)| {
-			layer.child(port_arrow(port, wired, sprites))
-		}),
-	))
+	let ghosts = editor.ghost_ports().into_iter().enumerate().map(|(index, port)| {
+		(
+			format!("ghost-arrow-{index}"),
+			port,
+			ghost_wires.contains(&port.tile),
+		)
+	});
+	Some(layer(selected.chain(ghosts).fold(
+		el(),
+		|layer, (key, port, wired)| {
+			layer.child(
+				port_arrow(port, wired, sprites)
+					.key(key)
+					.motion(Spring::NONE)
+					.rotate_motion(Spring::NONE),
+			)
+		},
+	)))
 }
 
-pub fn grid() -> El {
-	layer(canvas_with(|_, _| {
+pub fn grid(bounds: Rect, aic: Rect) -> El {
+	layer(canvas_with(move |_, _| {
 		let (minor, major) = (oklch(0.34, 0.01, 250.0), oklch(0.42, 0.01, 250.0));
-		let mut shape = Shape::new().rect([0.0, 0.0, WORLD, WORLD], oklch(0.22, 0.01, 250.0));
-		for i in 0..=GRID {
-			let at = i as f32 * TILE;
-			let (color, width) = if i % 8 == 0 { (major, 1.0) } else { (minor, 0.5) };
-			shape = shape.line([at, 0.0], [at, WORLD], width, LineCap::Butt, color);
-			shape = shape.line([0.0, at], [WORLD, at], width, LineCap::Butt, color);
+		let sheet = rect_world(bounds);
+		let inside = rect_world(aic);
+		let mut shape = Shape::new().rect(sheet, oklch(0.22, 0.01, 250.0));
+		if aic != bounds {
+			let margin = oklch(0.30, 0.03, 95.0).alpha(0.18);
+			let [x, y, w, h] = sheet;
+			let [ax, ay, aw, ah] = inside;
+			for [sx, sy, sw, sh] in [
+				[x, y, w, ay - y],
+				[x, ay + ah, w, y + h - (ay + ah)],
+				[x, ay, ax - x, ah],
+				[ax + aw, ay, x + w - (ax + aw), ah],
+			] {
+				if sw > 0.0 && sh > 0.0 {
+					shape = shape.rect([sx, sy, sw, sh], margin);
+				}
+			}
+		}
+		let (x0, y0) = (bounds.min.x, bounds.min.y);
+		let (x1, y1) = (x0 + bounds.w, y0 + bounds.h);
+		for tx in x0..=x1 {
+			let at = tx as f32 * TILE;
+			let (color, width) = if tx % 8 == 0 { (major, 1.0) } else { (minor, 0.5) };
+			shape = shape.line(
+				[at, y0 as f32 * TILE],
+				[at, y1 as f32 * TILE],
+				width,
+				LineCap::Butt,
+				color,
+			);
+		}
+		for ty in y0..=y1 {
+			let at = ty as f32 * TILE;
+			let (color, width) = if ty % 8 == 0 { (major, 1.0) } else { (minor, 0.5) };
+			shape = shape.line(
+				[x0 as f32 * TILE, at],
+				[x1 as f32 * TILE, at],
+				width,
+				LineCap::Butt,
+				color,
+			);
+		}
+		if aic != bounds {
+			shape = ring(shape, inside, 2.0, oklch(0.88, 0.17, 95.0));
 		}
 		shape
 	}))
@@ -602,6 +661,11 @@ fn undergrounds(scene: Rc<Scene>) -> El {
 
 /// Dashes from `from` to `to`: a dash of `DASH_ON` every `DASH_PERIOD`, cut at the far end.
 fn dashed(shape: Shape, from: [f32; 2], to: [f32; 2], color: Color) -> Shape {
+	dashed_line(shape, from, to, MARK, color)
+}
+
+/// Dashes from `from` to `to` at `width`, so an outline can keep its screen thickness.
+fn dashed_line(shape: Shape, from: [f32; 2], to: [f32; 2], width: f32, color: Color) -> Shape {
 	let (dx, dy) = (to[0] - from[0], to[1] - from[1]);
 	let length = dx.hypot(dy);
 	let at = |along: f32| [from[0] + dx * along / length, from[1] + dy * along / length];
@@ -609,7 +673,14 @@ fn dashed(shape: Shape, from: [f32; 2], to: [f32; 2], color: Color) -> Shape {
 	(0..dashes).fold(shape, |shape, i| {
 		let start = i as f32 * DASH_PERIOD;
 		let end = (start + DASH_ON).min(length);
-		shape.line(at(start), at(end), MARK, LineCap::Butt, color)
+		shape.line(at(start), at(end), width, LineCap::Butt, color)
+	})
+}
+
+fn dashed_ring(shape: Shape, [x, y, w, h]: WorldRect, width: f32, color: Color) -> Shape {
+	let corners = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]];
+	(0..4).fold(shape, |shape, i| {
+		dashed_line(shape, corners[i], corners[(i + 1) % 4], width, color)
 	})
 }
 
@@ -646,7 +717,7 @@ pub fn overlay(editor: &Editor, sprites: &Sprites) -> El {
 	let outline = 2.0 / editor.camera().scale;
 	let small = small_tiles(editor.camera().scale);
 	let mut shape = Shape::new();
-	if let Some(tile) = editor.hover().filter(|&tile| on_sheet(tile)) {
+	if let Some(tile) = editor.hover().filter(|&tile| editor.contains(tile)) {
 		shape = shape.rect(tile_rect(tile), oklch(0.9, 0.0, 0.0).alpha(0.18));
 	}
 	let selected = ui::colors().accent;
@@ -679,6 +750,9 @@ pub fn overlay(editor: &Editor, sprites: &Sprites) -> El {
 	}
 	if let Some(rect) = editor.moving_note() {
 		shape = ring(shape, rect, outline, accent());
+	}
+	if let Some(area) = editor.focus_area() {
+		shape = dashed_ring(shape, rect_world(area), outline, accent());
 	}
 	if let Some(rect) = editor.box_rect().filter(|r| r[2] > 0.0 && r[3] > 0.0) {
 		let blue = oklch(0.8, 0.12, 250.0);

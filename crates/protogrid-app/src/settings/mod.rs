@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The settings file: where it lives, reading it, and turning its text into a keymap.
+//! The settings file: where it lives, reading and writing it, and turning its text into a keymap.
+
+mod view;
+pub(crate) use view::{Window, view};
 
 use std::path::{Path, PathBuf};
 use std::{fs, io};
@@ -51,6 +54,36 @@ pub fn load(config_dir: Option<&Path>) -> (Keymap, Vec<String>) {
 			vec![format!("settings: cannot read {}: {error}", path.display())],
 		),
 	}
+}
+
+/// Writes `<config dir>/settings.toml` atomically, keeping every other top-level key and replacing
+/// `[keymap]` with `keymap.overrides()`. No config dir writes nothing.
+pub fn save_keymap(config_dir: Option<&Path>, keymap: &Keymap) -> io::Result<()> {
+	let Some(dir) = config_dir else {
+		return Ok(());
+	};
+	fs::create_dir_all(dir)?;
+	let path = dir.join("settings.toml");
+	let mut settings = match fs::read_to_string(&path) {
+		Ok(text) => text.parse::<toml::Table>().map_err(|error| {
+			io::Error::new(
+				io::ErrorKind::InvalidData,
+				format!("settings: not valid TOML: {}", error.message()),
+			)
+		})?,
+		Err(error) if error.kind() == io::ErrorKind::NotFound => toml::Table::new(),
+		Err(error) => return Err(error),
+	};
+	settings.insert("keymap".to_owned(), toml::Value::Table(keymap.overrides()));
+	let text = toml::to_string_pretty(&settings)
+		.map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.to_string()))?;
+	let temp = path.with_file_name("settings.toml.tmp");
+	fs::write(&temp, text)?;
+	if let Err(error) = fs::rename(&temp, &path) {
+		let _ = fs::remove_file(&temp);
+		return Err(error);
+	}
+	Ok(())
 }
 
 #[cfg(test)]

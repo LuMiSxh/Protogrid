@@ -5,7 +5,7 @@
 use protogrid_core::{CommentId, Op, Tile};
 
 use super::{Editor, Gesture, Tool};
-use crate::camera::{GRID, TILE, WorldRect, on_sheet};
+use crate::camera::{TILE, WorldRect};
 use crate::input::Mods;
 use crate::selection::{Item, SelectMode};
 
@@ -80,7 +80,7 @@ impl Editor {
 
 	/// A click with the comment tool: on a comment it edits it, on the sheet it starts a new one.
 	pub(super) fn place_comment(&mut self, tile: Tile, world: [f32; 2]) {
-		if !on_sheet(tile) {
+		if !self.contains(tile) {
 			return;
 		}
 		self.tool = Tool::None;
@@ -137,8 +137,16 @@ impl Editor {
 		let Some(note) = self.scene.note(id) else {
 			return;
 		};
-		let clamp = |coordinate: i32| coordinate.clamp(0, GRID - 1);
-		let at = Tile::new(clamp(note.at.x + offset.0), clamp(note.at.y + offset.1));
+		let bounds = self.sheet_bounds();
+		let max = Tile::new(
+			(bounds.min.x + bounds.w - 1).max(bounds.min.x),
+			(bounds.min.y + bounds.h - 1).max(bounds.min.y),
+		);
+		let clamp = |coordinate: i32, lo: i32, hi: i32| coordinate.clamp(lo, hi);
+		let at = Tile::new(
+			clamp(note.at.x + offset.0, bounds.min.x, max.x),
+			clamp(note.at.y + offset.1, bounds.min.y, max.y),
+		);
 		self.apply(Op::MoveComment { comment: id, at });
 	}
 }

@@ -7,8 +7,8 @@ use serde::Serialize;
 
 use crate::catalog::{BuildingId, Flow, ItemId, Layer, Logistics, RecipeId};
 
-use crate::geometry::Tile;
-use crate::model::{CommentId, ConduitEnd, ConduitId, FacilityId, PortRef, SheetId};
+use crate::geometry::{Rect, Tile};
+use crate::model::{CommentId, ConduitEnd, ConduitId, FacilityId, PortRef, SheetId, StorageMode};
 use crate::path::PathError;
 
 /// What a diagnostic points at, so the UI can select, reveal or highlight it.
@@ -63,6 +63,17 @@ pub enum Error {
 	UnknownSheet(SheetId),
 	#[error("a blueprint needs at least one sheet")]
 	LastSheet,
+	#[error(
+		"sheet {sheet:?} cannot be {w}x{h} with a {margin}-tile margin; the margin must leave a buildable centre"
+	)]
+	InvalidSheetSize {
+		sheet: SheetId,
+		w: u16,
+		h: u16,
+		margin: u16,
+	},
+	#[error("the focus area {area:?} is empty or lies outside sheet {sheet:?}")]
+	InvalidFocus { sheet: SheetId, area: Rect },
 	#[error("unknown facility {0:?}")]
 	UnknownFacility(FacilityId),
 	#[error("unknown conduit {0:?}")]
@@ -102,6 +113,19 @@ pub enum Error {
 	},
 	#[error("item {0:?} is not in the catalog")]
 	UnknownItem(ItemId),
+	#[error(
+		"item {item:?} cannot be supplied at {rate} per minute; a rate is a finite number of zero or more"
+	)]
+	InvalidSupply { item: ItemId, rate: f64 },
+	#[error("facility {facility:?} cannot use {mode:?} storage; only a Protocol Stash does")]
+	InvalidStorageMode { facility: FacilityId, mode: StorageMode },
+	#[error("facility {facility:?} cannot put item {item:?} on port {port}: {reason}")]
+	InvalidPortItem {
+		facility: FacilityId,
+		port: usize,
+		item: ItemId,
+		reason: &'static str,
+	},
 	#[error(
 		"facility {facility:?} cannot deliver {rate} items per minute; a rate is a finite number of zero or more"
 	)]
@@ -171,6 +195,12 @@ pub enum Error {
 		second: FacilityId,
 		tile: Tile,
 	},
+	#[error("depot {facility:?} must sit against a Depot Bus")]
+	DepotNeedsBus { facility: FacilityId },
+	#[error("depot {facility:?} has a belt port facing into the Depot Bus")]
+	DepotFacesBus { facility: FacilityId },
+	#[error("Depot Bus Section {facility:?} must touch a Depot Bus Port or another placed section")]
+	DepotSectionNeedsLink { facility: FacilityId },
 	#[error("conduit {conduit:?} runs through facility {facility:?} at {tile:?}")]
 	BlockedByFacility {
 		conduit: ConduitId,
@@ -301,6 +331,8 @@ impl Error {
 		match self {
 			Self::UnknownSheet(_) => "UnknownSheet",
 			Self::LastSheet => "LastSheet",
+			Self::InvalidSheetSize { .. } => "InvalidSheetSize",
+			Self::InvalidFocus { .. } => "InvalidFocus",
 			Self::UnknownFacility(_) => "UnknownFacility",
 			Self::UnknownConduit(_) => "UnknownConduit",
 			Self::UnknownComment(_) => "UnknownComment",
@@ -313,6 +345,9 @@ impl Error {
 			Self::VariantLacksPorts { .. } => "VariantLacksPorts",
 			Self::VariantLosesPort { .. } => "VariantLosesPort",
 			Self::UnknownItem(_) => "UnknownItem",
+			Self::InvalidSupply { .. } => "InvalidSupply",
+			Self::InvalidStorageMode { .. } => "InvalidStorageMode",
+			Self::InvalidPortItem { .. } => "InvalidPortItem",
 			Self::InvalidRate { .. } => "InvalidRate",
 			Self::InvalidPrime { .. } => "InvalidPrime",
 			Self::NotAGas(_) => "NotAGas",
@@ -331,6 +366,9 @@ impl Error {
 			Self::Path(_) => "Path",
 			Self::OutOfSheet { .. } => "OutOfSheet",
 			Self::Overlap { .. } => "Overlap",
+			Self::DepotNeedsBus { .. } => "DepotNeedsBus",
+			Self::DepotFacesBus { .. } => "DepotFacesBus",
+			Self::DepotSectionNeedsLink { .. } => "DepotSectionNeedsLink",
 			Self::BlockedByFacility { .. } => "BlockedByFacility",
 			Self::TileOccupied { .. } => "TileOccupied",
 			Self::BridgeBend { .. } => "BridgeBend",
@@ -374,6 +412,10 @@ impl Error {
 			| Self::UnknownRecipe(_)
 			| Self::UnknownItem(_) => Some("Search the catalog and the current blueprint for a current id."),
 			Self::LastSheet => Some("Add another sheet before removing this one."),
+			Self::InvalidSheetSize { .. } => {
+				Some("Choose a positive size with a margin smaller than half the shorter side.")
+			}
+			Self::InvalidFocus { .. } => Some("Give a non-empty area inside the sheet."),
 			Self::RecipeNotForBuilding { .. }
 			| Self::TooManyRecipes { .. }
 			| Self::DuplicateRecipe { .. }
@@ -385,6 +427,11 @@ impl Error {
 			| Self::RateAboveLane { .. }
 			| Self::RateFromData(_)
 			| Self::IllegalLimit { .. } => Some("Check the rate against the source's item and lane limit."),
+			Self::InvalidSupply { .. } => Some("Check the item and give a finite rate of zero or more."),
+			Self::InvalidStorageMode { .. } => Some("Only a Protocol Stash can hold its contents locally."),
+			Self::InvalidPortItem { .. } => {
+				Some("Choose an output belt port of a Depot Store or Depot Unloader and a solid item.")
+			}
 			Self::NotAGas(_) | Self::EnvironmentNotForFacility { .. } => {
 				Some("Choose a gas this unit can disperse.")
 			}
@@ -401,6 +448,12 @@ impl Error {
 			| Self::TileOccupied { .. }
 			| Self::BridgeBend { .. }
 			| Self::BridgeAxisTaken { .. } => Some("Move one of them or route around the tile."),
+			Self::DepotNeedsBus { .. } | Self::DepotFacesBus { .. } => {
+				Some("Place the depot part beside a Depot Bus with its belt port clear of the bus.")
+			}
+			Self::DepotSectionNeedsLink { .. } => {
+				Some("Place a Depot Bus Port, or touch another Depot Bus Section.")
+			}
 			Self::WrongFlow { .. }
 			| Self::WrongLayer { .. }
 			| Self::PortBusy { .. }
@@ -437,6 +490,9 @@ impl Error {
 		let mut targets = Vec::new();
 		match self {
 			Self::UnknownSheet(sheet) => targets.push(DiagnosticTarget::Sheet(*sheet)),
+			Self::InvalidSheetSize { sheet, .. } | Self::InvalidFocus { sheet, .. } => {
+				targets.push(DiagnosticTarget::Sheet(*sheet))
+			}
 			Self::UnknownFacility(facility)
 			| Self::InvalidRate { facility, .. }
 			| Self::InvalidPrime { facility, .. }
@@ -448,6 +504,9 @@ impl Error {
 			Self::UnknownConduit(conduit) | Self::SelfJoin(conduit) | Self::EndOccupied { conduit, .. } => {
 				targets.push(DiagnosticTarget::Conduit(*conduit))
 			}
+			Self::DepotNeedsBus { facility }
+			| Self::DepotFacesBus { facility }
+			| Self::DepotSectionNeedsLink { facility } => targets.push(DiagnosticTarget::Facility(*facility)),
 			Self::UnknownComment(comment) => targets.push(DiagnosticTarget::Comment(*comment)),
 			Self::UnknownBuilding(building) => targets.push(DiagnosticTarget::Building(building.clone())),
 			Self::UnknownRecipe(recipe) => targets.push(DiagnosticTarget::Recipe(recipe.clone())),
@@ -476,8 +535,19 @@ impl Error {
 				targets.push(DiagnosticTarget::Building(building.clone()));
 				targets.push(DiagnosticTarget::Recipe(recipe.clone()));
 			}
-			Self::UnknownItem(item) | Self::NotAGas(item) => {
+			Self::UnknownItem(item) | Self::NotAGas(item) | Self::InvalidSupply { item, .. } => {
 				targets.push(DiagnosticTarget::Item(item.clone()))
+			}
+			Self::InvalidStorageMode { facility, .. } => targets.push(DiagnosticTarget::Facility(*facility)),
+			Self::InvalidPortItem {
+				facility, port, item, ..
+			} => {
+				targets.push(DiagnosticTarget::Facility(*facility));
+				targets.push(DiagnosticTarget::Port(PortRef {
+					facility: *facility,
+					port: *port,
+				}));
+				targets.push(DiagnosticTarget::Item(item.clone()));
 			}
 			Self::EnvironmentNotForFacility { facility, gas } => {
 				targets.push(DiagnosticTarget::Facility(*facility));
@@ -601,8 +671,15 @@ impl Error {
 			Self::TooManyRecipes { max, .. } => {
 				details.insert("max", max.to_string());
 			}
-			Self::InvalidRate { rate, .. } => {
+			Self::InvalidRate { rate, .. } | Self::InvalidSupply { rate, .. } => {
 				details.insert("rate", rate.to_string());
+			}
+			Self::InvalidStorageMode { mode, .. } => {
+				details.insert("mode", format!("{mode:?}"));
+			}
+			Self::InvalidPortItem { port, reason, .. } => {
+				details.insert("port", port.to_string());
+				details.insert("reason", (*reason).to_owned());
 			}
 			Self::RateAboveLane { rate, max, .. } => {
 				details.insert("rate", rate.to_string());
@@ -631,6 +708,11 @@ impl Error {
 			}
 			Self::UnknownClipFacility(index) => {
 				details.insert("index", index.to_string());
+			}
+			Self::InvalidSheetSize { w, h, margin, .. } => {
+				details.insert("w", w.to_string());
+				details.insert("h", h.to_string());
+				details.insert("margin", margin.to_string());
 			}
 			Self::UnsupportedVersion { found, supported } => {
 				details.insert("found", found.to_string());

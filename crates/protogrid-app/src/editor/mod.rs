@@ -14,11 +14,12 @@ use protogrid_core::catalog::{
 use protogrid_core::sim::TickSim;
 use protogrid_core::{
 	Clip, ClipPort, CommentId, Conduit, ConduitId, ConduitPart, Error, ErrorInfo, FacilityId, Op, Origin,
-	Outcome, Placement, PortPlacement, PortRef, Rect, Rotation, Session, Settings, SheetId, Tile,
+	Outcome, Placement, PortPlacement, PortRef, Rect, Rotation, Session, Settings, SheetId, StorageMode,
+	Tile,
 };
 use protogrid_mcp::SharedSession;
 
-use crate::camera::{self, Camera, GRID, WorldRect, ZoomGoal, rect_world, tile_at};
+use crate::camera::{self, Camera, DEFAULT_GRID, WorldRect, ZoomGoal, rect_world, tile_at};
 use crate::input::{Button, Command, Effect, Event, Key, Mods, Overlay};
 use crate::keymap::Keymap;
 use crate::layers::layer_of;
@@ -69,10 +70,10 @@ pub enum StartError {
 	NoSheet,
 }
 
-/// A session on a fresh `GRID` x `GRID` sheet whose creation is not an undo step.
+/// A session on a fresh `DEFAULT_GRID` x `DEFAULT_GRID` sheet whose creation is not an undo step.
 pub fn blank_session(catalog: Arc<Catalog>) -> Result<(Session, SheetId), StartError> {
 	let mut session = Session::new(Arc::clone(&catalog));
-	let size = u16::try_from(GRID).unwrap_or(u16::MAX);
+	let size = u16::try_from(DEFAULT_GRID).unwrap_or(u16::MAX);
 	session.call(
 		Origin::User,
 		Op::AddSheet {
@@ -219,6 +220,8 @@ enum Tool {
 	Pair,
 	/// Drags out belts or pipes from any port of the layer, so the tile of a port is enough.
 	Draw(Layer),
+	/// Marks a temporary rectangle for agents; a click without a drag clears it.
+	Focus,
 }
 
 struct Drag {
@@ -274,6 +277,11 @@ enum Gesture {
 		source: FacilityId,
 		role: Logistics,
 		targets: Vec<PairTarget>,
+	},
+	/// A temporary focus rectangle dragged between two tiles.
+	Focus {
+		from: Tile,
+		to: Tile,
 	},
 }
 
@@ -444,11 +452,12 @@ impl Editor {
 	}
 
 	pub fn new(shared: SharedSession, sheet: SheetId, viewport: [f32; 2]) -> Editor {
-		let (catalog, scene) = {
+		let (catalog, scene, bounds) = {
 			let session = shared.lock();
 			let catalog = session.shared_catalog();
 			let scene = Rc::new(Scene::build(session.blueprint(), &catalog, sheet));
-			(catalog, scene)
+			let bounds = scene.bounds();
+			(catalog, scene, bounds)
 		};
 		Editor {
 			shared,
@@ -456,7 +465,7 @@ impl Editor {
 			sheet,
 			scene,
 			revision: 0,
-			camera: Camera::fitted(viewport),
+			camera: Camera::fitted_to(rect_world(bounds), viewport),
 			zoom: None,
 			viewport,
 			pointer: [0.0; 2],
@@ -490,6 +499,78 @@ impl Editor {
 			ticks: None,
 			follow: false,
 		}
+	}
+
+	/// The current sheet's total buildable rectangle; empty when it is gone.
+	pub fn sheet_bounds(&self) -> Rect {
+		let session = self.shared.lock();
+		session.blueprint().sheet(self.sheet).map_or_else(
+			|| Rect {
+				min: Tile::new(0, 0),
+				w: 0,
+				h: 0,
+			},
+			|sheet| Rect {
+				min: Tile::new(0, 0),
+				w: i32::from(sheet.w),
+				h: i32::from(sheet.h),
+			},
+		)
+	}
+
+	/// The current sheet's total buildable rectangle in world units.
+	pub fn sheet_world(&self) -> WorldRect {
+		rect_world(self.sheet_bounds())
+	}
+
+	/// Whether `tile` lies inside the current sheet's total buildable rectangle.
+	pub fn contains(&self, tile: Tile) -> bool {
+		self.shared
+			.lock()
+			.blueprint()
+			.sheet(self.sheet)
+			.is_some_and(|sheet| sheet.contains(tile))
+	}
+
+	/// The temporary agent focus when it belongs to the current sheet.
+	pub fn focus_area(&self) -> Option<Rect> {
+		self.shared
+			.lock()
+			.focus()
+			.filter(|&(sheet, _)| sheet == self.sheet)
+			.map(|(_, area)| area)
+	}
+
+	/// The tile rectangle around everything on the current sheet, in tiles.
+	pub fn content_bounds(&self) -> Option<Rect> {
+		let tiles = self
+			.scene
+			.facilities()
+			.iter()
+			.map(|placed| placed.rect)
+			.chain(self.scene.conduits().iter().flat_map(|run| {
+				run.tiles.iter().map(|&tile| Rect {
+					min: tile,
+					w: 1,
+					h: 1,
+				})
+			}))
+			.chain(self.scene.notes().iter().map(|note| Rect {
+				min: note.at,
+				w: 1,
+				h: 1,
+			}));
+		tiles.reduce(|a, b| {
+			let x0 = a.min.x.min(b.min.x);
+			let y0 = a.min.y.min(b.min.y);
+			let x1 = (a.min.x + a.w).max(b.min.x + b.w);
+			let y1 = (a.min.y + a.h).max(b.min.y + b.h);
+			Rect {
+				min: Tile::new(x0, y0),
+				w: x1 - x0,
+				h: y1 - y0,
+			}
+		})
 	}
 }
 

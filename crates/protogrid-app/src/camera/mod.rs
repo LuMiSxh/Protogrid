@@ -5,10 +5,12 @@ use protogrid_core::{Rect, Tile};
 
 /// World units per tile edge.
 pub const TILE: f32 = 16.0;
-/// Tiles per sheet edge.
-pub const GRID: i32 = 80;
-/// World units per sheet edge.
-pub const WORLD: f32 = TILE * GRID as f32;
+/// Tiles per side of the largest sheet: 200 buildable plus a 16-tile AIC margin on every side.
+pub const MAX_GRID: i32 = 232;
+/// Tiles per side of a new sheet.
+pub const DEFAULT_GRID: i32 = 80;
+/// World units per side of the largest sheet.
+pub const WORLD: f32 = TILE * MAX_GRID as f32;
 
 /// A world-space rectangle `[x, y, w, h]`.
 pub type WorldRect = [f32; 4];
@@ -16,10 +18,6 @@ pub type WorldRect = [f32; 4];
 /// The tile under a world point; it may lie off the sheet.
 pub fn tile_at(world: [f32; 2]) -> Tile {
 	Tile::new((world[0] / TILE).floor() as i32, (world[1] / TILE).floor() as i32)
-}
-
-pub fn on_sheet(tile: Tile) -> bool {
-	(0..GRID).contains(&tile.x) && (0..GRID).contains(&tile.y)
 }
 
 pub fn tile_rect(tile: Tile) -> WorldRect {
@@ -67,16 +65,9 @@ impl Camera {
 	pub const MIN_SCALE: f32 = 0.2;
 	pub const MAX_SCALE: f32 = 8.0;
 
-	/// The whole sheet centred in a pane of `viewport` points.
-	pub fn fitted(viewport: [f32; 2]) -> Camera {
-		let scale = (viewport[0].min(viewport[1]) / WORLD).clamp(Self::MIN_SCALE, Self::MAX_SCALE);
-		Camera {
-			scale,
-			pan: [
-				(viewport[0] - WORLD * scale) / 2.0,
-				(viewport[1] - WORLD * scale) / 2.0,
-			],
-		}
+	/// The whole `target` centred in a pane of `viewport` points.
+	pub fn fitted_to(target: WorldRect, viewport: [f32; 2]) -> Camera {
+		Self::framing(target, viewport, 0.0, Self::MAX_SCALE)
 	}
 
 	/// The camera that shows `target` centred in a pane of `viewport` points with `margin` points to

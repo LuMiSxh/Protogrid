@@ -8,7 +8,7 @@ use protogrid_core::sim::{STARVE_AFTER_TICKS, Status};
 #[test]
 fn a_machine_supplied_one_tick_apart_never_reads_starved() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("unloader_1", (10, 2));
+	let source = rig.place_at("protogrid_spawner", (10, 2));
 	let furnace = rig.furnace((10, 6), true);
 	rig.link((source, UNLOADER_OUT), (furnace, MACHINE_IN));
 	let bar = ItemId(BAR.to_owned());
