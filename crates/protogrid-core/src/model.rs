@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::catalog::{BuildingId, ItemId, Layer, RecipeId};
+use crate::catalog::{BuildingId, FormationKind, ItemId, Layer, RecipeId};
 use serde::{Deserialize, Serialize};
 
 use crate::error::Error;
@@ -89,6 +89,10 @@ pub struct Settings {
 	/// The item each output port delivers, for a Depot Store or Unloader; other buildings leave it empty.
 	#[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
 	pub port_items: BTreeMap<usize, ItemId>,
+	/// The array kind each formation slot projects, in slot order; a slot missing from the list
+	/// keeps the default `Luminous` kind. Only a forge of luminance carries any.
+	#[serde(default, skip_serializing_if = "Vec::is_empty")]
+	pub formation: Vec<FormationKind>,
 }
 
 impl Settings {

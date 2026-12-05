@@ -513,6 +513,45 @@ fn analyze_reviews_one_sheet_and_rejects_an_unknown_one() {
 }
 
 #[test]
+fn set_formation_kind_sets_a_slot_and_analyze_lists_the_arrays() {
+	let fx = fixture();
+	let setup = json!({"ops": [
+		{"op": "add_sheet", "name": "main", "w": 60, "h": 60},
+		{"op": "place", "sheet": 1, "building": "magic_spawner_2", "at": {"x": 10, "y": 15}},
+	]});
+	fx.tools.call("apply_ops", setup).expect("apply");
+
+	let set = json!({"ops": [{"op": "set_formation_kind", "facility": 2, "slot": 1, "kind": "turbid"}]});
+	fx.tools.call("apply_ops", set).expect("set kind");
+	assert_eq!(
+		sheets_of(&fx.tools)["1"]["facilities"]["2"]["settings"],
+		json!({"formation": ["luminous", "turbid"]})
+	);
+
+	let review = fx.tools.call("analyze", json!({"sheet": 1})).expect("analyze");
+	let arrays = review["arrays"].as_array().expect("the two slot areas");
+	assert_eq!(arrays.len(), 2);
+	assert_eq!(arrays[0]["kind"], json!("luminous"));
+	assert_eq!(arrays[0]["slots"], json!([[2, 0]]));
+	assert_eq!(arrays[1]["kind"], json!("turbid"));
+	assert_eq!(arrays[1]["slots"], json!([[2, 1]]));
+	assert_eq!(
+		arrays[1]["rect"],
+		json!({"min": {"x": 19, "y": 15}, "w": 5, "h": 5})
+	);
+
+	let refused =
+		json!({"ops": [{"op": "set_formation_kind", "facility": 2, "slot": 0, "kind": "equilibrium"}]});
+	assert_eq!(
+		fx.tools
+			.call("apply_ops", refused)
+			.expect_err("equilibrium is never set")
+			.kind,
+		"EquilibriumNotSettable"
+	);
+}
+
+#[test]
 fn overview_maps_a_fed_belt_and_links_both_ports() {
 	let fx = with_a_fed_belt();
 	let view = fx.tools.call("overview", json!({"sheet": 1})).expect("overview");

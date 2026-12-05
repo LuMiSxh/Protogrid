@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use crate::catalog::{BuildingId, Flow, ItemId, Layer, Logistics, RecipeId};
+use crate::catalog::{BuildingId, Flow, FormationKind, ItemId, Layer, Logistics, RecipeId};
 
 use crate::geometry::{Rect, Tile};
 use crate::model::{CommentId, ConduitEnd, ConduitId, FacilityId, PortRef, SheetId, StorageMode};
@@ -175,6 +175,35 @@ pub enum Error {
 	},
 	#[error("facility {facility:?} has no port {port}")]
 	UnknownPort { facility: FacilityId, port: usize },
+	#[error("facility {0:?} projects no formation array, so it takes no formation kind")]
+	NotAFormationForge(FacilityId),
+	#[error("facility {facility:?} has no formation slot {slot}")]
+	UnknownFormationSlot { facility: FacilityId, slot: usize },
+	#[error(
+		"facility {facility:?} cannot project {kind:?}: an Equilibrium array only emerges where a Luminous and a Turbid one stack"
+	)]
+	EquilibriumNotSettable {
+		facility: FacilityId,
+		kind: FormationKind,
+	},
+	#[error(
+		"the array of facility {facility:?} on slot {slot} falls outside the AIC area of sheet {sheet:?}"
+	)]
+	ArrayOutOfBounds {
+		sheet: SheetId,
+		facility: FacilityId,
+		slot: u8,
+	},
+	#[error("the array of facility {facility:?} on slot {slot} covers facility {blocker:?}")]
+	ArrayBlocked {
+		facility: FacilityId,
+		slot: u8,
+		blocker: FacilityId,
+	},
+	#[error(
+		"the arrays of facilities {first:?} and {second:?} partly overlap; stacked arrays share every tile or none"
+	)]
+	ArrayOverlap { first: FacilityId, second: FacilityId },
 	#[error("clip refers to facility index {0}, which the clip does not contain")]
 	UnknownClipFacility(usize),
 	#[error("facilities are on different sheets")]
@@ -360,6 +389,12 @@ impl Error {
 			Self::ItemNotForLayer { .. } => "ItemNotForLayer",
 			Self::IllegalLimit { .. } => "IllegalLimit",
 			Self::UnknownPort { .. } => "UnknownPort",
+			Self::NotAFormationForge(_) => "NotAFormationForge",
+			Self::UnknownFormationSlot { .. } => "UnknownFormationSlot",
+			Self::EquilibriumNotSettable { .. } => "EquilibriumNotSettable",
+			Self::ArrayOutOfBounds { .. } => "ArrayOutOfBounds",
+			Self::ArrayBlocked { .. } => "ArrayBlocked",
+			Self::ArrayOverlap { .. } => "ArrayOverlap",
 			Self::UnknownClipFacility(_) => "UnknownClipFacility",
 			Self::MixedSheets => "MixedSheets",
 			Self::InBatch { source, .. } => source.code(),
@@ -443,6 +478,18 @@ impl Error {
 			| Self::UnknownClipFacility(_)
 			| Self::OutOfSheet { .. }
 			| Self::MixedSheets => Some("Check the target sheet and the building's ports."),
+			Self::NotAFormationForge(_)
+			| Self::UnknownFormationSlot { .. }
+			| Self::EquilibriumNotSettable { .. } => {
+				Some("Pick a forge of luminance, one of its slots, and the Luminous or Turbid kind.")
+			}
+			Self::ArrayOutOfBounds { .. } => Some("Move the forge so its array lies inside the AIC area."),
+			Self::ArrayBlocked { .. } => {
+				Some("Move the forge or the facility in between; an array covers only clear ground.")
+			}
+			Self::ArrayOverlap { .. } => {
+				Some("Line the forges up so their arrays share every tile or none at all.")
+			}
 			Self::Overlap { .. }
 			| Self::BlockedByFacility { .. }
 			| Self::TileOccupied { .. }
@@ -568,6 +615,25 @@ impl Error {
 			}
 			Self::OutOfSheet { tile, .. } | Self::NotOnConduit { tile, .. } => {
 				targets.push(DiagnosticTarget::Tile(*tile))
+			}
+			Self::NotAFormationForge(facility)
+			| Self::EquilibriumNotSettable { facility, .. }
+			| Self::UnknownFormationSlot { facility, .. } => {
+				targets.push(DiagnosticTarget::Facility(*facility));
+			}
+			Self::ArrayOutOfBounds { sheet, facility, .. } => {
+				targets.push(DiagnosticTarget::Sheet(*sheet));
+				targets.push(DiagnosticTarget::Facility(*facility));
+			}
+			Self::ArrayBlocked {
+				facility, blocker, ..
+			} => {
+				targets.push(DiagnosticTarget::Facility(*facility));
+				targets.push(DiagnosticTarget::Facility(*blocker));
+			}
+			Self::ArrayOverlap { first, second } => {
+				targets.push(DiagnosticTarget::Facility(*first));
+				targets.push(DiagnosticTarget::Facility(*second));
 			}
 			Self::BridgeBend { conduit, tile } => {
 				targets.push(DiagnosticTarget::Conduit(*conduit));
@@ -708,6 +774,15 @@ impl Error {
 			}
 			Self::UnknownClipFacility(index) => {
 				details.insert("index", index.to_string());
+			}
+			Self::UnknownFormationSlot { slot, .. } => {
+				details.insert("slot", slot.to_string());
+			}
+			Self::ArrayOutOfBounds { slot, .. } | Self::ArrayBlocked { slot, .. } => {
+				details.insert("slot", slot.to_string());
+			}
+			Self::EquilibriumNotSettable { kind, .. } => {
+				details.insert("kind", format!("{kind:?}"));
 			}
 			Self::InvalidSheetSize { w, h, margin, .. } => {
 				details.insert("w", w.to_string());

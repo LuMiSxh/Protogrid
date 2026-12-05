@@ -37,6 +37,7 @@
 //! Not modelled: power shortfall, the splitter's own throughput limit, items stalling a unit that is
 //! not the one they sit before.
 
+mod formation;
 mod machine;
 mod pace;
 mod track;
@@ -50,14 +51,17 @@ use serde::Serialize;
 use super::graph::{self, Graph, Role};
 use super::{Status, Supplies};
 use crate::Scenario;
-use crate::catalog::{Catalog, ItemId, Layer};
-use crate::geometry::Placement;
+use crate::catalog::{Catalog, FormationKind, ItemId, Layer};
+use crate::geometry::{Placement, Tile};
 use crate::model::{Blueprint, Conduit, ConduitId, FacilityId};
 use machine::Machine;
 use pace::Pace;
 use track::{Segment, Track, tiles};
 use unit::{Kind, Unit};
 use unit::{activation_state, gas_state, passthrough_state};
+
+use crate::formation::{areas as formation_areas, slot_kind};
+use formation::{FormationSim, KindPulse, Stretch};
 
 /// Ticks in one second of game time.
 pub const TICKS_PER_SECOND: u32 = 50;
@@ -231,6 +235,8 @@ pub struct TickSim {
 	graph: Graph,
 	tracks: Vec<Track>,
 	units: Vec<Unit>,
+	/// The projected array areas, with the belt stretches inside them.
+	formations: Vec<FormationSim>,
 	/// For each facility, the providers that cover it completely, by gas.
 	environments: BTreeMap<FacilityId, BTreeMap<ItemId, BTreeSet<FacilityId>>>,
 	/// The shared pool; it outlives every blueprint edit.
@@ -241,28 +247,29 @@ pub struct TickSim {
 }
 
 impl TickSim {
-	/// Assembles the graph, its tracks and its units from `blueprint`.
+	/// Assembles the graph, its tracks, its units and its array areas from `blueprint`.
 	fn assembled(
 		blueprint: &Blueprint,
 		catalog: &Catalog,
 		scenario: &Scenario,
-	) -> (Graph, Vec<Track>, Vec<Unit>) {
+	) -> (Graph, Vec<Track>, Vec<Unit>, Vec<FormationSim>) {
 		let graph = graph::build(blueprint, catalog, scenario);
-		let tracks = graph
+		let (tracks, run_tiles): (Vec<Track>, Vec<Vec<Option<Tile>>>) = graph
 			.wires
 			.iter()
 			.map(|wire| track_of(&graph, blueprint, wire))
-			.collect();
+			.unzip();
 		let units = graph
 			.nodes
 			.iter()
 			.map(|node| unit_of(node, blueprint, catalog))
 			.collect();
-		(graph, tracks, units)
+		let formations = formations_of(blueprint, catalog, &graph, &tracks, &run_tiles, 0);
+		(graph, tracks, units, formations)
 	}
 
 	pub fn new(blueprint: &Blueprint, catalog: &Catalog, scenario: &Scenario) -> Self {
-		let (graph, tracks, mut units) = Self::assembled(blueprint, catalog, scenario);
+		let (graph, tracks, mut units, formations) = Self::assembled(blueprint, catalog, scenario);
 		for (node, unit) in graph.nodes.iter().zip(&mut units) {
 			if let Some(prime) = scenario.primes.get(&node.id) {
 				unit.prime(&prime.item, prime.count);
@@ -272,6 +279,7 @@ impl TickSim {
 			graph,
 			tracks,
 			units,
+			formations,
 			environments: environment_map(blueprint, catalog),
 			depot: DepotPool::default(),
 			supplies: resolve_supplies(catalog, &scenario.supplies),
@@ -283,11 +291,13 @@ impl TickSim {
 		self.tick
 	}
 
-	/// Plays one tick: every item moves on, then every facility acts, in blueprint order.
+	/// Plays one tick: every item moves on, the arrays pulse, then every facility acts, in
+	/// blueprint order.
 	pub fn step(&mut self) {
 		self.tracks.iter_mut().for_each(Track::advance);
 		self.tick += 1;
 		self.depot.supply(&self.supplies);
+		self.pulse_formations();
 		let active: BTreeMap<FacilityId, ItemId> = if self.environments.is_empty() {
 			BTreeMap::new()
 		} else {
@@ -328,11 +338,27 @@ impl TickSim {
 		(0..ticks).for_each(|_| self.step());
 	}
 
+	/// Pulses every array area whose forges run, on the wall-clock lattice, and books the swaps on
+	/// the first running forge: its arrays make the converted item out of the base one.
+	fn pulse_formations(&mut self) {
+		let now = self.tick;
+		let readiness: Vec<bool> = self.units.iter().map(|unit| unit.activation_ready(now)).collect();
+		for formation in &mut self.formations {
+			let Some((forge, swaps)) = formation.pulse(&readiness, &mut self.tracks, now) else {
+				continue;
+			};
+			for (base, converted) in swaps {
+				*self.units[forge].tally.consumed.entry(base).or_default() += 1;
+				*self.units[forge].tally.produced.entry(converted).or_default() += 1;
+			}
+		}
+	}
+
 	/// Applies a blueprint that changed under a running simulation: the tick and the cumulative tallies
 	/// stay, and so does as much item state as the surviving ids still support. Facilities and conduits
 	/// that are gone lose their state; new ones start at their own tick 0.
 	pub fn update(&mut self, blueprint: &Blueprint, catalog: &Catalog, scenario: &Scenario) {
-		let (graph, mut tracks, mut units) = Self::assembled(blueprint, catalog, scenario);
+		let (graph, mut tracks, mut units, mut formations) = Self::assembled(blueprint, catalog, scenario);
 		let old_units: BTreeMap<FacilityId, Unit> = std::mem::take(&mut self.units)
 			.into_iter()
 			.zip(self.graph.nodes.iter().map(|node| node.id))
@@ -357,10 +383,16 @@ impl TickSim {
 				unit.inherit(old);
 			}
 		}
+		// A rebuilt area starts its pulse lattice at the current tick, so a running design keeps
+		// its cadence through an edit; its conversion credit starts over.
+		for formation in &mut formations {
+			formation.anchor(self.tick);
+		}
 
 		self.graph = graph;
 		self.tracks = tracks;
 		self.units = units;
+		self.formations = formations;
 		self.environments = environment_map(blueprint, catalog);
 		self.supplies = resolve_supplies(catalog, &scenario.supplies);
 	}
@@ -523,10 +555,107 @@ fn find_conduit(blueprint: &Blueprint, id: ConduitId) -> Option<&Conduit> {
 		.find_map(|sheet| sheet.conduits.get(&id))
 }
 
+/// The array areas with the belt stretches inside them, in tile order, their pulse lattice
+/// anchored at `now`. A stretch covers the sub-tile units whose tile lies inside the area's rect.
+fn formations_of(
+	blueprint: &Blueprint,
+	catalog: &Catalog,
+	graph: &Graph,
+	tracks: &[Track],
+	run_tiles: &[Vec<Option<Tile>>],
+	now: u64,
+) -> Vec<FormationSim> {
+	let Some(spec) = catalog.formation.as_ref() else {
+		return Vec::new();
+	};
+	let unit_of: BTreeMap<FacilityId, usize> = graph
+		.nodes
+		.iter()
+		.enumerate()
+		.map(|(index, node)| (node.id, index))
+		.collect();
+	let kinds: BTreeMap<FormationKind, KindPulse> = spec
+		.kinds
+		.iter()
+		.map(|(kind, rule)| {
+			(
+				*kind,
+				KindPulse {
+					converts: rule.converts.clone(),
+					survives: rule.survives.clone(),
+				},
+			)
+		})
+		.collect();
+	let period = u64::from(spec.pulse_seconds) * u64::from(TICKS_PER_SECOND);
+	blueprint
+		.sheets()
+		.values()
+		.flat_map(|sheet| formation_areas(sheet, catalog))
+		.filter_map(|area| {
+			let slots = area
+				.slots
+				.iter()
+				.map(|&(facility, slot)| {
+					let (_, placed) = blueprint.facility(facility)?;
+					Some((unit_of.get(&facility).copied()?, slot_kind(placed, slot)))
+				})
+				.collect::<Option<Vec<(usize, FormationKind)>>>()?;
+			Some(FormationSim::new(
+				stretches_inside(&area.rect, tracks, run_tiles),
+				slots,
+				kinds.clone(),
+				period,
+				now,
+			))
+		})
+		.collect()
+}
+
+/// The belt stretches of every run that lie inside `rect`, in track then position order.
+fn stretches_inside(
+	rect: &crate::geometry::Rect,
+	tracks: &[Track],
+	run_tiles: &[Vec<Option<Tile>>],
+) -> Vec<Stretch> {
+	let mut stretches = Vec::new();
+	for (track, tiles) in run_tiles.iter().enumerate() {
+		if tracks.get(track).is_none_or(|track| track.layer() != Layer::Belt) {
+			continue;
+		}
+		let mut open: Option<i32> = None;
+		for (index, tile) in tiles.iter().enumerate() {
+			let inside = tile.is_some_and(|tile| rect.contains(tile));
+			match (inside, open) {
+				(true, None) => open = Some(index as i32),
+				(false, Some(from)) => {
+					stretches.push(Stretch {
+						track,
+						from: from * UNITS_PER_TILE,
+						to: index as i32 * UNITS_PER_TILE,
+					});
+					open = None;
+				}
+				_ => {}
+			}
+		}
+		if let Some(from) = open {
+			stretches.push(Stretch {
+				track,
+				from: from * UNITS_PER_TILE,
+				to: tiles.len() as i32 * UNITS_PER_TILE,
+			});
+		}
+	}
+	stretches
+}
+
 /// The run of a wire: its conduits one after the other, with an underground gap, the tiles between
-/// the end of one conduit and the start of the next, added between them.
-fn track_of(graph: &Graph, blueprint: &Blueprint, wire: &graph::Wire) -> Track {
+/// the end of one conduit and the start of the next, added between them. The tiles run alongside
+/// the run, `None` over a gap, so an array area can name the stretches that lie inside it.
+fn track_of(graph: &Graph, blueprint: &Blueprint, wire: &graph::Wire) -> (Track, Vec<Option<Tile>>) {
 	let mut segments = Vec::new();
+	let mut run_tiles: Vec<Option<Tile>> = Vec::new();
 	let mut end = 0;
 	let mut last = None;
 	for &id in &wire.conduits {
@@ -537,11 +666,13 @@ fn track_of(graph: &Graph, blueprint: &Blueprint, wire: &graph::Wire) -> Track {
 		if let Some(previous) = last {
 			let gap = spanned(path.first(), previous).saturating_sub(1);
 			end += gap as i32 * UNITS_PER_TILE;
+			run_tiles.extend(std::iter::repeat_n(None, gap as usize));
 		}
 		segments.push(Segment {
 			conduit: id,
 			start: end,
 		});
+		run_tiles.extend(path.tiles().iter().copied().map(Some));
 		end += path.tiles().len() as i32 * UNITS_PER_TILE;
 		last = Some(path.last());
 	}
@@ -549,7 +680,8 @@ fn track_of(graph: &Graph, blueprint: &Blueprint, wire: &graph::Wire) -> Track {
 		Some(Role::Control { item, .. }) if wire.conduits.is_empty() => item.clone(),
 		_ => None,
 	};
-	Track::new(wire.layer, end, segments, filter)
+	let track = Track::new(wire.layer, end, segments, filter);
+	(track, run_tiles)
 }
 
 fn spanned(a: crate::Tile, b: crate::Tile) -> u32 {

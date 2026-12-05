@@ -36,6 +36,7 @@ fn def(id: &str, logistics: Option<Logistics>, size: Size, ports: Vec<PortDef>) 
 			activation: None,
 			passthrough: None,
 			cache_slots: None,
+			formation_slots: None,
 			sim_only: false,
 			outside_only: false,
 			logistics,
@@ -98,6 +99,7 @@ fn catalog() -> Arc<Catalog> {
 		buildings: BTreeMap::from_iter(buildings),
 		items: BTreeMap::new(),
 		recipes: BTreeMap::new(),
+		formation: None,
 	})
 }
 

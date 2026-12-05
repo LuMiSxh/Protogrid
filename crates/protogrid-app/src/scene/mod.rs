@@ -7,7 +7,7 @@ use std::collections::{BTreeSet, HashMap};
 use protogrid_core::analysis::{Warning, analyze};
 use protogrid_core::catalog::Side;
 use protogrid_core::catalog::{
-	BuildingDef, Catalog, EnvironmentSpec, ItemId, Layer, Logistics, Rarity, RecipeId,
+	BuildingDef, Catalog, EnvironmentSpec, FormationKind, ItemId, Layer, Logistics, Rarity, RecipeId,
 };
 use protogrid_core::{
 	Blueprint, CommentId, Conduit, ConduitId, Facility, FacilityId, Placement, PortPlacement, PortRef, Rect,
@@ -63,6 +63,41 @@ impl Placed {
 const NOTE_CHAR_W: f32 = 7.0;
 const NOTE_LINE_H: f32 = 15.0;
 pub const NOTE_PAD: f32 = 4.0;
+
+/// One array area a forge of luminance projects: its tiles, kind and tier, and whether a contributing
+/// forge has no activation conduit.
+pub struct Array {
+	pub rect: WorldRect,
+	pub kind: FormationKind,
+	pub level: u8,
+	pub stopped: bool,
+}
+
+impl Array {
+	/// The short badge the canvas shows: the kind's letter and tier, and `(stopped)` while unfed.
+	pub fn badge(&self) -> String {
+		let stopped = if self.stopped { " (stopped)" } else { "" };
+		format!("{}{}{stopped}", kind_letter(self.kind), self.level)
+	}
+}
+
+/// The one-letter mark of a formation kind on its array badge.
+fn kind_letter(kind: FormationKind) -> char {
+	match kind {
+		FormationKind::Luminous => 'L',
+		FormationKind::Turbid => 'T',
+		FormationKind::Equilibrium => 'E',
+	}
+}
+
+/// The display name of a formation kind.
+pub fn kind_name(kind: FormationKind) -> &'static str {
+	match kind {
+		FormationKind::Luminous => "Luminous",
+		FormationKind::Turbid => "Turbid",
+		FormationKind::Equilibrium => "Equilibrium",
+	}
+}
 
 /// A comment with the world rectangle its text box covers.
 pub struct Note {
@@ -120,6 +155,8 @@ pub struct Scene {
 	warned_conduits: BTreeSet<ConduitId>,
 	/// Underground pairs as the world centres of their two ports.
 	undergrounds: Vec<[[f32; 2]; 2]>,
+	/// The array areas the sheet's forges project.
+	arrays: Vec<Array>,
 	/// The sheet's total buildable rectangle.
 	bounds: Rect,
 	/// The AIC area inside its margin.
@@ -138,6 +175,7 @@ impl Default for Scene {
 			warned_facilities: BTreeSet::new(),
 			warned_conduits: BTreeSet::new(),
 			undergrounds: Vec::new(),
+			arrays: Vec::new(),
 			bounds: Rect {
 				min: Tile::new(0, 0),
 				w: 0,
@@ -180,7 +218,29 @@ impl Scene {
 			.iter()
 			.map(|(&id, comment)| note(id, comment))
 			.collect();
-		let warnings = analyze(sheet, catalog).warnings;
+		let analysis = analyze(sheet, catalog);
+		let missing_activation: BTreeSet<FacilityId> = analysis
+			.warnings
+			.iter()
+			.filter_map(|warning| match warning {
+				Warning::MissingActivation { facility } => Some(*facility),
+				_ => None,
+			})
+			.collect();
+		let arrays = analysis
+			.arrays
+			.iter()
+			.map(|area| Array {
+				rect: rect_world(area.rect),
+				kind: area.kind,
+				level: area.level,
+				stopped: area
+					.slots
+					.iter()
+					.any(|(facility, _)| missing_activation.contains(facility)),
+			})
+			.collect();
+		let warnings = analysis.warnings;
 		let warned_facilities = warnings.iter().flat_map(facilities_named).collect();
 		let warned_conduits = warnings.iter().filter_map(conduit_named).collect();
 		let buckets = index(&facilities);
@@ -194,6 +254,7 @@ impl Scene {
 			warned_facilities,
 			warned_conduits,
 			undergrounds,
+			arrays,
 			bounds: Rect {
 				min: Tile::new(0, 0),
 				w: i32::from(sheet.w),
@@ -311,6 +372,11 @@ impl Scene {
 	/// Each underground pair as the world centres of its two ports.
 	pub fn undergrounds(&self) -> &[[[f32; 2]; 2]] {
 		&self.undergrounds
+	}
+
+	/// The array areas the sheet's forges project, in tile order.
+	pub fn arrays(&self) -> &[Array] {
+		&self.arrays
 	}
 
 	pub fn get(&self, id: FacilityId) -> Option<&Placed> {

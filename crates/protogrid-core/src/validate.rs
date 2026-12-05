@@ -5,7 +5,8 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::catalog::{
-	BuildingDef, Catalog, Depot, Flow, ItemKind, LIMIT_STEP, Layer, Logistics, RecipeId, Side, Storage,
+	BuildingDef, Catalog, Depot, Flow, FormationKind, ItemKind, LIMIT_STEP, Layer, Logistics, RecipeId, Side,
+	Storage,
 };
 
 use crate::error::{Error, Result};
@@ -87,6 +88,7 @@ impl Sheet {
 		let solid = self.validate_facilities(id, catalog)?;
 		self.validate_conduits(id, catalog, &solid)?;
 		self.validate_undergrounds(catalog)?;
+		self.validate_arrays(id, catalog)?;
 		self.comments
 			.values()
 			.find(|comment| !self.contains(comment.at))
@@ -96,6 +98,54 @@ impl Sheet {
 					tile: comment.at,
 				})
 			})
+	}
+
+	/// The forges' array areas must lie inside the AIC area, cover no facility, and meet other
+	/// areas only by sharing every tile: a partial overlap is as wrong in game as a facility on
+	/// the area. Areas report in tile order, each bounds before blockers.
+	fn validate_arrays(&self, id: SheetId, catalog: &Catalog) -> Result<()> {
+		let areas = crate::formation::areas(self, catalog);
+		for area in &areas {
+			if !self.aic().contains_rect(area.rect) {
+				return Err(Error::ArrayOutOfBounds {
+					sheet: id,
+					facility: area.slots[0].0,
+					slot: area.slots[0].1,
+				});
+			}
+			// A slot's own footprint never covers its area, so the blocker is never a projector
+			// on it; any overlapping facility is a stranger to blame.
+			for (&facility_id, facility) in &self.facilities {
+				let Some(def) = catalog.building(&facility.building) else {
+					continue;
+				};
+				let footprint = Placement {
+					def,
+					at: facility.at,
+					rotation: facility.rotation,
+				}
+				.footprint();
+				if footprint.overlaps(area.rect) {
+					return Err(Error::ArrayBlocked {
+						facility: area.slots[0].0,
+						slot: area.slots[0].1,
+						blocker: facility_id,
+					});
+				}
+			}
+		}
+		for (index, first) in areas.iter().enumerate() {
+			for second in areas.iter().skip(index + 1) {
+				// Areas are grouped by exact rect, so any meeting is a partial one.
+				if first.rect.overlaps(second.rect) {
+					return Err(Error::ArrayOverlap {
+						first: first.slots[0].0,
+						second: second.slots[0].0,
+					});
+				}
+			}
+		}
+		Ok(())
 	}
 
 	/// Returns which facility covers each tile.
@@ -419,9 +469,27 @@ fn validate_settings(
 		environment,
 		storage_mode,
 		port_items,
+		formation,
 	} = &facility.settings;
 	if facility.settings.is_default() {
 		return Ok(());
+	}
+	if !formation.is_empty() {
+		let Some(slots) = def.formation_slots.as_deref() else {
+			return Err(Error::NotAFormationForge(id));
+		};
+		if formation.len() > slots.len() {
+			return Err(Error::UnknownFormationSlot {
+				facility: id,
+				slot: formation.len() - 1,
+			});
+		}
+		if let Some(kind) = formation.iter().find(|&kind| *kind == FormationKind::Equilibrium) {
+			return Err(Error::EquilibriumNotSettable {
+				facility: id,
+				kind: *kind,
+			});
+		}
 	}
 	if *storage_mode == StorageMode::Local && def.storage != Some(Storage::Protocol) {
 		return Err(Error::InvalidStorageMode {

@@ -41,6 +41,20 @@ pub fn view(
 					.child(environment_row(bar.facility, environment, catalog)),
 			);
 	}
+	if let Some(formation) = &bar.formation {
+		let body = formation.slots.iter().fold(
+			col().key("toolbar-formation").padding(8.0).gap(4.0),
+			|body, slot| {
+				let body = body.child(formation_row(bar.facility, slot));
+				if slot.picker_open {
+					body.child(formation_picker(bar.facility, slot))
+				} else {
+					body
+				}
+			},
+		);
+		card = card.child(ui::separator()).child(body);
+	}
 	let list_h = fitted_list_height(bar, list_height(bar, expanded));
 	if bar.recipe_picker_open {
 		card = card.child(recipe_picker(bar, catalog, sprites, list_h));
@@ -186,8 +200,19 @@ fn chrome_height(bar: &Toolbar, expanded: bool) -> f32 {
 	} else {
 		0.0
 	};
+	let formation = formation_height(bar);
 	let storage = if bar.storage.is_some() { ROW } else { 0.0 };
-	HEIGHT + limits + environment + storage + rule + details + sim_height(bar)
+	HEIGHT + limits + environment + formation + storage + rule + details + sim_height(bar)
+}
+
+/// The array rows of a forge, and the two choices of each slot whose picker is open.
+fn formation_height(bar: &Toolbar) -> f32 {
+	let Some(formation) = &bar.formation else {
+		return 0.0;
+	};
+	let rows = formation.slots.len() as f32 * ROW;
+	let open = formation.slots.iter().filter(|slot| slot.picker_open).count() as f32;
+	SEPARATOR + DETAILS_PADDING + rows + open * 2.0 * LIST_ROW_H
 }
 
 /// The Simulate section: a rule, padding, the status line, the primed row and, for a source, its
@@ -441,6 +466,62 @@ fn environment_row(facility: FacilityId, environment: &EnvironmentCard, catalog:
 				tx.focus_when_shown("toolbar-item-search", false);
 			}),
 		)
+}
+
+/// One array slot of a forge: its side after rotation, its current kind, and the picker button.
+fn formation_row(facility: FacilityId, slot: &FormationSlot) -> El {
+	let number = slot.slot;
+	row()
+		.key(format!("toolbar-formation-{number}"))
+		.h(ROW)
+		.gap(6.0)
+		.center_y()
+		.child(ui::label(format!("Array {} ({})", number + 1, slot.side)))
+		.child(ui::spacer())
+		.child(ui::dim(crate::scene::kind_name(slot.kind)))
+		.child(
+			ui::chip(
+				&format!("toolbar-formation-{number}-open"),
+				if slot.picker_open { "Close" } else { "Change" },
+				slot.picker_open,
+			)
+			.on_press(move |s: &mut State| {
+				s.editor.handle(Event::Command(Command::OpenFormationPicker {
+					facility,
+					slot: number,
+				}));
+			}),
+		)
+}
+
+/// The two settable kinds of one array slot; Equilibrium emerges from a stack and is not offered.
+fn formation_picker(facility: FacilityId, slot: &FormationSlot) -> El {
+	let number = slot.slot;
+	let choice = |kind: FormationKind| {
+		let key = format!("toolbar-formation-{number}-{}", kind_slug(kind));
+		picker_row(&key, ui::label(crate::scene::kind_name(kind)), slot.kind == kind).on_press(
+			move |s: &mut State| {
+				s.editor.handle(Event::Command(Command::SetFormationKind {
+					facility,
+					slot: number,
+					kind,
+				}));
+			},
+		)
+	};
+	ui::matte(ui::radius::SM).child(
+		col()
+			.key(format!("toolbar-formation-{number}-picker"))
+			.children([choice(FormationKind::Luminous), choice(FormationKind::Turbid)]),
+	)
+}
+
+fn kind_slug(kind: FormationKind) -> &'static str {
+	match kind {
+		FormationKind::Luminous => "luminous",
+		FormationKind::Turbid => "turbid",
+		FormationKind::Equilibrium => "equilibrium",
+	}
 }
 
 /// The rate of a source with buttons that change it by a step, or clear it.

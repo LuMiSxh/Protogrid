@@ -246,6 +246,15 @@ impl Unit {
 		counts
 	}
 
+	/// Whether the facility's dedicated activation input, if it has one, is currently met: a forge
+	/// of luminance runs its arrays only while it is.
+	pub(super) fn activation_ready(&self, now: u64) -> bool {
+		let Kind::Machine { activation, .. } = &self.kind else {
+			return true;
+		};
+		activation.as_ref().is_none_or(|state| state.ready(now))
+	}
+
 	/// The gas this unit actively disperses, if it is an environment provider that has received enough.
 	pub(super) fn environment(&mut self, now: u64) -> Option<&ItemId> {
 		let Kind::Environment { spec, state } = &mut self.kind else {

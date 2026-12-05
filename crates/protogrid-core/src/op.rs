@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::catalog::{BuildingId, Catalog, ItemId, Layer, RecipeId};
+use crate::catalog::{BuildingId, Catalog, FormationKind, ItemId, Layer, RecipeId};
 use serde::{Deserialize, Serialize};
 
 use crate::clip::{Clip, id_set};
@@ -117,6 +117,14 @@ pub enum Op {
 		port: usize,
 		#[serde(default)]
 		item: Option<ItemId>,
+	},
+	/// Sets the array kind one slot of a forge of luminance projects; the slot must exist and only
+	/// the Luminous or Turbid kind may be set, because an Equilibrium array only emerges where one
+	/// of each stacks on the same tiles.
+	SetFormationKind {
+		facility: FacilityId,
+		slot: u8,
+		kind: FormationKind,
 	},
 	/// Sets how fast a source facility delivers its item in the simulation, in items per minute; `None` or 0
 	/// removes it. The facility must be a source whose data gives no rate (validation applies
@@ -352,6 +360,30 @@ impl Op {
 					Some(item) => placed.settings.port_items.insert(*port, item.clone()),
 					None => placed.settings.port_items.remove(port),
 				};
+			}
+			Self::SetFormationKind { facility, slot, kind } => {
+				let found = bp
+					.sheets
+					.values_mut()
+					.find_map(|sheet| sheet.facilities.get_mut(facility));
+				let placed = found.ok_or(Error::UnknownFacility(*facility))?;
+				// The slot is checked here, not only in validation, so a far-off index cannot grow
+				// the kind list before validation sees it.
+				let slots = catalog
+					.building(&placed.building)
+					.and_then(|def| def.formation_slots.as_deref())
+					.ok_or(Error::NotAFormationForge(*facility))?;
+				if usize::from(*slot) >= slots.len() {
+					return Err(Error::UnknownFormationSlot {
+						facility: *facility,
+						slot: usize::from(*slot),
+					});
+				}
+				let kinds = &mut placed.settings.formation;
+				while kinds.len() <= usize::from(*slot) {
+					kinds.push(FormationKind::Luminous);
+				}
+				kinds[usize::from(*slot)] = *kind;
 			}
 			Self::SetSupply { item, rate } => {
 				if let Some(rate) = rate.filter(|rate| !rate.is_finite() || *rate < 0.0) {

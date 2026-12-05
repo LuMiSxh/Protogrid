@@ -10,6 +10,7 @@ use serde::Serialize;
 
 use crate::calc::{Rates, sheet_throughput};
 use crate::catalog::{BuildingDef, Catalog, Flow, ItemId, Layer, Logistics, RecipeDef, Side};
+use crate::formation::ArrayArea;
 use crate::geometry::{Placement, PortPlacement, Rect, Tile};
 use crate::model::{Conduit, ConduitEnd, ConduitId, Facility, FacilityId, PortRef, Sheet};
 use crate::power::{PowerReport, power_report};
@@ -53,6 +54,8 @@ pub struct Analysis {
 	/// Items per minute the sheet makes beyond what it uses; negative where it draws one from outside.
 	pub net: Rates,
 	pub layout: Layout,
+	/// Every array area the forges of luminance project, in tile order.
+	pub arrays: Vec<ArrayArea>,
 }
 
 /// How compact a sheet is. Counts are tiles, except `facilities` and `bridges`.
@@ -97,6 +100,7 @@ pub fn analyze(sheet: &Sheet, catalog: &Catalog) -> Analysis {
 		warnings,
 		net: sheet_throughput(sheet, catalog).net(),
 		layout: layout(sheet, catalog),
+		arrays: crate::formation::areas(sheet, catalog),
 	}
 }
 

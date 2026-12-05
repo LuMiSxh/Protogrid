@@ -358,7 +358,9 @@ fn role_of(
 	}
 	let recipes: Vec<&crate::catalog::RecipeDef> =
 		facility.recipes().filter_map(|id| catalog.recipe(id)).collect();
-	if !recipes.is_empty() {
+	// A forge of luminance is a machine even with no recipe: its arrays run on the activation
+	// input alone.
+	if !recipes.is_empty() || def.formation_slots.is_some() {
 		let machines = recipes
 			.into_iter()
 			.map(|recipe| {

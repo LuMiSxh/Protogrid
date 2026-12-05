@@ -168,6 +168,13 @@ impl Editor {
 			Command::OpenEnvironmentPicker { facility } => {
 				self.picker = Some(Picker::Environment { facility });
 			}
+			Command::OpenFormationPicker { facility, slot } => {
+				self.picker = Some(Picker::Formation { facility, slot });
+			}
+			Command::SetFormationKind { facility, slot, kind } => {
+				self.picker = None;
+				self.apply(Op::SetFormationKind { facility, slot, kind });
+			}
 			Command::ChoosePickerItem { item } => self.choose_picker_item(item),
 			Command::ToggleSimulate => {
 				self.ticks = match self.ticks {
@@ -300,7 +307,7 @@ impl Editor {
 					self.command(Command::TickReset);
 				}
 			}
-			Some(Picker::Recipe { .. }) | None => {}
+			Some(Picker::Recipe { .. }) | Some(Picker::Formation { .. }) | None => {}
 		}
 	}
 

@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use protogrid_core::catalog::{BuildingId, ItemId, Layer, RecipeId};
+use protogrid_core::catalog::{BuildingId, FormationKind, ItemId, Layer, RecipeId};
 use protogrid_core::{FacilityId, Settings, StorageMode, Tile};
 
 use crate::ticks::Speed;
@@ -41,6 +41,8 @@ pub enum Overlay {
 	Underground,
 	/// The square gas environments projected by Gas Dispersing Units.
 	Gas,
+	/// The array areas forges of luminance project, with their kind and tier.
+	Arrays,
 	/// Belts and the units that sit on them: belt bridges, splitters, convergers and control ports.
 	Belts,
 	/// Pipes and the units that sit on them: pipe bridges, splitters, convergers and control ports.
@@ -127,6 +129,17 @@ pub enum Command {
 	/// Opens the gas picker for the environment a facility is simulated inside.
 	OpenEnvironmentPicker {
 		facility: FacilityId,
+	},
+	/// Opens the array-kind picker of one formation slot on a forge of luminance.
+	OpenFormationPicker {
+		facility: FacilityId,
+		slot: u8,
+	},
+	/// Sets the array kind one formation slot of a forge of luminance projects.
+	SetFormationKind {
+		facility: FacilityId,
+		slot: u8,
+		kind: FormationKind,
 	},
 	/// Picks `item` in whichever item picker is open, or clears it with `None`.
 	ChoosePickerItem {

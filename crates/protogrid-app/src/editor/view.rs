@@ -193,6 +193,14 @@ impl Editor {
 		}
 	}
 
+	/// The facility and slot whose array kind the open picker sets, if any.
+	pub fn formation_picker(&self) -> Option<(FacilityId, u8)> {
+		match self.picker {
+			Some(Picker::Formation { facility, slot }) => Some((facility, slot)),
+			_ => None,
+		}
+	}
+
 	/// The tick simulation, while Simulate mode is on.
 	pub fn ticks(&self) -> Option<&TickRun> {
 		self.ticks.as_ref()

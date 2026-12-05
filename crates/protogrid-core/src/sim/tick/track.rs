@@ -96,6 +96,41 @@ impl Track {
 		self.items.iter()
 	}
 
+	/// How many items in `from..to` one pulse of an array could convert.
+	pub(super) fn count_convertible(&self, from: i32, to: i32, converts: &BTreeMap<ItemId, ItemId>) -> usize {
+		self.items
+			.iter()
+			.filter(|carried| {
+				within(carried.at, from, to, self.length) && converts.contains_key(&carried.item)
+			})
+			.count()
+	}
+
+	/// Converts up to `budget` items in `from..to`, the one nearest the far end first, and reports
+	/// each `(from, to)` item swap.
+	pub(super) fn convert_inside(
+		&mut self,
+		from: i32,
+		to: i32,
+		converts: &BTreeMap<ItemId, ItemId>,
+		mut budget: u32,
+	) -> Vec<(ItemId, ItemId)> {
+		let mut swaps = Vec::new();
+		for carried in &mut self.items {
+			if budget == 0 {
+				break;
+			}
+			if !within(carried.at, from, to, self.length) {
+				continue;
+			}
+			if let Some(converted) = converts.get(&carried.item).cloned() {
+				budget -= 1;
+				swaps.push((std::mem::replace(&mut carried.item, converted.clone()), converted));
+			}
+		}
+		swaps
+	}
+
 	/// The conduit that holds position `at`, and where that conduit starts.
 	pub(super) fn segment_at(&self, at: i32) -> Option<Segment> {
 		self.segments
@@ -158,6 +193,13 @@ impl Track {
 			self.items.push_back(item);
 		}
 	}
+}
+
+/// Whether run position `at` lies in `from..to`: one tile's worth of units each, except that the
+/// head parked at the run's far end counts as the last tile, so a belt that dead-ends inside an
+/// array still converts its front item.
+fn within(at: i32, from: i32, to: i32, length: i32) -> bool {
+	(at >= from && at < to) || (to == length && at == length)
 }
 
 /// Where a facility's next hand-out to an output starts on each layer. A belt and a pipe output

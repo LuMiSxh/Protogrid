@@ -10,7 +10,9 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use flate2::Compression;
 use flate2::read::DeflateDecoder;
 use flate2::write::DeflateEncoder;
-use protogrid_core::catalog::{BuildingDef, BuildingId, Catalog, Depot, ItemId, RecipeId, Side};
+use protogrid_core::catalog::{
+	BuildingDef, BuildingId, Catalog, Depot, FormationKind, ItemId, RecipeId, Side,
+};
 use protogrid_core::codec::{self, APP_VERSION, CodecError, SHARE_VERSION};
 use protogrid_core::sim::Prime;
 use protogrid_core::{
@@ -221,6 +223,31 @@ fn a_share_code_round_trips_the_whole_document() {
 	let code = codec::encode(&document).expect("the document encodes");
 	assert!(code.starts_with("protogrid."));
 	assert_eq!(codec::decode(&code).expect("the code reads back"), document);
+}
+
+#[test]
+fn a_share_code_round_trips_a_forges_array_kinds() {
+	let (mut session, sheet) = session();
+	let forge = place(&mut session, sheet, "magic_spawner_2", (10, 15));
+	let set = Op::SetFormationKind {
+		facility: forge,
+		slot: 1,
+		kind: FormationKind::Turbid,
+	};
+	session.call(Origin::User, set).expect("set formation kind");
+	let document = session.document();
+
+	let code = codec::encode(&document).expect("the document encodes");
+	let back = codec::decode(&code).expect("the code reads back");
+	assert_eq!(back, document);
+	let (_, placed) = back
+		.blueprint
+		.facility(forge)
+		.expect("the forge survives the code");
+	assert_eq!(
+		placed.settings.formation,
+		[FormationKind::Luminous, FormationKind::Turbid]
+	);
 }
 
 #[test]

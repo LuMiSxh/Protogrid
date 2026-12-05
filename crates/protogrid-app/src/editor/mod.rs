@@ -328,7 +328,7 @@ pub struct Editor {
 	keymap: Keymap,
 	clipboard: Option<Clip>,
 	error: Option<ErrorInfo>,
-	/// The layers and overlays the canvas shows; the four layers start shown.
+	/// The layers and overlays the canvas shows; the layers start shown.
 	shown: BTreeSet<Overlay>,
 	/// The dropdown of the facility toolbar that is open.
 	picker: Option<Picker>,
@@ -356,6 +356,11 @@ enum Picker {
 	/// The gas environment around a facility in the simulation.
 	Environment {
 		facility: FacilityId,
+	},
+	/// The array kind of one formation slot on a forge of luminance.
+	Formation {
+		facility: FacilityId,
+		slot: u8,
 	},
 }
 
@@ -489,6 +494,7 @@ impl Editor {
 			shown: [
 				Overlay::Underground,
 				Overlay::Gas,
+				Overlay::Arrays,
 				Overlay::Belts,
 				Overlay::Facilities,
 				Overlay::Pipes,

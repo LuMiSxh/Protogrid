@@ -112,7 +112,8 @@ impl Rotation {
 		}
 	}
 
-	fn extent(self, size: Size) -> (i32, i32) {
+	/// The footprint's `(width, height)` after this rotation: the two swap on a quarter turn.
+	pub fn extent(self, size: Size) -> (i32, i32) {
 		let (w, h) = (i32::from(size.w), i32::from(size.h));
 		match self {
 			Self::Deg0 | Self::Deg180 => (w, h),
@@ -130,7 +131,7 @@ const fn turn_clockwise(side: Side) -> Side {
 	}
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct Rect {
 	pub min: Tile,
 	pub w: i32,
@@ -165,6 +166,14 @@ impl Rect {
 			&& other.min.x < self.min.x + self.w
 			&& self.min.y < other.min.y + other.h
 			&& other.min.y < self.min.y + self.h
+	}
+
+	/// Whether `tile` lies inside the rectangle.
+	pub fn contains(self, tile: Tile) -> bool {
+		tile.x >= self.min.x
+			&& tile.x < self.min.x + self.w
+			&& tile.y >= self.min.y
+			&& tile.y < self.min.y + self.h
 	}
 }
 

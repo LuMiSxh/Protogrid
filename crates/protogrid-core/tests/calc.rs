@@ -381,7 +381,9 @@ fn a_deep_chain_runs_from_base_materials_through_a_seed_loop() {
 			.collect::<Vec<_>>(),
 		[
 			("tools_proc_battery_6_1", 10),
-			("formation_magic_heng_item_xiranite_enr_heng_1", 50),
+			// A forge turns five per craft now, so the same 300 Equiranite a minute takes a tenth
+			// of the machines the one-a-craft game recipe needed.
+			("formation_magic_heng_item_xiranite_enr_heng_1", 10),
 			("thickener_originium_enr_powder_1", 40),
 			("grinder_originium_powder_1", 80),
 			("grinder_plant_moss_powder_3_1", 14),
@@ -392,7 +394,8 @@ fn a_deep_chain_runs_from_base_materials_through_a_seed_loop() {
 	);
 	assert_close(
 		&result.raw_inputs,
-		&rates(&[("item_gas_xiranite", 300.0), ("item_originium_ore", 2400.0)]),
+		// Ten forges sip six Xiragen a minute each, on top of the 300 the transmuter takes.
+		&rates(&[("item_gas_xiranite", 360.0), ("item_originium_ore", 2400.0)]),
 	);
 	assert_eq!(result.seeded, BTreeSet::from([item("item_plant_moss_seed_3")]));
 }

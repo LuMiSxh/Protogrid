@@ -12,6 +12,7 @@ pub mod codec;
 mod conduit;
 mod document;
 mod error;
+pub mod formation;
 mod geometry;
 mod model;
 mod op;

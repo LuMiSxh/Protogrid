@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Building behaviour that AKEData does not carry: environments, activation inputs, cache slots,
-//! passthrough and the recipes that need a gaseous environment.
+//! passthrough, formation arrays and the recipes that need a gaseous environment.
 //!
-//! The values come from the public wiki snapshot aefo pins (2026-08-01). AKEData's `gasEnv` only
-//! names the environment class (1 is Stable, 3 is Acrid), never the gas, so the recipe mapping is by
-//! recipe id here.
+//! The values come from the public wiki snapshot aefo pins (2026-08-01), except the formation
+//! facts, which come from the gameheads.gg capture in `research/gameheads` (pinned with the
+//! ver1.7 site data) and a check of the game itself. AKEData's `gasEnv` only names the environment
+//! class (1 is Stable, 3 is Acrid), never the gas, so the recipe mapping is by recipe id here.
+
+use std::collections::BTreeMap;
 
 use protogrid_core::catalog::{
-	Activation, BuildingId, CacheSlots, EnvironmentSpec, ItemId, Layer, Passthrough,
+	Activation, BuildingId, CacheSlots, EnvironmentSpec, Formation, FormationKind, FormationKindRule, ItemId,
+	ItemStack, Layer, Passthrough, RecipeDef, Side,
 };
 
 /// Inergen, Xiragen, Aquagen, Acridgen and Heavy Xiragen.
@@ -34,10 +38,13 @@ pub(super) fn environment_of(id: &str) -> Option<EnvironmentSpec> {
 }
 
 /// A dedicated catalyst input: the transmuting units need one special gas, apart from their recipe.
+/// The forges of luminance take 6 Xiragen a minute to run, whatever arrays they project: checked
+/// in game, both the single and the Bipolar forge.
 pub(super) fn activation_of(id: &str) -> Option<Activation> {
 	let (items, port) = match id {
 		"transmuter_1" => (vec![ItemId("item_liquid_xiranite".to_owned())], 2),
 		"transmuter_2" => (vec![ItemId("item_gas_xiranite".to_owned())], 2),
+		"magic_spawner_1" | "magic_spawner_2" => (vec![ItemId("item_gas_xiranite".to_owned())], 0),
 		_ => return None,
 	};
 	Some(Activation {
@@ -45,6 +52,102 @@ pub(super) fn activation_of(id: &str) -> Option<Activation> {
 		items,
 		min_rate: 6,
 	})
+}
+
+/// The sides each forge of luminance projects an array area on, one slot each: the Forge one, the
+/// Bipolar Forge one north and one east, each slot's kind set on its own. From the gameheads
+/// capture; the slot count and the per-slot kind choice are confirmed in game.
+pub(super) fn formation_slots_of(id: &str) -> Option<Vec<Side>> {
+	let slots = match id {
+		"magic_spawner_1" => vec![Side::North],
+		"magic_spawner_2" => vec![Side::North, Side::East],
+		_ => return None,
+	};
+	Some(slots)
+}
+
+/// The formation rules as the gameheads capture models them. An area is a 5x5 square 4 tiles off
+/// the forge's edge; a belt item inside gets one 10-second pulse, and `survives` is the share
+/// still unconverted after a pulse at each level, its length capping the level. Stacking a
+/// Luminous and a Turbid area makes an Equilibrium one.
+pub(super) fn formation() -> Option<Formation> {
+	let converts = |xiranite: &str, copper: &str| {
+		BTreeMap::from([
+			(
+				ItemId("item_xiranite_powder".to_owned()),
+				ItemId(xiranite.to_owned()),
+			),
+			(ItemId("item_copper_nugget".to_owned()), ItemId(copper.to_owned())),
+		])
+	};
+	let mut kinds = BTreeMap::new();
+	kinds.insert(
+		FormationKind::Luminous,
+		FormationKindRule {
+			converts: converts("item_xiranite_ming", "item_copper_ming"),
+			survives: [0.8, 0.6, 0.4, 0.0].to_vec(),
+		},
+	);
+	kinds.insert(
+		FormationKind::Turbid,
+		FormationKindRule {
+			converts: converts("item_xiranite_hui", "item_copper_hui"),
+			survives: [0.8, 0.6, 0.4, 0.0].to_vec(),
+		},
+	);
+	kinds.insert(
+		FormationKind::Equilibrium,
+		FormationKindRule {
+			converts: converts("item_xiranite_enr_heng", "item_copper_enr_heng"),
+			survives: [0.6, 0.2].to_vec(),
+		},
+	);
+	Some(Formation {
+		gap: 4,
+		size: 5,
+		pulse_seconds: 10,
+		kinds,
+	})
+}
+
+/// The per-level formation crafts the game lists beside the level-1 one; only the level-1 id
+/// stays, because the level lives in the survival table, not in recipes.
+pub(super) fn drops_formation_recipe(id: &str) -> bool {
+	id.starts_with("formation_magic_") && !id.ends_with("_1")
+}
+
+/// The calculator-facing shape of a level-1 formation craft, as gameheads models it: the Forge of
+/// Luminance runs it, five of the base item and a steady Xiragen input make five of the converted
+/// one. The items stay AKEData's; only the machine and the amounts follow gameheads. Every other
+/// craft passes through unchanged.
+pub(super) fn formation_recipe_of(id: &str, mut def: RecipeDef) -> RecipeDef {
+	if !id.starts_with("formation_magic_") || !id.ends_with("_1") {
+		return def;
+	}
+	let Some(base) = def.inputs.first().cloned() else {
+		return def;
+	};
+	let Some(converted) = def.outputs.first().cloned() else {
+		return def;
+	};
+	def.building = BuildingId("magic_spawner_1".to_owned());
+	def.inputs = [
+		ItemStack {
+			item: base.item,
+			count: 5,
+		},
+		ItemStack {
+			item: ItemId("item_gas_xiranite".to_owned()),
+			count: 1,
+		},
+	]
+	.to_vec();
+	def.outputs = [ItemStack {
+		item: converted.item,
+		count: 5,
+	}]
+	.to_vec();
+	def
 }
 
 /// Both crucibles forward one solid and up to two fluids they do not react.

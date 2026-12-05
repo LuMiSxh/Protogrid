@@ -47,6 +47,7 @@ fn building(id: &str, w: u8, h: u8, ports: Vec<PortDef>) -> (BuildingId, Buildin
 			activation: None,
 			passthrough: None,
 			cache_slots: None,
+			formation_slots: None,
 			sim_only: false,
 			outside_only: false,
 			logistics: None,
@@ -86,6 +87,7 @@ fn catalog() -> Arc<Catalog> {
 		buildings: BTreeMap::from(buildings),
 		items: BTreeMap::new(),
 		recipes: BTreeMap::from([(crush.id.clone(), crush)]),
+		formation: None,
 	})
 }
 

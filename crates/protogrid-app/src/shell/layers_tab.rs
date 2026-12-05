@@ -11,10 +11,11 @@ use crate::layers::layer_color;
 use crate::ui::icons;
 use crate::ui::{self, LABEL, colors, radius};
 
-/// The seven rows, bottom to top: the canvas layers, then the two overlays above them.
-const ROWS: [(Overlay, &str, Option<Layer>); 7] = [
+/// The eight rows, bottom to top: the canvas layers, then the overlays above them.
+const ROWS: [(Overlay, &str, Option<Layer>); 8] = [
 	(Overlay::Underground, "Underground", None),
 	(Overlay::Gas, "Gas", None),
+	(Overlay::Arrays, "Arrays", None),
 	(Overlay::Belts, "Belts", Some(Layer::Belt)),
 	(Overlay::Pipes, "Pipes", Some(Layer::Pipe)),
 	(Overlay::Facilities, "Facilities", None),

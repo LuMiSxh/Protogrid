@@ -1148,7 +1148,17 @@
       "power_draw": 0,
       "power_supply": 0,
       "power_reach": 0,
-      "outside_only": false
+      "outside_only": false,
+      "activation": {
+        "port": 0,
+        "items": [
+          "item_gas_xiranite"
+        ],
+        "min_rate": 6
+      },
+      "formation_slots": [
+        "North"
+      ]
     },
     "magic_spawner_2": {
       "id": "magic_spawner_2",
@@ -1169,7 +1179,18 @@
       "power_draw": 0,
       "power_supply": 0,
       "power_reach": 0,
-      "outside_only": false
+      "outside_only": false,
+      "activation": {
+        "port": 0,
+        "items": [
+          "item_gas_xiranite"
+        ],
+        "min_rate": 6
+      },
+      "formation_slots": [
+        "North",
+        "East"
+      ]
     },
     "miner_1": {
       "id": "miner_1",
@@ -11820,340 +11841,126 @@
     },
     "formation_magic_heng_item_copper_enr_heng_1": {
       "id": "formation_magic_heng_item_copper_enr_heng_1",
-      "building": "magic_balancer_1",
+      "building": "magic_spawner_1",
       "inputs": [
         {
           "item": "item_copper_nugget",
+          "count": 5
+        },
+        {
+          "item": "item_gas_xiranite",
           "count": 1
         }
       ],
       "outputs": [
         {
           "item": "item_copper_enr_heng",
-          "count": 1
-        }
-      ],
-      "duration_seconds": 10.0
-    },
-    "formation_magic_heng_item_copper_enr_heng_2": {
-      "id": "formation_magic_heng_item_copper_enr_heng_2",
-      "building": "magic_balancer_1",
-      "inputs": [
-        {
-          "item": "item_copper_nugget",
-          "count": 1
-        }
-      ],
-      "outputs": [
-        {
-          "item": "item_copper_enr_heng",
-          "count": 1
+          "count": 5
         }
       ],
       "duration_seconds": 10.0
     },
     "formation_magic_heng_item_xiranite_enr_heng_1": {
       "id": "formation_magic_heng_item_xiranite_enr_heng_1",
-      "building": "magic_balancer_1",
+      "building": "magic_spawner_1",
       "inputs": [
         {
           "item": "item_xiranite_powder",
+          "count": 5
+        },
+        {
+          "item": "item_gas_xiranite",
           "count": 1
         }
       ],
       "outputs": [
         {
           "item": "item_xiranite_enr_heng",
-          "count": 1
-        }
-      ],
-      "duration_seconds": 10.0
-    },
-    "formation_magic_heng_item_xiranite_enr_heng_2": {
-      "id": "formation_magic_heng_item_xiranite_enr_heng_2",
-      "building": "magic_balancer_1",
-      "inputs": [
-        {
-          "item": "item_xiranite_powder",
-          "count": 1
-        }
-      ],
-      "outputs": [
-        {
-          "item": "item_xiranite_enr_heng",
-          "count": 1
+          "count": 5
         }
       ],
       "duration_seconds": 10.0
     },
     "formation_magic_hui_item_copper_hui_1": {
       "id": "formation_magic_hui_item_copper_hui_1",
-      "building": "magic_balancer_1",
+      "building": "magic_spawner_1",
       "inputs": [
         {
           "item": "item_copper_nugget",
+          "count": 5
+        },
+        {
+          "item": "item_gas_xiranite",
           "count": 1
         }
       ],
       "outputs": [
         {
           "item": "item_copper_hui",
-          "count": 1
-        }
-      ],
-      "duration_seconds": 10.0
-    },
-    "formation_magic_hui_item_copper_hui_2": {
-      "id": "formation_magic_hui_item_copper_hui_2",
-      "building": "magic_balancer_1",
-      "inputs": [
-        {
-          "item": "item_copper_nugget",
-          "count": 1
-        }
-      ],
-      "outputs": [
-        {
-          "item": "item_copper_hui",
-          "count": 1
-        }
-      ],
-      "duration_seconds": 10.0
-    },
-    "formation_magic_hui_item_copper_hui_3": {
-      "id": "formation_magic_hui_item_copper_hui_3",
-      "building": "magic_balancer_1",
-      "inputs": [
-        {
-          "item": "item_copper_nugget",
-          "count": 1
-        }
-      ],
-      "outputs": [
-        {
-          "item": "item_copper_hui",
-          "count": 1
-        }
-      ],
-      "duration_seconds": 10.0
-    },
-    "formation_magic_hui_item_copper_hui_4": {
-      "id": "formation_magic_hui_item_copper_hui_4",
-      "building": "magic_balancer_1",
-      "inputs": [
-        {
-          "item": "item_copper_nugget",
-          "count": 1
-        }
-      ],
-      "outputs": [
-        {
-          "item": "item_copper_hui",
-          "count": 1
+          "count": 5
         }
       ],
       "duration_seconds": 10.0
     },
     "formation_magic_hui_item_xiranite_hui_1": {
       "id": "formation_magic_hui_item_xiranite_hui_1",
-      "building": "magic_balancer_1",
+      "building": "magic_spawner_1",
       "inputs": [
         {
           "item": "item_xiranite_powder",
+          "count": 5
+        },
+        {
+          "item": "item_gas_xiranite",
           "count": 1
         }
       ],
       "outputs": [
         {
           "item": "item_xiranite_hui",
-          "count": 1
-        }
-      ],
-      "duration_seconds": 10.0
-    },
-    "formation_magic_hui_item_xiranite_hui_2": {
-      "id": "formation_magic_hui_item_xiranite_hui_2",
-      "building": "magic_balancer_1",
-      "inputs": [
-        {
-          "item": "item_xiranite_powder",
-          "count": 1
-        }
-      ],
-      "outputs": [
-        {
-          "item": "item_xiranite_hui",
-          "count": 1
-        }
-      ],
-      "duration_seconds": 10.0
-    },
-    "formation_magic_hui_item_xiranite_hui_3": {
-      "id": "formation_magic_hui_item_xiranite_hui_3",
-      "building": "magic_balancer_1",
-      "inputs": [
-        {
-          "item": "item_xiranite_powder",
-          "count": 1
-        }
-      ],
-      "outputs": [
-        {
-          "item": "item_xiranite_hui",
-          "count": 1
-        }
-      ],
-      "duration_seconds": 10.0
-    },
-    "formation_magic_hui_item_xiranite_hui_4": {
-      "id": "formation_magic_hui_item_xiranite_hui_4",
-      "building": "magic_balancer_1",
-      "inputs": [
-        {
-          "item": "item_xiranite_powder",
-          "count": 1
-        }
-      ],
-      "outputs": [
-        {
-          "item": "item_xiranite_hui",
-          "count": 1
+          "count": 5
         }
       ],
       "duration_seconds": 10.0
     },
     "formation_magic_ming_item_copper_ming_1": {
       "id": "formation_magic_ming_item_copper_ming_1",
-      "building": "magic_balancer_1",
+      "building": "magic_spawner_1",
       "inputs": [
         {
           "item": "item_copper_nugget",
+          "count": 5
+        },
+        {
+          "item": "item_gas_xiranite",
           "count": 1
         }
       ],
       "outputs": [
         {
           "item": "item_copper_ming",
-          "count": 1
-        }
-      ],
-      "duration_seconds": 10.0
-    },
-    "formation_magic_ming_item_copper_ming_2": {
-      "id": "formation_magic_ming_item_copper_ming_2",
-      "building": "magic_balancer_1",
-      "inputs": [
-        {
-          "item": "item_copper_nugget",
-          "count": 1
-        }
-      ],
-      "outputs": [
-        {
-          "item": "item_copper_ming",
-          "count": 1
-        }
-      ],
-      "duration_seconds": 10.0
-    },
-    "formation_magic_ming_item_copper_ming_3": {
-      "id": "formation_magic_ming_item_copper_ming_3",
-      "building": "magic_balancer_1",
-      "inputs": [
-        {
-          "item": "item_copper_nugget",
-          "count": 1
-        }
-      ],
-      "outputs": [
-        {
-          "item": "item_copper_ming",
-          "count": 1
-        }
-      ],
-      "duration_seconds": 10.0
-    },
-    "formation_magic_ming_item_copper_ming_4": {
-      "id": "formation_magic_ming_item_copper_ming_4",
-      "building": "magic_balancer_1",
-      "inputs": [
-        {
-          "item": "item_copper_nugget",
-          "count": 1
-        }
-      ],
-      "outputs": [
-        {
-          "item": "item_copper_ming",
-          "count": 1
+          "count": 5
         }
       ],
       "duration_seconds": 10.0
     },
     "formation_magic_ming_item_xiranite_ming_1": {
       "id": "formation_magic_ming_item_xiranite_ming_1",
-      "building": "magic_balancer_1",
+      "building": "magic_spawner_1",
       "inputs": [
         {
           "item": "item_xiranite_powder",
+          "count": 5
+        },
+        {
+          "item": "item_gas_xiranite",
           "count": 1
         }
       ],
       "outputs": [
         {
           "item": "item_xiranite_ming",
-          "count": 1
-        }
-      ],
-      "duration_seconds": 10.0
-    },
-    "formation_magic_ming_item_xiranite_ming_2": {
-      "id": "formation_magic_ming_item_xiranite_ming_2",
-      "building": "magic_balancer_1",
-      "inputs": [
-        {
-          "item": "item_xiranite_powder",
-          "count": 1
-        }
-      ],
-      "outputs": [
-        {
-          "item": "item_xiranite_ming",
-          "count": 1
-        }
-      ],
-      "duration_seconds": 10.0
-    },
-    "formation_magic_ming_item_xiranite_ming_3": {
-      "id": "formation_magic_ming_item_xiranite_ming_3",
-      "building": "magic_balancer_1",
-      "inputs": [
-        {
-          "item": "item_xiranite_powder",
-          "count": 1
-        }
-      ],
-      "outputs": [
-        {
-          "item": "item_xiranite_ming",
-          "count": 1
-        }
-      ],
-      "duration_seconds": 10.0
-    },
-    "formation_magic_ming_item_xiranite_ming_4": {
-      "id": "formation_magic_ming_item_xiranite_ming_4",
-      "building": "magic_balancer_1",
-      "inputs": [
-        {
-          "item": "item_xiranite_powder",
-          "count": 1
-        }
-      ],
-      "outputs": [
-        {
-          "item": "item_xiranite_ming",
-          "count": 1
+          "count": 5
         }
       ],
       "duration_seconds": 10.0
@@ -15694,6 +15501,47 @@
       ],
       "required_environment": "item_gas_inert",
       "duration_seconds": 2.0
+    }
+  },
+  "formation": {
+    "gap": 4,
+    "size": 5,
+    "pulse_seconds": 10,
+    "kinds": {
+      "luminous": {
+        "converts": {
+          "item_copper_nugget": "item_copper_ming",
+          "item_xiranite_powder": "item_xiranite_ming"
+        },
+        "survives": [
+          0.8,
+          0.6,
+          0.4,
+          0.0
+        ]
+      },
+      "turbid": {
+        "converts": {
+          "item_copper_nugget": "item_copper_hui",
+          "item_xiranite_powder": "item_xiranite_hui"
+        },
+        "survives": [
+          0.8,
+          0.6,
+          0.4,
+          0.0
+        ]
+      },
+      "equilibrium": {
+        "converts": {
+          "item_copper_nugget": "item_copper_enr_heng",
+          "item_xiranite_powder": "item_xiranite_enr_heng"
+        },
+        "survives": [
+          0.6,
+          0.2
+        ]
+      }
     }
   }
 }

@@ -35,6 +35,7 @@ fn catalog() -> Catalog {
 		buildings: BTreeMap::new(),
 		items: defs.into_iter().map(|def| (def.id.clone(), def)).collect(),
 		recipes: BTreeMap::new(),
+		formation: None,
 	}
 }
 

@@ -305,6 +305,7 @@ fn assert_rate(rates: &BTreeMap<(ConduitId, ItemId), f64>, conduit: ConduitId, i
 mod buffers;
 mod depot;
 mod environment;
+mod formation;
 mod machines;
 mod movement;
 mod outputs;

@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use crate::pieces::{Piece, boundary, pieces};
 use crate::ui;
-use protogrid_core::catalog::{Catalog, Flow, ItemId, Layer, Rarity, Side};
+use protogrid_core::catalog::{Catalog, Flow, FormationKind, ItemId, Layer, Rarity, Side};
 use protogrid_core::sim::TickState;
 use protogrid_core::{CommentId, ConduitId, PortPlacement, Rect, Rotation, Tile};
 use rune::tok::{motion, type_};
@@ -22,7 +22,7 @@ use crate::camera::{TILE, WORLD, WorldRect, rect_world, tile_rect};
 use crate::editor::{Editor, PairPreview, PortArrow, Verdict};
 use crate::flash::{Flash, Pulse};
 use crate::input::Overlay;
-use crate::scene::{NOTE_PAD, Placed, Scene};
+use crate::scene::{Array, NOTE_PAD, Placed, Scene};
 use crate::sim;
 use crate::sprites::{Sprites, Tiles};
 
@@ -50,6 +50,11 @@ const GHOST_OPACITY: f32 = 0.65;
 /// Dash length and period of an underground pair, in world units.
 const DASH_ON: f32 = TILE / 3.0;
 const DASH_PERIOD: f32 = TILE / 2.0;
+/// How opaque an array area's square is, lit and stopped.
+const ARRAY_AREA: f32 = 0.12;
+const ARRAY_STOPPED: f32 = 0.06;
+/// The array badge's world size, centred in its area.
+const ARRAY_BADGE: [f32; 2] = [TILE * 2.2, TILE * 1.2];
 
 /// At or below this zoom a 16 pt tile covers about 32 device pixels, so the prefiltered quarter-size
 /// tiles draw sharper than the full art does when it is minified.
@@ -96,6 +101,10 @@ pub fn stack(
 		if let Some(state) = tick {
 			built.push(gas_active(Rc::clone(scene), state.clone()));
 		}
+	}
+	if shows(Overlay::Arrays) {
+		let array_scene = Rc::clone(scene);
+		built.push(memo("arrays", revision, move || arrays(array_scene)));
 	}
 	if shows(Overlay::Belts) {
 		let (belts, belt_tiles) = (Rc::clone(scene), Rc::clone(sprites));
@@ -153,6 +162,53 @@ fn gas_active(scene: Rc<Scene>, state: TickState) -> El {
 				shape.rect(area, ui::gas_cover().alpha(0.22))
 			})
 	}))
+}
+
+/// The array areas projected by the forges of luminance, faint under the routes, each with a badge of
+/// its kind and tier; a stopped area is dimmed and says so.
+fn arrays(scene: Rc<Scene>) -> El {
+	let areas = Rc::clone(&scene);
+	let squares = layer(canvas_with(move |_, _| {
+		areas.arrays().iter().fold(Shape::new(), |shape, area| {
+			let alpha = if area.stopped { ARRAY_STOPPED } else { ARRAY_AREA };
+			shape.rect(area.rect, array_color(area.kind).alpha(alpha))
+		})
+	}));
+	squares.children(scene.arrays().iter().map(array_badge))
+}
+
+/// The kind letter and tier centred in an array's square, over a dark plate.
+fn array_badge(area: &Array) -> El {
+	let [x, y, w, h] = area.rect;
+	let [width, height] = ARRAY_BADGE;
+	let color = array_color(area.kind);
+	let text_color = if area.stopped {
+		ui::colors().dim
+	} else {
+		ui::colors().text
+	};
+	el().absolute(x + (w - width) / 2.0, y + (h - height) / 2.0)
+		.size(width, height)
+		.radius(3.0)
+		.fill(oklch(0.16, 0.01, 250.0).alpha(0.85))
+		.border(1.0, color)
+		.center()
+		.opacity(if area.stopped { 0.6 } else { 1.0 })
+		.child(
+			text(area.badge())
+				.key(format!("array-badge-{}-{}", x as i32, y as i32))
+				.font(type_::LABEL)
+				.color(text_color),
+		)
+}
+
+/// The colour an array kind gives its square and badge.
+fn array_color(kind: FormationKind) -> Color {
+	match kind {
+		FormationKind::Luminous => oklch(0.82, 0.15, 85.0),
+		FormationKind::Turbid => oklch(0.66, 0.20, 305.0),
+		FormationKind::Equilibrium => oklch(0.74, 0.17, 145.0),
+	}
 }
 
 /// The arrows just outside the ports of the selected facilities, the dragged ones where the drag

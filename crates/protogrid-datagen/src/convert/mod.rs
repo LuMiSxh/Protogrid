@@ -23,7 +23,10 @@ use crate::table::Table;
 
 mod special;
 
-use special::{activation_of, cache_slots_of, environment_of, passthrough_of, required_environment_of};
+use special::{
+	activation_of, cache_slots_of, drops_formation_recipe, environment_of, formation, formation_recipe_of,
+	formation_slots_of, passthrough_of, required_environment_of,
+};
 
 pub type TableTexts = BTreeMap<Table, String>;
 
@@ -123,6 +126,7 @@ pub fn convert(version: &str, texts: &TableTexts) -> Result<Catalog, ConvertErro
 		buildings,
 		items,
 		recipes,
+		formation: formation(),
 	})
 }
 
@@ -324,6 +328,9 @@ fn recipe_defs(
 	let crafts: BTreeMap<String, raw::Craft> = parse(texts, Table::MachineCraft)?;
 	let mut recipes = BTreeMap::new();
 	for (id, craft) in &crafts {
+		if drops_formation_recipe(id) {
+			continue;
+		}
 		let inputs = stacks(&craft.ingredients);
 		let outputs = stacks(&craft.outcomes);
 		let byproduct = byproduct(&craft.byproduct);
@@ -344,6 +351,7 @@ fn recipe_defs(
 				required_environment: required_environment_of(id),
 				duration_seconds: f64::from(craft.total_progress) / PROGRESS_PER_SECOND,
 			};
+			let def = formation_recipe_of(id, def);
 			recipes.insert(def.id.clone(), def);
 		}
 	}
@@ -468,6 +476,7 @@ fn building_def(
 		activation: activation_of(id),
 		passthrough: passthrough_of(id),
 		cache_slots: cache_slots_of(id),
+		formation_slots: formation_slots_of(id),
 		sim_only: false,
 	})
 }
@@ -516,6 +525,7 @@ fn unit_def(
 		activation: None,
 		passthrough: None,
 		cache_slots: None,
+		formation_slots: None,
 		sim_only: false,
 	})
 }
@@ -548,6 +558,7 @@ fn spawner_def() -> BuildingDef {
 		activation: None,
 		passthrough: None,
 		cache_slots: None,
+		formation_slots: None,
 		sim_only: true,
 	}
 }

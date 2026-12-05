@@ -40,6 +40,7 @@ fn building(w: u8, h: u8, ports: Vec<PortDef>) -> BuildingDef {
 		activation: None,
 		passthrough: None,
 		cache_slots: None,
+		formation_slots: None,
 		sim_only: false,
 		outside_only: false,
 		logistics: None,

@@ -9,7 +9,8 @@ mod card;
 
 use protogrid_core::calc::{Rates, sheet_throughput};
 use protogrid_core::catalog::{
-	BuildingDef, BuildingId, Catalog, ItemId, Layer, RecipeDef, RecipeId, Size, Storage,
+	BuildingDef, BuildingId, Catalog, FormationKind, ItemId, Layer, RecipeDef, RecipeId, Side as Face, Size,
+	Storage,
 };
 use protogrid_core::{Facility, FacilityId, Scenario, Settings, StorageMode};
 use rune::{El, TextEdit, Tx, col, el, row};
@@ -100,6 +101,8 @@ pub struct Toolbar {
 	pub control: Option<Control>,
 	/// A Gas Dispersing Unit's chosen environment, in any mode.
 	pub environment: Option<EnvironmentCard>,
+	/// A forge of luminance's array slots; empty for every other building.
+	pub formation: Option<FormationCard>,
 	/// A Protocol Stash's local or remote mode.
 	pub storage: Option<StorageCard>,
 	/// Simulate mode's view of the facility; `None` while the mode is off.
@@ -144,6 +147,21 @@ pub struct EnvironmentCard {
 	pub picker_open: bool,
 	/// The gases the unit accepts, by name.
 	pub gases: Vec<(ItemId, String)>,
+}
+
+/// A forge of luminance's array slots, one row each, with the picker of any open slot.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FormationCard {
+	pub slots: Vec<FormationSlot>,
+}
+
+/// One array slot: its side after the facility's rotation, its kind, and whether its picker is open.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FormationSlot {
+	pub slot: u8,
+	pub side: &'static str,
+	pub kind: FormationKind,
+	pub picker_open: bool,
 }
 
 /// How a source gets its rate.
@@ -271,6 +289,21 @@ pub fn toolbar(editor: &Editor) -> Option<Toolbar> {
 			.map(|gas| (gas.clone(), item_name(catalog, gas).to_owned()))
 			.collect(),
 	});
+	let formation = def.formation_slots.as_ref().map(|slots| FormationCard {
+		slots: slots
+			.iter()
+			.enumerate()
+			.map(|(slot, &side)| {
+				let slot = u8::try_from(slot).unwrap_or(u8::MAX);
+				FormationSlot {
+					slot,
+					side: side_name(placed.rotation.side(side)),
+					kind: protogrid_core::formation::slot_kind(&placed, slot),
+					picker_open: editor.formation_picker() == Some((facility, slot)),
+				}
+			})
+			.collect(),
+	});
 	Some(Toolbar {
 		facility,
 		rect: rect_world(rect),
@@ -295,6 +328,7 @@ pub fn toolbar(editor: &Editor) -> Option<Toolbar> {
 			.map_or_default(|rate| amounts(catalog, &rate.outputs)),
 		control,
 		environment,
+		formation,
 		storage,
 		sim: sim_card(editor, facility, def, &placed, session.blueprint().scenario()),
 	})
@@ -401,6 +435,16 @@ fn variants(catalog: &Catalog, def: &BuildingDef) -> Vec<Variant> {
 			},
 		})
 		.collect()
+}
+
+/// The name of a side as the card shows it after the facility's rotation.
+fn side_name(side: Face) -> &'static str {
+	match side {
+		Face::North => "North",
+		Face::East => "East",
+		Face::South => "South",
+		Face::West => "West",
+	}
 }
 
 fn amounts(catalog: &Catalog, rates: &Rates) -> Vec<Amount> {
