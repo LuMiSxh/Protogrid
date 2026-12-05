@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use protogrid_core::SheetId;
 use protogrid_core::sim::{DepotTick, FacilityTick, TICKS_PER_SECOND};
 
 use super::*;
@@ -42,10 +43,13 @@ fn tick(tick: u64, facilities: Vec<(FacilityId, FacilityTick)>, stock: &[(&str, 
 		conduits: BTreeMap::new(),
 		facilities: facilities.into_iter().collect(),
 		environments: BTreeMap::new(),
-		depot: DepotTick {
-			stock: stock_map(stock),
-			..DepotTick::default()
-		},
+		depots: BTreeMap::from([(
+			SheetId(1),
+			DepotTick {
+				stock: stock_map(stock),
+				..DepotTick::default()
+			},
+		)]),
 		pulses: Vec::new(),
 	}
 }

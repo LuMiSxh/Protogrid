@@ -75,7 +75,7 @@ impl Side {
 }
 
 /// The role a building plays around a Depot Bus: the bus itself, the loader and unloader attached to
-/// it, or a store that deposits into and withdraws from the shared depot pool.
+/// it, or a store that deposits into and withdraws from its sheet's depot pool.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Depot {
 	/// The Depot Bus Port a section network hangs from.

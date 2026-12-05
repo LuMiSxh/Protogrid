@@ -38,7 +38,7 @@ pub enum Op {
 		sheet: SheetId,
 		name: String,
 	},
-	/// Whether the sheet may read and write the shared depot pool.
+	/// Whether the sheet may read and write its own depot pool.
 	SetSheetDepot {
 		sheet: SheetId,
 		enabled: bool,

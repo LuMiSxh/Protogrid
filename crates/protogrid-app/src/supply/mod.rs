@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The Supply tab: the shared depot switch, external supply rates, depot outlets, Protocol Stash
+//! The Supply tab: the sheet depot switch, external supply rates, depot outlets, Protocol Stash
 //! modes and machine priming. Every change goes back through the editor's ops.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -299,16 +299,16 @@ fn depot_section(on: bool) -> El {
 	col()
 		.key("supply-depot")
 		.gap(4.0)
-		.child(ui::heading("Shared depot"))
+		.child(ui::heading("Sheet depot"))
 		.child(
 			ui::toggle(
 				"supply-sheet-depot",
-				if on { "Shared depot on" } else { "Shared depot off" },
+				if on { "Sheet depot on" } else { "Sheet depot off" },
 				on,
 			)
 			.on_press(move |s: &mut State| s.editor.set_sheet_depot(!on)),
 		)
-		.child(ui::dim("Read and write the blueprint's shared depot pool from this sheet.").wrap_anywhere())
+		.child(ui::dim("Read and write this sheet's own depot pool.").wrap_anywhere())
 }
 
 fn rates_section(s: &State, rows: &[SupplyRow]) -> El {

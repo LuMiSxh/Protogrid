@@ -4,13 +4,18 @@
 mod activation;
 mod gas;
 mod passthrough;
+#[cfg(test)]
+mod tests;
+mod window;
+
+use std::collections::BTreeMap;
 
 use super::machine::Machine;
 use super::pace::Pace;
 use super::track::{HandOut, Track, hand_out};
 use super::{DepotPool, IDLE_AFTER_TICKS, STACK_SIZE, TICKS_PER_SECOND, Tally};
 use crate::catalog::{EnvironmentSpec, ItemId, Layer};
-use crate::model::StorageMode;
+use crate::model::{SheetId, StorageMode};
 use crate::sim::Status;
 use crate::sim::graph::Node;
 use activation::ActivationState;
@@ -71,8 +76,9 @@ pub(super) enum Kind {
 		only: Option<ItemId>,
 		gate: Option<Pace>,
 	},
-	/// A depot part: it deposits into the shared pool and/or withdraws through named output ports.
+	/// A depot part: it deposits into its sheet's pool and/or withdraws through named output ports.
 	Depot {
+		sheet: SheetId,
 		deposit: bool,
 		withdraw: Vec<(usize, ItemId, Layer, Pace)>,
 		enabled: bool,
@@ -80,8 +86,9 @@ pub(super) enum Kind {
 		/// The withdraw items whose stock ran out on the last tick.
 		empty: Vec<ItemId>,
 	},
-	/// A Protocol Stash: six stacks, flushed to the pool in remote mode every fifteen seconds.
+	/// A Protocol Stash: six stacks, flushed to its sheet's pool in remote mode every fifteen seconds.
 	Storage {
+		sheet: SheetId,
 		slots: [Option<Slot>; STORAGE_SLOTS],
 		mode: StorageMode,
 		enabled: bool,
@@ -277,7 +284,7 @@ impl Unit {
 		&mut self,
 		node: &Node,
 		tracks: &mut [Track],
-		depot: &mut DepotPool,
+		depots: &mut BTreeMap<SheetId, DepotPool>,
 		now: u64,
 		environment_ready: &[bool],
 	) {
@@ -346,6 +353,7 @@ impl Unit {
 				self.tally.passed += passed;
 			}
 			Kind::Depot {
+				sheet,
 				deposit,
 				withdraw,
 				enabled,
@@ -354,21 +362,24 @@ impl Unit {
 			} => {
 				*stalled = false;
 				empty.clear();
+				let pool = depots.entry(*sheet).or_default();
 				if *deposit {
-					deposit_inputs(node, tracks, depot, *enabled, &mut self.tally);
+					deposit_inputs(node, tracks, pool, *enabled, &mut self.tally);
 				}
 				if *enabled {
-					withdraw_from_pool(withdraw, node, tracks, depot, stalled, empty, &mut self.tally);
+					withdraw_from_pool(withdraw, node, tracks, pool, stalled, empty, &mut self.tally);
 				}
 			}
 			Kind::Storage {
+				sheet,
 				slots,
 				mode,
 				enabled,
 				clogged,
 			} => {
 				if *mode == StorageMode::Remote && *enabled && now.is_multiple_of(STORAGE_FLUSH_TICKS) {
-					flush(slots, depot, &mut self.tally);
+					let pool = depots.entry(*sheet).or_default();
+					flush(slots, pool, &mut self.tally);
 				}
 				*clogged = store_inputs(node, tracks, slots, &mut self.tally);
 				give_from_slots(node, tracks, slots, &mut self.tally);

@@ -4,7 +4,8 @@ use crate::catalog::ItemId;
 use crate::sim::graph::Node;
 
 use super::super::track::Track;
-use super::super::{ENVIRONMENT_WINDOW_TICKS, STARVE_AFTER_TICKS, Tally};
+use super::super::{ENVIRONMENT_WINDOW_TICKS, Tally};
+use super::window::{recent, sustained};
 
 /// A dedicated activation input, such as a transmuting unit's catalyst: the facility runs while it
 /// has received enough of the accepted item in the last minute.
@@ -41,24 +42,13 @@ impl ActivationState {
 
 	/// Notes the current tick when the arrivals in the window meet the minimum rate.
 	pub(super) fn refresh(&mut self, now: u64) {
-		if self.recent(now) {
+		if recent(&self.received, self.min_rate, now) {
 			self.last_ready = Some(now);
 		}
 	}
 
 	pub(super) fn ready(&self, now: u64) -> bool {
-		self.recent(now)
-			|| self
-				.last_ready
-				.is_some_and(|at| now.saturating_sub(at) < u64::from(STARVE_AFTER_TICKS))
-	}
-
-	fn recent(&self, now: u64) -> bool {
-		let recent = self
-			.received
-			.iter()
-			.filter(|at| now.saturating_sub(**at) < ENVIRONMENT_WINDOW_TICKS);
-		recent.count() >= usize::from(self.min_rate)
+		sustained(&self.received, self.min_rate, self.last_ready, now)
 	}
 
 	/// Takes accepted catalyst at the activation port; a wrong item stays and jams that run.

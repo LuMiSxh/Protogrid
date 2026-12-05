@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The shared depot pool: external supplies, loaders, unloaders, the PAC stores and per-sheet access.
+//! Per-sheet depot pools: external supplies, loaders, unloaders, the PAC stores and per-sheet access.
 
 use super::*;
 
-use protogrid_core::sim::{DEFAULT_SUPPLY, Supplies, TickSim};
+use protogrid_core::sim::{DEFAULT_SUPPLY, DepotTick, Supplies, TickSim};
 
 fn item(id: &str) -> ItemId {
 	ItemId(id.to_owned())
 }
 
+/// The pool of the rig's only sheet.
+fn pool(state: &protogrid_core::sim::TickState) -> &DepotTick {
+	state.depots.get(&SHEET).expect("the sheet has a pool")
+}
+
 fn stock(state: &protogrid_core::sim::TickState, id: &str) -> f64 {
-	state.depot.stock.get(&item(id)).copied().unwrap_or(0.0)
+	pool(state).stock.get(&item(id)).copied().unwrap_or(0.0)
 }
 
 #[test]
@@ -28,7 +33,7 @@ fn a_minute_of_external_supply_fills_an_empty_sheet_with_its_extracted_solids() 
 		0.0,
 		"a gas has no default supply"
 	);
-	assert!((state.depot.supplied[&item("item_iron_ore")] - DEFAULT_SUPPLY).abs() < 0.01);
+	assert!((pool(&state).supplied[&item("item_iron_ore")] - DEFAULT_SUPPLY).abs() < 0.01);
 }
 
 #[test]
@@ -66,9 +71,10 @@ fn a_depot_loader_deposits_what_it_takes() {
 	let state = sim.state();
 	let powder = item(POWDER);
 	assert!(state.facilities[&loader].stored[&powder] > 0);
-	assert!(state.depot.deposited[&powder] > 0);
+	assert!(pool(&state).deposited[&powder] > 0);
 	assert_eq!(
-		state.depot.stock[&powder], state.depot.deposited[&powder] as f64,
+		pool(&state).stock[&powder],
+		pool(&state).deposited[&powder] as f64,
 		"the loader puts every item into the pool"
 	);
 }
@@ -87,7 +93,7 @@ fn a_depot_unloader_withdraws_from_the_pool_and_reads_starved_when_it_is_empty()
 	sim.run(1200);
 	let state = sim.state();
 	let powder = item(POWDER);
-	assert!(state.depot.withdrawn[&powder] > 0);
+	assert!(pool(&state).withdrawn[&powder] > 0);
 	assert!(state.facilities[&unloader].released[&powder] > 0);
 
 	let mut rig = Rig::new();
@@ -139,9 +145,9 @@ fn a_pac_deposits_its_inputs_and_each_output_withdraws_its_own_item() {
 	let state = sim.state();
 	let powder = item(POWDER);
 	let iron = item(IRON);
-	assert!(state.depot.deposited[&powder] > 0, "the PAC input deposits");
-	assert!(state.depot.withdrawn[&powder] > 0);
-	assert!(state.depot.withdrawn[&iron] > 0);
+	assert!(pool(&state).deposited[&powder] > 0, "the PAC input deposits");
+	assert!(pool(&state).withdrawn[&powder] > 0);
+	assert!(pool(&state).withdrawn[&iron] > 0);
 
 	let powder_belt = rig.conduit_to(powder_sink, 0);
 	let iron_belt = rig.conduit_to(iron_sink, 0);
@@ -194,7 +200,68 @@ fn a_sheet_without_depot_access_neither_deposits_nor_withdraws() {
 			> 0,
 		"the loader still takes and discards its items"
 	);
-	assert!(!state.depot.deposited.contains_key(&powder));
-	assert!(!state.depot.withdrawn.contains_key(&powder));
+	assert!(!pool(&state).deposited.contains_key(&powder));
+	assert!(!pool(&state).withdrawn.contains_key(&powder));
 	assert!(!state.facilities[&unloader].released.contains_key(&powder));
+}
+
+#[test]
+fn each_sheet_withdraws_only_from_its_own_depot_pool() {
+	let mut rig = Rig::new();
+	// Sheet 1 makes powder and deposits it.
+	let source = rig.place("protogrid_spawner", (11, 2), Rotation::Deg90);
+	let loader = rig.place_at("loader_1", (10, 6));
+	rig.link((source, UNLOADER_OUT), (loader, LOADER_IN));
+	rig.configure(source, Some(POWDER));
+
+	// Sheet 2 draws the same item, but nothing feeds its own pool.
+	let other = rig
+		.session
+		.call(
+			Origin::User,
+			Op::AddSheet {
+				name: "other".to_owned(),
+				w: 60,
+				h: 60,
+			},
+		)
+		.expect("add a second sheet")
+		.sheets[0];
+	let unloader = place_on(
+		&mut rig.session,
+		other,
+		"unloader_1",
+		Tile::new(10, 2),
+		Rotation::Deg0,
+	);
+	let sink = place_on(
+		&mut rig.session,
+		other,
+		"power_station_1",
+		Tile::new(12, 7),
+		Rotation::Deg0,
+	);
+	rig.link((unloader, UNLOADER_OUT), (sink, 0));
+	rig.configure(unloader, Some(POWDER));
+
+	let mut scenario = Scenario::default();
+	scenario.sources.insert(source, 30.0);
+	scenario.supplies.defaults = false;
+	let mut sim = TickSim::new(rig.session.blueprint(), rig.session.catalog(), &scenario);
+	sim.run(3000);
+	let state = sim.state();
+	let powder = item(POWDER);
+	assert!(
+		state.depots[&SHEET].deposited.get(&powder).copied().unwrap_or(0) > 0,
+		"the first sheet fills its own pool"
+	);
+	assert!(
+		state.depots[&other].stock.get(&powder).copied().unwrap_or(0.0) < 1e-9,
+		"the second sheet's pool stays empty"
+	);
+	assert!(!state.depots[&other].withdrawn.contains_key(&powder));
+	assert!(matches!(
+		state.facilities[&unloader].status,
+		Status::Starved { .. }
+	));
 }

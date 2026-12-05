@@ -54,7 +54,7 @@ use super::{Status, Supplies};
 use crate::Scenario;
 use crate::catalog::{Catalog, FormationKind, ItemId, Layer};
 use crate::geometry::{Placement, Tile};
-use crate::model::{Blueprint, Conduit, ConduitId, FacilityId};
+use crate::model::{Blueprint, Conduit, ConduitId, FacilityId, SheetId};
 use machine::Machine;
 use pace::Pace;
 use track::{Segment, Track, tiles};
@@ -109,7 +109,7 @@ impl Tally {
 	}
 }
 
-/// The shared depot pool at one tick: fractional stock and the flows since the run started.
+/// One sheet's depot pool at one tick: fractional stock and the flows since the run started.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct DepotTick {
 	#[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -122,7 +122,7 @@ pub struct DepotTick {
 	pub withdrawn: BTreeMap<ItemId, u64>,
 }
 
-/// The runtime depot pool: items are taken out whole and supplied as fractions of one.
+/// The runtime depot pool of one sheet: items are taken out whole and supplied as fractions of one.
 #[derive(Debug, Clone, Default)]
 pub(super) struct DepotPool {
 	stock: BTreeMap<ItemId, f64>,
@@ -234,8 +234,8 @@ pub struct TickState {
 	pub facilities: BTreeMap<FacilityId, FacilityTick>,
 	/// Each active environment provider and the gas it disperses.
 	pub environments: BTreeMap<FacilityId, ItemId>,
-	/// The shared pool's stock and flows.
-	pub depot: DepotTick,
+	/// Each sheet's depot pool, by sheet.
+	pub depots: BTreeMap<SheetId, DepotTick>,
 	/// Every array area that has converted, and the tick it last did.
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]
 	pub pulses: Vec<ArrayPulse>,
@@ -252,8 +252,10 @@ pub struct TickSim {
 	pulses: BTreeMap<Tile, u64>,
 	/// For each facility, the providers that cover it completely, by gas.
 	environments: BTreeMap<FacilityId, BTreeMap<ItemId, BTreeSet<FacilityId>>>,
-	/// The shared pool; it outlives every blueprint edit.
-	depot: DepotPool,
+	/// Each sheet's pool, keyed by sheet; the pools outlive every blueprint edit.
+	depots: BTreeMap<SheetId, DepotPool>,
+	/// The sheets whose depot flag lets external supply reach their pool.
+	depot_sheets: BTreeSet<SheetId>,
 	/// The resolved external supply rates per item, in items per minute.
 	supplies: BTreeMap<ItemId, f64>,
 	tick: u64,
@@ -295,7 +297,8 @@ impl TickSim {
 			formations,
 			pulses: BTreeMap::new(),
 			environments: environment_map(blueprint, catalog),
-			depot: DepotPool::default(),
+			depots: pool_sheets(blueprint),
+			depot_sheets: depot_sheets(blueprint),
 			supplies: resolve_supplies(catalog, &scenario.supplies),
 			tick: 0,
 		}
@@ -310,7 +313,11 @@ impl TickSim {
 	pub fn step(&mut self) {
 		self.tracks.iter_mut().for_each(Track::advance);
 		self.tick += 1;
-		self.depot.supply(&self.supplies);
+		for &sheet in &self.depot_sheets {
+			if let Some(pool) = self.depots.get_mut(&sheet) {
+				pool.supply(&self.supplies);
+			}
+		}
 		self.pulse_formations();
 		let active: BTreeMap<FacilityId, ItemId> = if self.environments.is_empty() {
 			BTreeMap::new()
@@ -344,7 +351,7 @@ impl TickSim {
 				}
 				_ => Vec::new(),
 			};
-			unit.step(node, &mut self.tracks, &mut self.depot, self.tick, &ready);
+			unit.step(node, &mut self.tracks, &mut self.depots, self.tick, &ready);
 		}
 	}
 
@@ -420,6 +427,14 @@ impl TickSim {
 		self.units = units;
 		self.formations = formations;
 		self.environments = environment_map(blueprint, catalog);
+		// A surviving sheet keeps its stock; a new sheet starts empty and a removed one drops out.
+		let mut old = std::mem::take(&mut self.depots);
+		self.depots = blueprint
+			.sheets()
+			.keys()
+			.map(|&sheet| (sheet, old.remove(&sheet).unwrap_or_default()))
+			.collect();
+		self.depot_sheets = depot_sheets(blueprint);
 		self.supplies = resolve_supplies(catalog, &scenario.supplies);
 	}
 
@@ -469,7 +484,11 @@ impl TickSim {
 			conduits,
 			facilities,
 			environments,
-			depot: self.depot.tick(),
+			depots: self
+				.depots
+				.iter()
+				.map(|(&sheet, pool)| (sheet, pool.tick()))
+				.collect(),
 			pulses: self
 				.pulses
 				.iter()
@@ -477,6 +496,24 @@ impl TickSim {
 				.collect(),
 		}
 	}
+}
+
+/// An empty pool for every sheet, so the state always names them all.
+fn pool_sheets(blueprint: &Blueprint) -> BTreeMap<SheetId, DepotPool> {
+	blueprint
+		.sheets()
+		.keys()
+		.map(|&sheet| (sheet, DepotPool::default()))
+		.collect()
+}
+
+/// The sheets whose depot flag lets external supply reach their pool.
+fn depot_sheets(blueprint: &Blueprint) -> BTreeSet<SheetId> {
+	blueprint
+		.sheets()
+		.iter()
+		.filter_map(|(&sheet, found)| found.depot.then_some(sheet))
+		.collect()
 }
 
 /// The external supplies this run draws: the explicit rates plus, for a default, every extracted
@@ -734,10 +771,12 @@ fn unit_of(node: &graph::Node, blueprint: &Blueprint, catalog: &Catalog) -> Unit
 		},
 		Role::Sink => Kind::Sink,
 		Role::Depot {
+			sheet,
 			deposit,
 			withdraw,
 			enabled,
 		} => Kind::Depot {
+			sheet: *sheet,
 			deposit: *deposit,
 			withdraw: withdraw
 				.iter()
@@ -754,7 +793,8 @@ fn unit_of(node: &graph::Node, blueprint: &Blueprint, catalog: &Catalog) -> Unit
 			stalled: false,
 			empty: Vec::new(),
 		},
-		Role::Storage { mode, enabled } => Kind::Storage {
+		Role::Storage { sheet, mode, enabled } => Kind::Storage {
+			sheet: *sheet,
 			slots: std::array::from_fn(|_| None),
 			mode: *mode,
 			enabled: *enabled,

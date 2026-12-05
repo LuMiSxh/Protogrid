@@ -664,7 +664,7 @@ impl AgentTools {
 			},
 			ToolSpec {
 				name: "tick_state",
-				description: "The tick simulation now: `tick` and `seconds` played; per facility its status (`running`, `starved` with the missing items, `clogged`, `overfed`, `unpowered`, `unconnected` or `idle`), the craft `progress` 0 to 1, its `inputs` and `outputs` buffers, a Protocol Stash's `storage` contents, the cumulative `produced`, `consumed` (items made and taken, by item) and `passed` counters, and the `stored` and `released` moves of a storage or depot facility (into and out of storage, not production or consumption); per conduit the number of `items` on it and the items put on so far (`entered`); every array area that has converted with the tick it last did (`pulses`, its top-left tile and `at`); and the shared `depot` with fractional `stock` and the cumulative `supplied`, `deposited` and `withdrawn` flows by item. Empty and zero entries are left out.",
+				description: "The tick simulation now: `tick` and `seconds` played; per facility its status (`running`, `starved` with the missing items, `clogged`, `overfed`, `unpowered`, `unconnected` or `idle`), the craft `progress` 0 to 1, its `inputs` and `outputs` buffers, a Protocol Stash's `storage` contents, the cumulative `produced`, `consumed` (items made and taken, by item) and `passed` counters, and the `stored` and `released` moves of a storage or depot facility (into and out of storage, not production or consumption); per conduit the number of `items` on it and the items put on so far (`entered`); every array area that has converted with the tick it last did (`pulses`, its top-left tile and `at`); and `depots`, each sheet's own pool keyed by sheet id, with fractional `stock` and the cumulative `supplied`, `deposited` and `withdrawn` flows by item. Empty and zero entries are left out.",
 				input_schema: none.clone(),
 				read_only: true,
 			},
@@ -995,7 +995,7 @@ fn tick_json(state: &TickState) -> Value {
 		"seconds": state.tick as f64 / f64::from(sim::TICKS_PER_SECOND),
 		"facilities": facilities,
 		"conduits": conduits,
-		"depot": state.depot,
+		"depots": state.depots,
 	})
 }
 

@@ -61,16 +61,27 @@ const WINDOW: u64 = 6000;
 /// The 4x4 bus a depot part attaches to in these fixtures.
 const BUS: &str = "log_hongs_bus_source";
 
-/// Places `building`; a depot loader or unloader brings its own bus in the same batch, so the part
-/// keeps its id and the batch is only valid once both are down.
+/// Places `building` on [`SHEET`]; a depot loader or unloader brings its own bus in the same batch.
 fn place_building(session: &mut Session, building: &str, at: Tile, rotation: Rotation) -> FacilityId {
+	place_on(session, SHEET, building, at, rotation)
+}
+
+/// Places `building` on `sheet`; a depot loader or unloader brings its own bus in the same batch, so
+/// the part keeps its id and the batch is only valid once both are down.
+fn place_on(
+	session: &mut Session,
+	sheet: SheetId,
+	building: &str,
+	at: Tile,
+	rotation: Rotation,
+) -> FacilityId {
 	let id = BuildingId(building.to_owned());
 	let def = session
 		.catalog()
 		.building(&id)
 		.expect("building is in the catalog");
 	let part = Op::Place {
-		sheet: SHEET,
+		sheet,
 		building: id,
 		at,
 		rotation,
@@ -81,7 +92,7 @@ fn place_building(session: &mut Session, building: &str, at: Tile, rotation: Rot
 	}
 	for bus_at in bus_spots(def, at, rotation) {
 		let bus = Op::Place {
-			sheet: SHEET,
+			sheet,
 			building: BuildingId(BUS.to_owned()),
 			at: bus_at,
 			rotation: Rotation::Deg0,

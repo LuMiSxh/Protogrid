@@ -8,7 +8,7 @@ use crate::catalog::{
 	BuildingDef, Catalog, Depot, EnvironmentSpec, Flow, ItemId, ItemKind, Layer, Logistics, PortDef, Storage,
 };
 use crate::geometry::{Placement, PortPlacement, Tile};
-use crate::model::{ConduitId, Facility, FacilityId, PortRef, Sheet, StorageMode};
+use crate::model::{ConduitId, Facility, FacilityId, PortRef, Sheet, SheetId, StorageMode};
 use crate::power::power_report;
 use crate::{Blueprint, Scenario};
 
@@ -43,15 +43,17 @@ pub(super) enum Role {
 	},
 	/// An underground inlet or outlet; its lane is the wire that joins the two ends.
 	Link,
-	/// A depot part: it deposits into, withdraws from or does both with the shared pool. `enabled`
+	/// A depot part: it deposits into, withdraws from or does both with its sheet's pool. `enabled`
 	/// is the sheet's depot flag.
 	Depot {
+		sheet: SheetId,
 		deposit: bool,
 		withdraw: Vec<DepotPort>,
 		enabled: bool,
 	},
-	/// A Protocol Stash: holds its slots and flushes them to the pool in remote mode.
+	/// A Protocol Stash: holds its slots and flushes them to its sheet's pool in remote mode.
 	Storage {
+		sheet: SheetId,
 		mode: StorageMode,
 		enabled: bool,
 	},
@@ -176,7 +178,7 @@ impl Graph {
 
 pub(super) fn build(blueprint: &Blueprint, catalog: &Catalog, scenario: &Scenario) -> Graph {
 	let mut graph = Graph::default();
-	for sheet in blueprint.sheets().values() {
+	for (&sheet_id, sheet) in blueprint.sheets() {
 		let unpowered = power_report(sheet, catalog).unpowered;
 		for (&id, facility) in &sheet.facilities {
 			let Some(def) = catalog.building(&facility.building) else {
@@ -186,6 +188,7 @@ pub(super) fn build(blueprint: &Blueprint, catalog: &Catalog, scenario: &Scenari
 				catalog,
 				def,
 				facility,
+				sheet_id,
 				sheet.depot,
 				scenario.sources.get(&id).copied(),
 				unpowered.contains(&id),
@@ -268,7 +271,7 @@ fn source_rates(
 
 /// What a depot building does: a bus idles, a loader deposits, an unloader withdraws, and a PAC
 /// does both.
-fn depot_role(def: &BuildingDef, facility: &Facility, enabled: bool) -> Option<Role> {
+fn depot_role(def: &BuildingDef, facility: &Facility, sheet: SheetId, enabled: bool) -> Option<Role> {
 	let (deposit, withdraw) = match def.depot? {
 		Depot::Port | Depot::Section => return Some(Role::Idle),
 		Depot::Loader => (true, Vec::new()),
@@ -276,6 +279,7 @@ fn depot_role(def: &BuildingDef, facility: &Facility, enabled: bool) -> Option<R
 		Depot::Store => (true, withdraw_ports(def, facility)),
 	};
 	Some(Role::Depot {
+		sheet,
 		deposit,
 		withdraw,
 		enabled,
@@ -321,6 +325,7 @@ fn role_of(
 	catalog: &Catalog,
 	def: &BuildingDef,
 	facility: &Facility,
+	sheet: SheetId,
 	sheet_depot: bool,
 	scenario_rate: Option<f64>,
 	unpowered: bool,
@@ -328,11 +333,12 @@ fn role_of(
 	if unpowered {
 		return Role::Unpowered;
 	}
-	if let Some(role) = depot_role(def, facility, sheet_depot) {
+	if let Some(role) = depot_role(def, facility, sheet, sheet_depot) {
 		return role;
 	}
 	if def.storage == Some(Storage::Protocol) {
 		return Role::Storage {
+			sheet,
 			mode: facility.settings.storage_mode,
 			enabled: sheet_depot,
 		};

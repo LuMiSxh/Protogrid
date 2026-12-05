@@ -71,7 +71,7 @@ impl Editor {
 		self.apply(Op::RemoveSheet { sheet });
 	}
 
-	/// Whether the current sheet may read and write the shared depot pool.
+	/// Whether the current sheet may read and write its own depot pool.
 	pub fn set_sheet_depot(&mut self, enabled: bool) {
 		self.apply(Op::SetSheetDepot {
 			sheet: self.sheet,

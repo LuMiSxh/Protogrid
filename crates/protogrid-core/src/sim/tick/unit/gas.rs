@@ -4,7 +4,8 @@ use crate::catalog::{EnvironmentSpec, ItemId};
 use crate::sim::graph::Node;
 
 use super::super::track::Track;
-use super::super::{ENVIRONMENT_WINDOW_TICKS, STARVE_AFTER_TICKS, Tally};
+use super::super::{ENVIRONMENT_WINDOW_TICKS, Tally};
+use super::window::{recent, sustained};
 
 /// Takes every accepted gas at the head of the inputs and remembers when it arrived; a gas the
 /// environment does not accept stays on its run and jams it.
@@ -29,26 +30,15 @@ impl GasState {
 
 	/// Notes the current tick when the arrivals in the window meet the minimum rate.
 	pub(super) fn refresh(&mut self, spec: &EnvironmentSpec, now: u64) {
-		if self.recent(spec, now) {
+		if recent(&self.received, spec.min_rate, now) {
 			self.last_ready = Some(now);
 		}
 	}
 
-	/// Whether the gas still sustains the environment: the minimum rate in the last minute, or
-	/// [`STARVE_AFTER_TICKS`] of grace after it last did.
+	/// Whether the gas still sustains the environment: the minimum rate in the last minute, or one
+	/// arrival interval of grace after it last did.
 	pub(super) fn sustained(&self, spec: &EnvironmentSpec, now: u64) -> bool {
-		self.recent(spec, now)
-			|| self
-				.last_ready
-				.is_some_and(|at| now.saturating_sub(at) < u64::from(STARVE_AFTER_TICKS))
-	}
-
-	fn recent(&self, spec: &EnvironmentSpec, now: u64) -> bool {
-		let recent = self
-			.received
-			.iter()
-			.filter(|at| now.saturating_sub(**at) < ENVIRONMENT_WINDOW_TICKS);
-		recent.count() >= usize::from(spec.min_rate)
+		sustained(&self.received, spec.min_rate, self.last_ready, now)
 	}
 }
 

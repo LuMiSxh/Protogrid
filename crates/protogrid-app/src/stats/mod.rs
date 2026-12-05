@@ -154,6 +154,17 @@ fn merged(process: &BTreeMap<ItemId, u64>, storage: &BTreeMap<ItemId, u64>) -> B
 	merged
 }
 
+/// Every sheet's depot stock summed by item, so the table shows the blueprint total.
+fn depot_stock(state: &TickState) -> BTreeMap<ItemId, f64> {
+	let mut stock: BTreeMap<ItemId, f64> = BTreeMap::new();
+	for depot in state.depots.values() {
+		for (item, amount) in &depot.stock {
+			*stock.entry(item.clone()).or_default() += amount;
+		}
+	}
+	stock
+}
+
 /// The whole run since the last Reset, sampled once a game second.
 #[derive(Debug, Default)]
 pub struct Cache {
@@ -203,8 +214,8 @@ impl Cache {
 		for (&id, facility) in &state.facilities {
 			self.facilities.entry(id).or_default().status = Some(facility.status.clone());
 		}
-		for (item, stock) in &state.depot.stock {
-			self.items.entry(item.clone()).or_default().stock = *stock;
+		for (item, stock) in depot_stock(state) {
+			self.items.entry(item).or_default().stock = stock;
 		}
 	}
 
@@ -253,7 +264,7 @@ impl Cache {
 
 		let mut items: BTreeSet<ItemId> = self.items.keys().cloned().collect();
 		items.extend(sample.items.keys().cloned());
-		items.extend(state.depot.stock.keys().cloned());
+		items.extend(depot_stock(state).into_keys());
 		for item in items {
 			let (produced, consumed) = sample.items.get(&item).copied().unwrap_or_default();
 			let (old_produced, old_consumed) = self
@@ -264,7 +275,7 @@ impl Cache {
 				.unwrap_or_default();
 			let produced_rate = per_minute(produced.saturating_sub(old_produced));
 			let consumed_rate = per_minute(consumed.saturating_sub(old_consumed));
-			let stock = state.depot.stock.get(&item).copied().unwrap_or(0.0);
+			let stock = depot_stock(state).get(&item).copied().unwrap_or(0.0);
 			let stat = self.items.entry(item).or_default();
 			stat.produced = produced;
 			stat.consumed = consumed;

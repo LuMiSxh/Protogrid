@@ -177,7 +177,7 @@ pub struct Sheet {
 	/// The AIC area is inset by this many tiles on every side; content may still lie in the margin.
 	#[serde(default, skip_serializing_if = "is_zero")]
 	pub margin: u16,
-	/// Whether the sheet may read and write the blueprint's shared depot pool.
+	/// Whether the sheet may read and write its own depot pool.
 	#[serde(default = "default_true", skip_serializing_if = "is_true")]
 	pub depot: bool,
 	pub facilities: BTreeMap<FacilityId, Facility>,

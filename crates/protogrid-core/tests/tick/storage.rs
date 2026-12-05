@@ -56,7 +56,7 @@ fn a_local_stash_keeps_six_mixed_slots_and_stalls_the_seventh_item() {
 		3,
 		"stash {:?}, depot {:?}, sources {:?}",
 		state.facilities[&stash].status,
-		state.depot,
+		state.depots[&SHEET],
 		sources
 			.iter()
 			.map(|source| (source, &state.facilities[source].status))
@@ -71,7 +71,10 @@ fn a_local_stash_keeps_six_mixed_slots_and_stalls_the_seventh_item() {
 		state.facilities[&stash].produced.is_empty(),
 		"giving items back from a stash is not production"
 	);
-	assert!(state.depot.deposited.is_empty(), "a local stash never flushes");
+	assert!(
+		state.depots[&SHEET].deposited.is_empty(),
+		"a local stash never flushes"
+	);
 
 	let second = [CARBON, MOSS, RYE];
 	let scenario = scenario_for(&mut rig, &sources, second);
@@ -108,7 +111,10 @@ fn a_remote_stash_flushes_to_the_pool_at_fifteen_seconds() {
 	sim.step();
 	let state = sim.state();
 	assert_eq!(held(&state, stash), 0, "the flush empties every slot");
-	assert_eq!(state.depot.deposited.values().sum::<u64>(), u64::from(before));
+	assert_eq!(
+		state.depots[&SHEET].deposited.values().sum::<u64>(),
+		u64::from(before)
+	);
 	assert!(
 		state.facilities[&stash].consumed.is_empty(),
 		"a remote flush is not consumption"
@@ -132,5 +138,5 @@ fn a_remote_stash_on_a_depot_off_sheet_holds_instead_of_flushing() {
 	sim.run(2000);
 	let state = sim.state();
 	assert!(held(&state, stash) > 0);
-	assert!(state.depot.deposited.is_empty());
+	assert!(state.depots[&SHEET].deposited.is_empty());
 }
