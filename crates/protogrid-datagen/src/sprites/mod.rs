@@ -15,7 +15,7 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 use image::codecs::webp::WebPEncoder;
 use image::imageops::FilterType;
-use image::{ExtendedColorType, ImageReader, RgbaImage};
+use image::{ExtendedColorType, ImageReader, Rgba, RgbaImage};
 use protogrid_core::catalog::{BuildingDef, Catalog, Layer};
 use serde::Deserialize;
 use serde_json::json;
@@ -29,6 +29,14 @@ use crate::sprite_plan::{self, BLUEPRINT_DIR, CONDUIT_TILES, GLYPH_DIRS, PORT_MA
 const REPO: &str = "555me/EndfieldAssets";
 const REV: &str = "b87c1316fd9702954576811e9478b16da510d5a0";
 const ICON_SIZE: u32 = 64;
+/// Pixels per side of an array zone, which the game draws over five tiles: the same 64 px per tile
+/// the composed building art uses.
+const ZONE_SIZE: u32 = 64 * 5;
+/// The dark red-grey every array zone is redrawn in, so the three kinds share the canvas's design.
+const ZONE_TINT: [u8; 3] = [60, 53, 53];
+/// The game draws the turbid and equilibrium zones fainter than the luminous one; lift all three
+/// so they read on the canvas.
+const ZONE_ALPHA_GAIN: f32 = 1.8;
 /// Pixels per edge of a port mark, one tile; the game's own port pieces are 128.
 const MARK_SIZE: u32 = 128;
 const DELAY: Duration = Duration::from_millis(200);
@@ -141,15 +149,22 @@ pub fn run(root: &Path) -> Result<()> {
 	let mut cache = Cache::at(root);
 	let out = root.join("assets/sprites");
 
-	let items = write_icons(&mut cache, &sprite_plan::item_icons(&catalog), &out.join("items"))?;
+	let items = write_icons(
+		&mut cache,
+		&sprite_plan::item_icons(&catalog),
+		&out.join("items"),
+		ICON_SIZE,
+	)?;
 	let buildings = write_icons(
 		&mut cache,
 		&sprite_plan::building_icons(&catalog),
 		&out.join("buildings"),
+		ICON_SIZE,
 	)?;
 	let listing = cache.blueprint_listing()?;
 	let pieces = sprite_plan::blueprint_pieces(&listing);
 	let blueprint = write_blueprint(&out.join("blueprint"))?;
+	let zones = write_zones(&mut cache, &sprite_plan::formation_zones(), &out.join("zones"))?;
 	let composed = write_composed(&mut cache, &catalog, &pieces, &out)?;
 	write_marks(&mut cache, &out.join("marks"))?;
 	let icons = write_status_icons(&mut cache, &out.join("icons"))?;
@@ -157,8 +172,8 @@ pub fn run(root: &Path) -> Result<()> {
 	let manifest = json!({
 		"source": format!("{REPO}@{REV}"),
 		"catalog": catalog.version,
-		"sources": { "items": items.found, "buildings": buildings.found, "blueprint": blueprint, "composed": composed, "icons": icons },
-		"missing": { "items": items.missing, "buildings": buildings.missing },
+		"sources": { "items": items.found, "buildings": buildings.found, "blueprint": blueprint, "zones": zones.found, "composed": composed, "icons": icons },
+		"missing": { "items": items.missing, "buildings": buildings.missing, "zones": zones.missing },
 	});
 	let path = out.join("sources.json");
 	write_file(
@@ -184,7 +199,9 @@ struct Written {
 	missing: Vec<String>,
 }
 
-fn write_icons(cache: &mut Cache, wanted: &[Wanted], dir: &Path) -> Result<Written> {
+/// The array zone art at [`ZONE_SIZE`] in the shared red-grey design. The game's own colours carry
+/// no meaning the canvas keeps (the glyph shape does), and the three kinds should read alike.
+fn write_zones(cache: &mut Cache, wanted: &[Wanted], dir: &Path) -> Result<Written> {
 	let mut written = Written {
 		found: BTreeMap::new(),
 		missing: Vec::new(),
@@ -192,7 +209,39 @@ fn write_icons(cache: &mut Cache, wanted: &[Wanted], dir: &Path) -> Result<Writt
 	for item in wanted {
 		match cache.first(&item.candidates)? {
 			Some((path, bytes)) => {
-				write_file(&dir.join(format!("{}.webp", item.id)), &resized_webp(&bytes)?)?;
+				let mut image = fitted_image(&bytes, ZONE_SIZE)?;
+				for pixel in image.pixels_mut() {
+					let alpha = (f32::from(pixel.0[3]) * ZONE_ALPHA_GAIN).round().min(255.0) as u8;
+					*pixel = Rgba([ZONE_TINT[0], ZONE_TINT[1], ZONE_TINT[2], alpha]);
+				}
+				write_webp(&dir.join(format!("{}.webp", item.id)), &image)?;
+				written
+					.found
+					.insert(item.id.clone(), path.trim_prefix(UI).to_owned());
+			}
+			None => written.missing.push(item.id.clone()),
+		}
+	}
+	prune(
+		dir,
+		&written.found.keys().map(|id| format!("{id}.webp")).collect(),
+	)?;
+	Ok(written)
+}
+
+/// Writes each wanted image as a lossless WebP fitted into `size` pixels.
+fn write_icons(cache: &mut Cache, wanted: &[Wanted], dir: &Path, size: u32) -> Result<Written> {
+	let mut written = Written {
+		found: BTreeMap::new(),
+		missing: Vec::new(),
+	};
+	for item in wanted {
+		match cache.first(&item.candidates)? {
+			Some((path, bytes)) => {
+				write_file(
+					&dir.join(format!("{}.webp", item.id)),
+					&resized_webp(&bytes, size)?,
+				)?;
 				written
 					.found
 					.insert(item.id.clone(), path.trim_prefix(UI).to_owned());
@@ -454,21 +503,26 @@ fn power_pole_glyph() -> RgbaImage {
 	image
 }
 
-/// Fits the image into the icon size, keeping its aspect, never enlarging; lossless WebP.
-fn resized_webp(png: &[u8]) -> Result<Vec<u8>> {
+/// Fits the image into `size` pixels, keeping its aspect, never enlarging.
+fn fitted_image(png: &[u8], size: u32) -> Result<RgbaImage> {
 	let image = ImageReader::new(Cursor::new(png))
 		.with_guessed_format()?
 		.decode()
 		.context("decoding an icon")?;
-	let image = if image.width() > ICON_SIZE || image.height() > ICON_SIZE {
-		image.resize(ICON_SIZE, ICON_SIZE, FilterType::Lanczos3)
+	let image = if image.width() > size || image.height() > size {
+		image.resize(size, size, FilterType::Lanczos3)
 	} else {
 		image
 	};
-	let rgba = image.to_rgba8();
+	Ok(image.to_rgba8())
+}
+
+/// Fits the image into `size` pixels, keeping its aspect, never enlarging; lossless WebP.
+fn resized_webp(png: &[u8], size: u32) -> Result<Vec<u8>> {
+	let rgba = fitted_image(png, size)?;
 	let mut out = Vec::new();
 	WebPEncoder::new_lossless(&mut out).encode(
-		&rgba,
+		rgba.as_raw(),
 		rgba.width(),
 		rgba.height(),
 		ExtendedColorType::Rgba8,

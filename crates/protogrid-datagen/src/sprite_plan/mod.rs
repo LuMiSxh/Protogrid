@@ -173,7 +173,9 @@ fn building_candidates(def: &BuildingDef) -> Vec<String> {
 		.collect()
 }
 
-/// The listed file names that belong to the blueprint families the canvas needs, sorted.
+/// The listed file names that belong to the blueprint families the canvas needs, sorted. The
+/// formation zone pieces are fetched by [`formation_zones`] instead: they are their own family,
+/// no building composes from them.
 pub fn blueprint_pieces(listing: &[String]) -> Vec<String> {
 	let mut pieces: Vec<String> = listing
 		.iter()
@@ -186,6 +188,24 @@ pub fn blueprint_pieces(listing: &[String]) -> Vec<String> {
 		.collect();
 	pieces.sort();
 	pieces
+}
+
+/// The array zone art the game draws over a projected area: one piece per kind plus the bare
+/// frame a stopped area keeps. The game names them `ming`, `hui` and `heng` for the kinds its
+/// items call Luminarite, Turbidarite and the Equilibrium pair.
+pub fn formation_zones() -> Vec<Wanted> {
+	[
+		("formation_luminous", "bg_formation_magic_ming.png"),
+		("formation_turbid", "bg_formation_magic_hui.png"),
+		("formation_equilibrium", "bg_formation_magic_heng.png"),
+		("formation_frame", "bg_formation_magic_line.png"),
+	]
+	.into_iter()
+	.map(|(id, source)| Wanted {
+		id: id.to_owned(),
+		candidates: vec![format!("{UI}{BLUEPRINT_DIR}/{source}")],
+	})
+	.collect()
 }
 
 /// File names of the panel icon (a white silhouette, the glyph the game draws in the middle of a

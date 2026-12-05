@@ -25,7 +25,7 @@ mod special;
 
 use special::{
 	activation_of, cache_slots_of, drops_formation_recipe, environment_of, formation, formation_recipe_of,
-	formation_slots_of, passthrough_of, required_environment_of,
+	formation_slots_of, passthrough_of, port_side_of, required_environment_of,
 };
 
 pub type TableTexts = BTreeMap<Table, String>;
@@ -457,7 +457,8 @@ fn building_def(
 				},
 			)
 		})
-		.collect::<Result<_, _>>()?;
+		.collect::<Result<Vec<_>, _>>()?;
+	let ports = ports.into_iter().map(|port| port_side_of(id, port)).collect();
 	Ok(BuildingDef {
 		id: BuildingId(id.to_owned()),
 		name: required_name(names, id, &building.name)?,

@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 
 use protogrid_core::catalog::{
 	Activation, BuildingId, CacheSlots, EnvironmentSpec, Formation, FormationKind, FormationKindRule, ItemId,
-	ItemStack, Layer, Passthrough, RecipeDef, Side,
+	ItemStack, Layer, Passthrough, PortDef, RecipeDef, Side,
 };
 
 /// Inergen, Xiragen, Aquagen, Acridgen and Heavy Xiragen.
@@ -64,6 +64,20 @@ pub(super) fn formation_slots_of(id: &str) -> Option<Vec<Side>> {
 		_ => return None,
 	};
 	Some(slots)
+}
+
+/// The forges take Xiragen on their west side while the array projects north: array up, port left,
+/// checked in game and as gameheads' capture has it (`side: 3`). AKEData lists the port on the
+/// north side, so the side is corrected here and the offset kept.
+pub(super) fn port_side_of(id: &str, port: PortDef) -> PortDef {
+	if matches!(id, "magic_spawner_1" | "magic_spawner_2") {
+		PortDef {
+			side: Side::West,
+			..port
+		}
+	} else {
+		port
+	}
 }
 
 /// The formation rules as the gameheads capture models them. An area is a 5x5 square 4 tiles off

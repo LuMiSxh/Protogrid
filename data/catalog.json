@@ -1139,7 +1139,7 @@
       },
       "ports": [
         {
-          "side": "North",
+          "side": "West",
           "offset": 2,
           "flow": "Input",
           "layer": "Pipe"
@@ -1170,7 +1170,7 @@
       },
       "ports": [
         {
-          "side": "North",
+          "side": "West",
           "offset": 2,
           "flow": "Input",
           "layer": "Pipe"

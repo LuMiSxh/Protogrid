@@ -14,6 +14,8 @@ const MING: &str = "item_xiranite_ming";
 const HUI: &str = "item_xiranite_hui";
 const EQUILIBRIUM: &str = "item_xiranite_enr_heng";
 const XIRAGEN: &str = "item_gas_xiranite";
+/// The catalog's ten-second formation pulse, in ticks.
+const PULSE_TICKS: u64 = 10 * TICKS_PER_SECOND as u64;
 
 fn item(id: &str) -> ItemId {
 	ItemId(id.to_owned())
@@ -55,31 +57,19 @@ fn straight(session: &mut Session, spawner: FacilityId, loader: FacilityId, y: i
 }
 
 fn pipe(session: &mut Session, spawner: FacilityId, forge: FacilityId) {
-	let from = outside(session, spawner, 1);
-	let to = outside(session, forge, 0);
-	let mut path = vec![from];
-	let (mut x, mut y) = (from.x, from.y);
-	while x != to.x {
-		x += (to.x - x).signum();
-		path.push(Tile::new(x, y));
-	}
-	while y != to.y {
-		y += (to.y - y).signum();
-		path.push(Tile::new(x, y));
-	}
-	let op = Op::Connect {
-		layer: Layer::Pipe,
-		from: PortRef {
-			facility: spawner,
-			port: 1,
-		},
-		to: PortRef {
-			facility: forge,
-			port: 0,
-		},
-		path: TilePath::new(path).expect("pipe"),
+	let from = PortRef {
+		facility: spawner,
+		port: 1,
 	};
-	session.call(Origin::User, op).expect("pipe");
+	let to = PortRef {
+		facility: forge,
+		port: 0,
+	};
+	let connection = session
+		.blueprint()
+		.connection(session.catalog(), from, to)
+		.expect("pipe route");
+	session.call(Origin::User, Op::from(connection)).expect("pipe");
 }
 
 fn set_kind(session: &mut Session, facility: FacilityId, slot: u8, kind: FormationKind) {
@@ -140,12 +130,13 @@ fn a_converting_area_reports_the_tick_of_its_last_pulse() {
 	let (mut rig, _, sources) = crossing(true);
 	let mut sim = rig.ticks(&sources);
 	sim.run(WARM_UP + WINDOW);
-	// The run's last pulse converted for this seed, so it is the one reported.
+	// The final lattice point left nothing convertible inside for this seed, so the area keeps
+	// reporting the pulse that did convert, one period earlier.
 	assert_eq!(
 		sim.state().pulses,
 		vec![ArrayPulse {
 			area: Tile::new(10, 11),
-			at: WARM_UP + WINDOW,
+			at: WARM_UP + WINDOW - PULSE_TICKS,
 		}]
 	);
 }

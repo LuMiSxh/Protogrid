@@ -62,6 +62,25 @@ fn blueprint_pieces_keep_only_the_canvas_families() {
 }
 
 #[test]
+fn formation_zones_are_the_three_kinds_and_the_projection_line() {
+	let zones = formation_zones();
+	let ids: Vec<&str> = zones.iter().map(|zone| zone.id.as_str()).collect();
+	assert_eq!(
+		ids,
+		[
+			"formation_luminous",
+			"formation_turbid",
+			"formation_equilibrium",
+			"formation_frame",
+		]
+	);
+	assert_eq!(
+		zones[0].candidates,
+		["assets/beyond/dynamicassets/gameplay/ui/sprites/blueprint/bg_formation_magic_ming.png"]
+	);
+}
+
+#[test]
 fn a_fluid_variant_shares_the_icon_of_its_facility() {
 	let catalog = Catalog::bundled().expect("bundled catalog");
 	let ids: Vec<String> = building_icons(&catalog).into_iter().map(|icon| icon.id).collect();

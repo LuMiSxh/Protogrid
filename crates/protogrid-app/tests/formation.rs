@@ -184,6 +184,18 @@ fn the_bipolars_second_slot_picker_sets_turbid_and_undo_restores_luminous() {
 }
 
 #[test]
+fn an_array_badge_straddles_the_top_border_of_its_zone() {
+	let mut rt = plain_runtime();
+	place_after_search(&mut rt, "magic_spawner_1", "magic_spawner_1", 20, 20);
+	feed_activation(&mut rt);
+
+	let zone = rect_of(&rt, &key_starting(&rt, "array-zone-"));
+	let badge = rect_of(&rt, &key_starting(&rt, "array-badge-"));
+	assert!((badge[0] + badge[2] / 2.0 - (zone[0] + zone[2] / 2.0)).abs() < 0.5);
+	assert!((badge[1] + badge[3] / 2.0 - zone[1]).abs() < 0.5);
+}
+
+#[test]
 fn a_forge_without_an_activation_conduit_shows_a_stopped_badge() {
 	let mut rt = plain_runtime();
 	place_after_search(&mut rt, "magic_spawner_1", "magic_spawner_1", 20, 20);

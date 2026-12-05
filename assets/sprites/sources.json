@@ -2,7 +2,8 @@
   "catalog": "1.7.2@12286495-6",
   "missing": {
     "buildings": [],
-    "items": []
+    "items": [],
+    "zones": []
   },
   "source": "555me/EndfieldAssets@b87c1316fd9702954576811e9478b16da510d5a0",
   "sources": {
@@ -391,6 +392,12 @@
       "item_xiranite_ming": "itemicon/item_xiranite_ming.png",
       "item_xiranite_poly": "itemicon/item_xiranite_poly.png",
       "item_xiranite_powder": "itemicon/item_xiranite_powder.png"
+    },
+    "zones": {
+      "formation_equilibrium": "blueprint/bg_formation_magic_heng.png",
+      "formation_frame": "blueprint/bg_formation_magic_line.png",
+      "formation_luminous": "blueprint/bg_formation_magic_ming.png",
+      "formation_turbid": "blueprint/bg_formation_magic_hui.png"
     }
   }
 }

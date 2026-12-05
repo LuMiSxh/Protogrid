@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use protogrid_core::catalog::{Catalog, Flow, Layer};
+use protogrid_core::catalog::{Catalog, Flow, FormationKind, Layer};
 use rune::{Image, ImageCache, Pixels, Waker};
 
 use crate::camera::TILE;
@@ -54,6 +54,10 @@ pub struct Sprites {
 	belt_port_out: Image,
 	pipe_port_in: Image,
 	pipe_port_out: Image,
+	/// The game's array zone art, one per formation kind.
+	zone_luminous: Image,
+	zone_turbid: Image,
+	zone_equilibrium: Image,
 	/// By variant id; the variants of one facility share their icon.
 	building_icons: HashMap<String, Rc<Image>>,
 	/// By item id; items that share a picture share its image.
@@ -94,6 +98,13 @@ impl Sprites {
 				.load(include_bytes!("../../../../assets/sprites/marks/pipe_port_in.webp").as_slice()),
 			pipe_port_out: cache
 				.load(include_bytes!("../../../../assets/sprites/marks/pipe_port_out.webp").as_slice()),
+			zone_luminous: cache
+				.load(include_bytes!("../../../../assets/sprites/zones/formation_luminous.webp").as_slice()),
+			zone_turbid: cache
+				.load(include_bytes!("../../../../assets/sprites/zones/formation_turbid.webp").as_slice()),
+			zone_equilibrium: cache.load(
+				include_bytes!("../../../../assets/sprites/zones/formation_equilibrium.webp").as_slice(),
+			),
 			belt: Tiles::load(
 				&cache,
 				TILE,
@@ -160,6 +171,16 @@ impl Sprites {
 			(Layer::Belt, Flow::Output) => &self.belt_port_out,
 			(Layer::Pipe, Flow::Input) => &self.pipe_port_in,
 			(Layer::Pipe, Flow::Output) => &self.pipe_port_out,
+		};
+		image.pixels()
+	}
+
+	/// The game's zone art for an array of `kind`, drawn across its five tiles.
+	pub fn zone(&self, kind: FormationKind) -> &Pixels {
+		let image = match kind {
+			FormationKind::Luminous => &self.zone_luminous,
+			FormationKind::Turbid => &self.zone_turbid,
+			FormationKind::Equilibrium => &self.zone_equilibrium,
 		};
 		image.pixels()
 	}

@@ -141,7 +141,8 @@ fn a_forge_projects_its_array_area_with_the_slot_kind_and_level() {
 #[test]
 fn a_forge_with_a_conduit_on_its_activation_port_projects_a_live_array() {
 	let (mut session, forge) = forge_session("magic_spawner_1");
-	let outside = Tile::new(12, 14);
+	let scene = Scene::build(session.blueprint(), session.catalog(), SHEET);
+	let outside = scene.facilities()[0].ports[0].outside();
 	session
 		.call(
 			Origin::User,
