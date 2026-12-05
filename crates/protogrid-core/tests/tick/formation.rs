@@ -125,8 +125,9 @@ fn crossing(fed: bool) -> (Rig, FacilityId, Vec<(FacilityId, &'static str, f64)>
 fn a_fed_forge_converts_one_item_in_five_that_crosses_its_array() {
 	let (mut rig, forge, sources) = crossing(true);
 	let mut sim = rig.ticks(&sources);
-	// Two minutes prime the belt and the feed; then one pulse every ten seconds converts exactly
-	// one of the five items inside, a fifth of the thirty that cross.
+	// Two minutes prime the belt and the feed; then every ten seconds each of the five items
+	// inside rolls its one-in-five chance, and the seed's twelve pulses of the window sum to
+	// exactly the twelve the share averages.
 	sim.run(WARM_UP);
 	let before = produced(&sim, forge, MING);
 	sim.run(WINDOW);
@@ -139,7 +140,7 @@ fn a_converting_area_reports_the_tick_of_its_last_pulse() {
 	let (mut rig, _, sources) = crossing(true);
 	let mut sim = rig.ticks(&sources);
 	sim.run(WARM_UP + WINDOW);
-	// In the steady state every pulse converts, so the last one of the run is the last reported.
+	// The run's last pulse converted for this seed, so it is the one reported.
 	assert_eq!(
 		sim.state().pulses,
 		vec![ArrayPulse {
@@ -212,9 +213,10 @@ fn a_turbid_stack_over_a_luminous_one_makes_an_equilibrium_array() {
 	sim.run(WARM_UP);
 	let before = produced(&sim, below, EQUILIBRIUM);
 	sim.run(WINDOW);
-	// An Equilibrium pulse converts two of the five inside, and only the first running forge
-	// carries the tally.
-	assert_eq!(produced(&sim, below, EQUILIBRIUM) - before, 24);
+	// Each of the five inside rolls its two-in-five chance; the seed's twelve pulses of the
+	// window sum to 25, one over the 24 the share averages. Only the first running forge carries
+	// the tally.
+	assert_eq!(produced(&sim, below, EQUILIBRIUM) - before, 25);
 	assert_eq!(produced(&sim, below, MING), 0);
 }
 

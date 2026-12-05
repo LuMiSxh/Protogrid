@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
+use super::formation::Roll;
 use super::{BELT_SPACING, BELT_SPEED, PIPE_SPACING, PIPE_SPEED, UNITS_PER_TILE};
 use crate::catalog::{ItemId, Layer};
 use crate::model::ConduitId;
@@ -96,35 +97,24 @@ impl Track {
 		self.items.iter()
 	}
 
-	/// How many items in `from..to` one pulse of an array could convert.
-	pub(super) fn count_convertible(&self, from: i32, to: i32, converts: &BTreeMap<ItemId, ItemId>) -> usize {
-		self.items
-			.iter()
-			.filter(|carried| {
-				within(carried.at, from, to, self.length) && converts.contains_key(&carried.item)
-			})
-			.count()
-	}
-
-	/// Converts up to `budget` items in `from..to`, the one nearest the far end first, and reports
-	/// each `(from, to)` item swap.
-	pub(super) fn convert_inside(
+	/// Rolls the conversion share for every convertible item in `from..to`, head first, and swaps
+	/// each one that clears it, reporting the `(from, to)` item swaps.
+	pub(super) fn roll_inside(
 		&mut self,
 		from: i32,
 		to: i32,
 		converts: &BTreeMap<ItemId, ItemId>,
-		mut budget: u32,
+		share: f64,
+		roll: &mut Roll,
 	) -> Vec<(ItemId, ItemId)> {
 		let mut swaps = Vec::new();
 		for carried in &mut self.items {
-			if budget == 0 {
-				break;
-			}
 			if !within(carried.at, from, to, self.length) {
 				continue;
 			}
-			if let Some(converted) = converts.get(&carried.item).cloned() {
-				budget -= 1;
+			if let Some(converted) = converts.get(&carried.item).cloned()
+				&& roll.converts(share)
+			{
 				swaps.push((std::mem::replace(&mut carried.item, converted.clone()), converted));
 			}
 		}

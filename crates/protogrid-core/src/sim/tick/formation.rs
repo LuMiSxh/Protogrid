@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The array areas as the simulation runs them.
 //!
-//! An area pulses on a wall-clock lattice, one pulse every `pulse_seconds` of ticks: whatever is
-//! inside at a pulse converts at the kind's expected share, whole items nearest the far end
-//! first. The share's fraction is kept as credit and spent one item at a time, so the long-run
-//! rate is exact, as the chance byproduct's is. A stopped forge keeps its slot out of the stack:
-//! the area levels down to what the running forges project.
+//! An area pulses on a wall-clock lattice, one pulse every `pulse_seconds` of ticks, and every
+//! convertible inside rolls the kind's conversion share for itself, as the game rolls each item
+//! independently: which items convert varies pulse to pulse while the long-run rate stays the
+//! share of the traffic. The rolls come from a fixed seed mixed with the area's place, so a run
+//! is lively yet plays the same every time. A stopped forge keeps its slot out of the stack: the
+//! area levels down to what the running forges project.
 
 use std::collections::BTreeMap;
 
@@ -14,6 +15,31 @@ use crate::formation::stack;
 use crate::geometry::Tile;
 
 use super::track::Track;
+
+/// A tiny seeded mixer: a SplitMix64 stream, so the rolls are even but a run is reproducible.
+#[derive(Debug, Clone)]
+pub(super) struct Roll(u64);
+
+impl Roll {
+	/// Seeded from `area`, so two areas roll independently of each other.
+	pub(super) fn seeded(area: Tile) -> Self {
+		Self((u64::from(area.x as u32) << 32 | u64::from(area.y as u32)) ^ 0x9E37_79B9_7F4A_7C15)
+	}
+
+	/// The next roll, in `0..1`.
+	fn next(&mut self) -> f64 {
+		self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+		let mut z = self.0;
+		z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+		z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+		(((z ^ (z >> 31)) >> 11) as f64) / ((1u64 << 53) as f64 - 1.0)
+	}
+
+	/// Whether this roll clears `share`, the chance an item converts at one pulse.
+	pub(super) fn converts(&mut self, share: f64) -> bool {
+		self.next() < share
+	}
+}
 
 /// The belt stretch of one run that lies inside an area, in sub-tile units.
 #[derive(Debug)]
@@ -42,8 +68,8 @@ pub(super) struct FormationSim {
 	pub kinds: BTreeMap<FormationKind, KindPulse>,
 	/// Seconds one pulse lasts, in ticks.
 	pub period: u64,
-	/// Conversions owed, filled a share per inside item each pulse and spent one item at a time.
-	credit: f64,
+	/// The area's roll stream, seeded by its place so two areas roll independently.
+	roll: Roll,
 	/// The tick the last pulse came at; the lattice moves on even while the area is stopped.
 	last_pulse: u64,
 }
@@ -64,7 +90,7 @@ impl FormationSim {
 			slots,
 			kinds,
 			period,
-			credit: 0.0,
+			roll: Roll::seeded(area),
 			last_pulse: now,
 		}
 	}
@@ -75,9 +101,9 @@ impl FormationSim {
 	}
 
 	/// Pulses once when `now` reaches the next lattice point and a slot's forge runs: the running
-	/// slots stack to the area's kind and level, every convertible inside adds its share to the
-	/// credit, and the whole part converts. Returns the running forge that carries the tally and
-	/// the `(from, to)` item swaps.
+	/// slots stack to the area's kind and level, and every convertible inside rolls the kind's
+	/// share for itself. Returns the running forge that carries the tally and the `(from, to)`
+	/// item swaps.
 	pub(super) fn pulse(
 		&mut self,
 		readiness: &[bool],
@@ -103,22 +129,15 @@ impl FormationSim {
 		let (kind, level) = stack(&active, &caps)?;
 		let rule = self.kinds.get(&kind)?;
 		let share = 1.0 - rule.survives[usize::from(level) - 1];
-		let inside: usize = self
-			.stretches
-			.iter()
-			.map(|stretch| tracks[stretch.track].count_convertible(stretch.from, stretch.to, &rule.converts))
-			.sum();
-		self.credit += share * f64::from(inside as u32);
-		let mut budget = self.credit.floor() as u32;
-		self.credit -= f64::from(budget);
 		let mut swaps = Vec::new();
 		for stretch in &self.stretches {
-			if budget == 0 {
-				break;
-			}
-			let done = tracks[stretch.track].convert_inside(stretch.from, stretch.to, &rule.converts, budget);
-			budget -= u32::try_from(done.len()).unwrap_or(u32::MAX);
-			swaps.extend(done);
+			swaps.extend(tracks[stretch.track].roll_inside(
+				stretch.from,
+				stretch.to,
+				&rule.converts,
+				share,
+				&mut self.roll,
+			));
 		}
 		let forge = self.slots.iter().find(|slot| running(slot))?.0;
 		Some((forge, swaps))

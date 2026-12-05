@@ -2,7 +2,8 @@
 //! A tick-by-tick simulation of a blueprint with discrete items.
 //!
 //! It is built on the flow graph, so roles and wiring are the source of truth, and it is pure and
-//! deterministic: no clock, no randomness. A caller plays it at any speed by stepping more or fewer
+//! reproducible: no clock, and the only randomness is a fixed-seed roll an array makes per item,
+//! so the same blueprint plays the same run. A caller plays it at any speed by stepping more or fewer
 //! ticks per frame; [`TICKS_PER_SECOND`] ticks make one second of game time.
 //!
 //! - **Runs:** every belt or pipe run (a wire of the graph; an underground link joins its two runs into
