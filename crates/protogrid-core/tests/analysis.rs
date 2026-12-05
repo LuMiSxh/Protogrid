@@ -118,6 +118,19 @@ fn open_ports_and_a_pipe_into_a_solid_recipe_are_flagged() {
 }
 
 #[test]
+fn offset_furnaces_may_touch_when_each_keeps_a_usable_output_and_input() {
+	let mut session = session();
+	place(&mut session, "furnance_1", 18, 22, None);
+	place(&mut session, "furnance_1", 19, 25, None);
+	assert!(
+		!review(&session)
+			.warnings
+			.iter()
+			.any(|warning| matches!(warning, Warning::DirectContact { .. }))
+	);
+}
+
+#[test]
 fn layout_counts_the_tiles_of_two_facilities_and_one_belt() {
 	let mut session = session();
 	let upper = place(&mut session, "furnance_1", 0, 0, None);

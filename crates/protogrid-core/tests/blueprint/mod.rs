@@ -84,6 +84,21 @@ fn catalog() -> Arc<Catalog> {
 		building("pump", 1, 1, vec![port(Side::East, 0, Flow::Output, Layer::Pipe)]),
 		building("tank", 2, 1, vec![port(Side::West, 0, Flow::Input, Layer::Pipe)]),
 		building("bin", 1, 1, vec![port(Side::West, 0, Flow::Input, Layer::Belt)]),
+		// Three belt inputs west and three belt outputs east, so a body beside it can block one
+		// pair while both sides keep a spare port.
+		building(
+			"duo",
+			2,
+			3,
+			vec![
+				port(Side::West, 0, Flow::Input, Layer::Belt),
+				port(Side::West, 1, Flow::Input, Layer::Belt),
+				port(Side::West, 2, Flow::Input, Layer::Belt),
+				port(Side::East, 0, Flow::Output, Layer::Belt),
+				port(Side::East, 1, Flow::Output, Layer::Belt),
+				port(Side::East, 2, Flow::Output, Layer::Belt),
+			],
+		),
 		support_building(
 			"splitter",
 			1,

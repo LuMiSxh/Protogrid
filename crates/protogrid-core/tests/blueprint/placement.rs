@@ -124,6 +124,13 @@ fn two_production_ports_facing_each_other_are_rejected() {
 }
 
 #[test]
+fn adjacent_production_bodies_may_touch_when_each_keeps_a_spare_port() {
+	let mut session = new_session();
+	place(&mut session, "duo", 0, 0);
+	assert_eq!(place(&mut session, "duo", 2, 1), FacilityId(3));
+}
+
+#[test]
 fn a_support_unit_may_face_a_production_port() {
 	let mut session = new_session();
 	place(&mut session, "crusher", 0, 0);
