@@ -3,6 +3,8 @@
 
 use super::*;
 
+use protogrid_app::sprites::Sprites;
+
 #[test]
 fn the_toolbar_lists_the_selected_facility_and_the_rates_of_its_recipe() {
 	let mut ed = editor();
@@ -216,15 +218,16 @@ fn the_toolbar_floats_below_a_facility_near_the_top_when_its_open_picker_does_no
 		pan: [0.0, -10.0],
 	};
 	let compact = toolbar::toolbar(&ed).expect("the oven is selected");
+	let sprites = Sprites::silent(ed.catalog());
 	assert_eq!(
-		toolbar::placement(&compact, camera, false, topbar::HEIGHT),
+		toolbar::placement(&compact, ed.catalog(), &sprites, camera, false, topbar::HEIGHT),
 		Side::Above
 	);
 
 	command(&mut ed, Command::OpenRecipePicker);
 	let bar = toolbar::toolbar(&ed).expect("still selected");
 	assert_eq!(
-		toolbar::placement(&bar, camera, false, topbar::HEIGHT),
+		toolbar::placement(&bar, ed.catalog(), &sprites, camera, false, topbar::HEIGHT),
 		Side::Below
 	);
 }

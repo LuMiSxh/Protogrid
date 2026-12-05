@@ -22,6 +22,14 @@ fn every_item_of_a_recipe_has_an_icon() {
 }
 
 #[test]
+fn only_items_with_a_sprite_report_one() {
+	let catalog = Catalog::bundled().expect("bundled catalog parses");
+	let sprites = Sprites::silent(&catalog);
+	assert!(sprites.has_item_icon("item_iron_ore"));
+	assert!(!sprites.has_item_icon("item_fertilize_1"));
+}
+
+#[test]
 fn every_building_of_the_bundled_catalog_has_a_composed_image() {
 	let catalog = Catalog::bundled().expect("bundled catalog parses");
 	let missing: Vec<&str> = catalog

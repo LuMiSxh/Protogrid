@@ -22,6 +22,20 @@ fn finds_a_recipe_by_id_and_by_the_name_of_an_item_it_takes() {
 }
 
 #[test]
+fn picker_kinds_are_listed_solids_then_liquids_then_gases() {
+	let catalog = Catalog::bundled().expect("bundled catalog parses");
+	let ids = [
+		ItemId("item_gas_xiranite".to_owned()),
+		ItemId("item_liquid_water".to_owned()),
+		ItemId("item_iron_ore".to_owned()),
+	];
+	assert_eq!(
+		item_kinds(ids.iter(), &catalog),
+		[ItemKind::Solid, ItemKind::Liquid, ItemKind::Gas]
+	);
+}
+
+#[test]
 fn pinning_twice_unpins() {
 	let mut browser = Browser::default();
 	let id = RecipeId("a".to_owned());

@@ -3,7 +3,7 @@
 //! recipe on the canvas as a small card until it is closed. Recipes read as "[icon] 5x Name ->
 //! [icon] 1x Name", with names and never ids; the display names of items and buildings live here.
 
-use protogrid_core::catalog::{BuildingId, Catalog, ItemId, ItemStack, RecipeDef, RecipeId};
+use protogrid_core::catalog::{BuildingId, Catalog, ItemId, ItemKind, ItemStack, RecipeDef, RecipeId};
 use rune::{El, ScrollSpec, TextEdit, col, el, row};
 
 use crate::app::State;
@@ -93,6 +93,42 @@ pub(crate) fn building_name<'a>(catalog: &'a Catalog, building: &'a BuildingId) 
 	catalog
 		.building(building)
 		.map_or(building.0.as_str(), |def| def.name.as_str())
+}
+
+/// The order pickers list item kinds in: solids, then liquids, then gases.
+pub(crate) const ITEM_KINDS: [ItemKind; 3] = [ItemKind::Solid, ItemKind::Liquid, ItemKind::Gas];
+
+/// The kinds among `items`, in [`ITEM_KINDS`] order.
+pub(crate) fn item_kinds<'a>(
+	items: impl IntoIterator<Item = &'a ItemId> + Clone,
+	catalog: &Catalog,
+) -> Vec<ItemKind> {
+	ITEM_KINDS
+		.into_iter()
+		.filter(|kind| {
+			items
+				.clone()
+				.into_iter()
+				.any(|id| catalog.item(id).is_some_and(|def| def.kind == *kind))
+		})
+		.collect()
+}
+
+/// The plural heading of an item kind in a picker.
+pub(crate) fn kind_name(kind: ItemKind) -> &'static str {
+	match kind {
+		ItemKind::Solid => "Solids",
+		ItemKind::Liquid => "Liquids",
+		ItemKind::Gas => "Gases",
+	}
+}
+
+/// Where `kind` sorts among [`ITEM_KINDS`].
+pub(crate) fn kind_rank(kind: ItemKind) -> usize {
+	ITEM_KINDS
+		.iter()
+		.position(|&other| other == kind)
+		.unwrap_or(ITEM_KINDS.len())
 }
 
 /// What a recipe makes, by item name, such as "Xiranite" or "Fitting + Part".

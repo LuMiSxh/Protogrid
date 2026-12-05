@@ -216,19 +216,19 @@ impl Toolbar {
 	}
 
 	/// The rows the one open list draws, so a short list does not leave a well of empty card.
-	fn list_rows(&self) -> usize {
+	fn list_rows(&self, catalog: &Catalog, sprites: &Sprites) -> usize {
 		if self.recipe_picker_open {
 			return self.recipes.len() + usize::from(!self.recipe_picker_extra);
 		}
 		if let Some(control) = self.control.as_ref().filter(|control| control.item_picker_open) {
-			return control.items.len() + 1;
+			return item_rows(&control.items, catalog, sprites);
 		}
 		if let Some(environment) = self
 			.environment
 			.as_ref()
 			.filter(|environment| environment.picker_open)
 		{
-			return environment.gases.len() + 1;
+			return item_rows(&environment.gases, catalog, sprites);
 		}
 		if let Some(prime) = self
 			.sim
@@ -236,10 +236,23 @@ impl Toolbar {
 			.and_then(|sim| sim.prime.as_ref())
 			.filter(|prime| prime.picker_open)
 		{
-			return prime.items.len() + 1;
+			return item_rows(&prime.items, catalog, sprites);
 		}
 		0
 	}
+}
+
+/// The rows an item picker draws: the clear row, every item the sprite set has an icon for, and one
+/// heading per kind when the list spans more than one.
+fn item_rows(items: &[(ItemId, String)], catalog: &Catalog, sprites: &Sprites) -> usize {
+	let ids: Vec<&ItemId> = items
+		.iter()
+		.map(|(id, _)| id)
+		.filter(|id| sprites.has_item_icon(&id.0))
+		.collect();
+	let kinds = recipes::item_kinds(ids.iter().copied(), catalog);
+	let headings = if kinds.len() > 1 { kinds.len() } else { 0 };
+	ids.len() + 1 + headings
 }
 
 #[cfg(test)]

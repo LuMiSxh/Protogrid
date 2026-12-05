@@ -76,6 +76,14 @@ fn the_tree_puts_feeders_one_level_down_and_shows_a_shared_step_once() {
 }
 
 #[test]
+fn item_search_leaves_out_items_the_sprite_set_cannot_draw() {
+	let catalog = Catalog::bundled().expect("bundled catalog parses");
+	let sprites = Sprites::silent(&catalog);
+	assert!(matching_items(&catalog, &sprites, "fertilize").is_empty());
+	assert!(!matching_items(&catalog, &sprites, "xiranite").is_empty());
+}
+
+#[test]
 fn no_prompt_without_a_target_or_a_valid_rate() {
 	let catalog = Catalog::bundled().expect("bundled catalog parses");
 	let none = Form::new(None, "60", false, BTreeSet::new());

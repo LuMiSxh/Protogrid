@@ -195,6 +195,11 @@ impl Sprites {
 		self.item_icons.get(id).map(|image| image.pixels())
 	}
 
+	/// Whether the sprite set has an icon for `item`; pickers leave the rest out.
+	pub fn has_item_icon(&self, id: &str) -> bool {
+		self.item_icons.contains_key(id)
+	}
+
 	/// The game's mark for a facility status role (`unpowered`, `warning`, ...), if it has one; the
 	/// app tints it to the status colour.
 	pub fn status_mark(&self, role: &str) -> Option<&Pixels> {

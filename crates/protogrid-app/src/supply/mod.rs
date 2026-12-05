@@ -10,7 +10,7 @@ use protogrid_core::{Blueprint, FacilityId, SheetId, StorageMode};
 use rune::{Color, El, ScrollSpec, TextEdit, col, row, text};
 
 use crate::app::State;
-use crate::recipes::{building_name, item_name};
+use crate::recipes::{building_name, item_kinds, item_name, kind_name, kind_rank};
 use crate::sprites::Sprites;
 use crate::ui::{self, Icon, colors};
 
@@ -239,14 +239,14 @@ pub struct PrimeCandidate {
 	pub inputs: Vec<ItemId>,
 }
 
-pub fn prime_candidates(blueprint: &Blueprint, catalog: &Catalog) -> Vec<PrimeCandidate> {
+pub fn prime_candidates(blueprint: &Blueprint, catalog: &Catalog, sprites: &Sprites) -> Vec<PrimeCandidate> {
 	let mut found = Vec::new();
 	for (&sheet, placed_sheet) in blueprint.sheets().iter() {
 		for (&facility, placed) in &placed_sheet.facilities {
 			let mut inputs: Vec<ItemId> = Vec::new();
 			for recipe in placed.recipes().filter_map(|id| catalog.recipe(id)) {
 				for stack in &recipe.inputs {
-					if !inputs.contains(&stack.item) {
+					if sprites.has_item_icon(&stack.item.0) && !inputs.contains(&stack.item) {
 						inputs.push(stack.item.clone());
 					}
 				}
@@ -279,7 +279,7 @@ pub fn view(s: &State) -> El {
 			outlets(blueprint, catalog),
 			stashes(blueprint, catalog),
 			prime_rows(blueprint),
-			prime_candidates(blueprint, catalog),
+			prime_candidates(blueprint, catalog, &s.sprites),
 		)
 	};
 	col()
@@ -437,26 +437,39 @@ fn reset_rate(s: &mut State, item: &ItemId) {
 
 fn add_matches(s: &State, rows: &[SupplyRow], query: &str) -> El {
 	let catalog = s.editor.catalog();
-	add_hits(catalog, rows, query)
-		.into_iter()
-		.fold(col().key("supply-add-matches"), |list, def| {
-			let item = def.id.clone();
-			let rate = default_rate(catalog, &item);
-			list.child(
-				item_row(&format!("supply-add-{}", item.0), catalog, &s.sprites, &item).on_press(
-					move |s: &mut State| {
-						s.editor.set_supply(item.clone(), Some(rate));
-						s.shell.supply.selected = Some(item.clone());
-						s.shell.supply.rate = TextEdit::new(rate_text(rate));
-						s.shell.supply.rate_error = None;
-						s.shell.supply.supply_query = TextEdit::new("");
-					},
-				),
-			)
-		})
+	let defs = add_hits(catalog, &s.sprites, rows, query);
+	let kinds = item_kinds(defs.iter().map(|def| &def.id), catalog);
+	let grouped = kinds.len() > 1;
+	let mut list = col().key("supply-add-matches");
+	let mut current = None;
+	for def in defs {
+		if grouped && current != Some(def.kind) {
+			list = list.child(ui::dim(kind_name(def.kind)).pl(6.0).py(2.0));
+			current = Some(def.kind);
+		}
+		let item = def.id.clone();
+		let rate = default_rate(catalog, &item);
+		list = list.child(
+			item_row(&format!("supply-add-{}", item.0), catalog, &s.sprites, &item).on_press(
+				move |s: &mut State| {
+					s.editor.set_supply(item.clone(), Some(rate));
+					s.shell.supply.selected = Some(item.clone());
+					s.shell.supply.rate = TextEdit::new(rate_text(rate));
+					s.shell.supply.rate_error = None;
+					s.shell.supply.supply_query = TextEdit::new("");
+				},
+			),
+		);
+	}
+	list
 }
 
-fn add_hits<'a>(catalog: &'a Catalog, rows: &[SupplyRow], query: &str) -> Vec<&'a ItemDef> {
+fn add_hits<'a>(
+	catalog: &'a Catalog,
+	sprites: &Sprites,
+	rows: &[SupplyRow],
+	query: &str,
+) -> Vec<&'a ItemDef> {
 	let words = words(query);
 	if words.is_empty() {
 		return Vec::new();
@@ -466,9 +479,10 @@ fn add_hits<'a>(catalog: &'a Catalog, rows: &[SupplyRow], query: &str) -> Vec<&'
 		.items
 		.values()
 		.filter(|def| !existing.contains(&def.id))
+		.filter(|def| sprites.has_item_icon(&def.id.0))
 		.filter(|def| matches_words(&format!("{} {}", def.name, def.id.0), &words))
 		.collect();
-	hits.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
+	hits.sort_by(|a, b| (kind_rank(a.kind), &a.name, &a.id).cmp(&(kind_rank(b.kind), &b.name, &b.id)));
 	hits.truncate(MATCHES);
 	hits
 }
@@ -542,21 +556,27 @@ fn outlet_port_row(s: &State, facility: FacilityId, port: &OutletPort) -> El {
 fn outlet_picker(s: &State, facility: FacilityId, port: usize) -> El {
 	let catalog = s.editor.catalog();
 	let form = &s.shell.supply;
-	let list = port_hits(catalog, &form.outlet_query.text).into_iter().fold(
-		col().key("outlet-matches"),
-		|list, def| {
-			let item = def.id.clone();
-			list.child(
-				item_row(&format!("outlet-pick-{}", item.0), catalog, &s.sprites, &item).on_press(
-					move |s: &mut State| {
-						s.editor.set_port_item(facility, port, Some(item.clone()));
-						s.shell.supply.outlet_open = None;
-						s.shell.supply.outlet_query = TextEdit::new("");
-					},
-				),
-			)
-		},
-	);
+	let defs = port_hits(catalog, &s.sprites, &form.outlet_query.text);
+	let kinds = item_kinds(defs.iter().map(|def| &def.id), catalog);
+	let grouped = kinds.len() > 1;
+	let mut list = col().key("outlet-matches");
+	let mut current = None;
+	for def in defs {
+		if grouped && current != Some(def.kind) {
+			list = list.child(ui::dim(kind_name(def.kind)).pl(6.0).py(2.0));
+			current = Some(def.kind);
+		}
+		let item = def.id.clone();
+		list = list.child(
+			item_row(&format!("outlet-pick-{}", item.0), catalog, &s.sprites, &item).on_press(
+				move |s: &mut State| {
+					s.editor.set_port_item(facility, port, Some(item.clone()));
+					s.shell.supply.outlet_open = None;
+					s.shell.supply.outlet_query = TextEdit::new("");
+				},
+			),
+		);
+	}
 	col()
 		.key(format!("outlet-search-{}-{}", facility.0, port))
 		.gap(4.0)
@@ -576,15 +596,16 @@ fn outlet_picker(s: &State, facility: FacilityId, port: usize) -> El {
 		.child(ui::scroll_list(list, 160.0))
 }
 
-fn port_hits<'a>(catalog: &'a Catalog, query: &str) -> Vec<&'a ItemDef> {
+fn port_hits<'a>(catalog: &'a Catalog, sprites: &Sprites, query: &str) -> Vec<&'a ItemDef> {
 	let words = words(query);
 	let mut hits: Vec<&ItemDef> = catalog
 		.items
 		.values()
 		.filter(|def| Layer::Belt.carries(def.kind) && !def.placeable)
+		.filter(|def| sprites.has_item_icon(&def.id.0))
 		.filter(|def| words.is_empty() || matches_words(&format!("{} {}", def.name, def.id.0), &words))
 		.collect();
-	hits.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
+	hits.sort_by(|a, b| (kind_rank(a.kind), &a.name, &a.id).cmp(&(kind_rank(b.kind), &b.name, &b.id)));
 	hits.truncate(if words.is_empty() { 40 } else { MATCHES });
 	hits
 }

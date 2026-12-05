@@ -55,7 +55,7 @@ pub fn view(
 		);
 		card = card.child(ui::separator()).child(body);
 	}
-	let list_h = fitted_list_height(bar, list_height(bar, expanded));
+	let list_h = fitted_list_height(bar, list_height(bar, expanded), catalog, sprites);
 	if bar.recipe_picker_open {
 		card = card.child(recipe_picker(bar, catalog, sprites, list_h));
 	}
@@ -69,6 +69,7 @@ pub fn view(
 				control.settings.item.as_ref(),
 				clear,
 				query,
+				catalog,
 				sprites,
 				list_h,
 			));
@@ -84,6 +85,7 @@ pub fn view(
 				prime.item.as_ref(),
 				"Off",
 				query,
+				catalog,
 				sprites,
 				list_h,
 			));
@@ -101,6 +103,7 @@ pub fn view(
 				environment.gas.as_ref(),
 				"None",
 				query,
+				catalog,
 				sprites,
 				list_h,
 			));
@@ -113,7 +116,7 @@ pub fn view(
 		bar.rect,
 		bar.pane,
 		camera,
-		placement(bar, camera, expanded, reserved_top),
+		placement(bar, catalog, sprites, camera, expanded, reserved_top),
 	)
 }
 
@@ -151,9 +154,16 @@ pub enum Side {
 
 /// The side the card floats on: above when the top bar, the card, the gap and the label fit between
 /// `top` (the top of the free pane area) and the facility, else below.
-pub fn placement(bar: &Toolbar, camera: Camera, expanded: bool, top: f32) -> Side {
+pub fn placement(
+	bar: &Toolbar,
+	catalog: &Catalog,
+	sprites: &Sprites,
+	camera: Camera,
+	expanded: bool,
+	top: f32,
+) -> Side {
 	let facility_top = camera.pan[1] + bar.rect[1] * camera.scale;
-	let needed = top + card_height(bar, expanded) + GAP;
+	let needed = top + card_height(bar, catalog, sprites, expanded) + GAP;
 	if facility_top >= needed {
 		Side::Above
 	} else {
@@ -163,18 +173,20 @@ pub fn placement(bar: &Toolbar, camera: Camera, expanded: bool, top: f32) -> Sid
 
 /// The card's height in screen points in its current state: the compact row, and whichever limits,
 /// lists and details are open.
-fn card_height(bar: &Toolbar, expanded: bool) -> f32 {
+fn card_height(bar: &Toolbar, catalog: &Catalog, sprites: &Sprites, expanded: bool) -> f32 {
 	let search = if bar.item_picker_open() {
 		SEPARATOR + FIELD_H
 	} else {
 		0.0
 	};
-	chrome_height(bar, expanded) + search + fitted_list_height(bar, list_height(bar, expanded))
+	chrome_height(bar, expanded)
+		+ search
+		+ fitted_list_height(bar, list_height(bar, expanded), catalog, sprites)
 }
 
 /// The height the open list needs for its rows, up to `max`: a short list keeps the card compact.
-fn fitted_list_height(bar: &Toolbar, max: f32) -> f32 {
-	let rows = bar.list_rows();
+fn fitted_list_height(bar: &Toolbar, max: f32, catalog: &Catalog, sprites: &Sprites) -> f32 {
+	let rows = bar.list_rows(catalog, sprites);
 	if rows == 0 {
 		0.0
 	} else {
@@ -691,41 +703,69 @@ fn matches_query(name: &str, query: &str) -> bool {
 	name.to_lowercase().contains(&query.trim().to_lowercase())
 }
 
-/// The choices that match `query`, and a row that clears the choice while the search is empty.
+/// The choices that match `query`, grouped by item kind, and a row that clears the choice while the
+/// search is empty.
 fn item_list(
 	items: &[(ItemId, String)],
 	chosen: Option<&ItemId>,
 	clear: &str,
 	query: &TextEdit,
+	catalog: &Catalog,
 	sprites: &Sprites,
 	list_h: f32,
 ) -> El {
-	let all = query.text.trim().is_empty().then(|| (None, clear.to_owned()));
-	let choices = all.into_iter().chain(
-		items
-			.iter()
-			.filter(|(_, name)| matches_query(name, &query.text))
-			.map(|(id, name)| (Some(id.clone()), name.clone())),
-	);
-	let list = choices.fold(col().key("toolbar-item-list"), |list, (item, name)| {
-		let selected = chosen == item.as_ref();
-		let icon = item.as_ref().map(|id| ui::icon(sprites, Icon::Item(id)));
-		list.child(
-			picker_row(
-				&format!(
-					"toolbar-item-{}",
-					item.as_ref().map_or("any".to_owned(), |id| id.0.clone())
-				),
-				row().gap(8.0).center_y().children(icon).child(ui::label(name)),
-				selected,
-			)
-			.on_press(move |s: &mut State| {
-				s.editor
-					.handle(Event::Command(Command::ChoosePickerItem { item: item.clone() }));
-			}),
-		)
-	});
+	let matching: Vec<&(ItemId, String)> = items
+		.iter()
+		.filter(|(id, name)| sprites.has_item_icon(&id.0) && matches_query(name, &query.text))
+		.collect();
+	let kinds = recipes::item_kinds(matching.iter().map(|(id, _)| id), catalog);
+	let grouped = kinds.len() > 1;
+	let mut list = col().key("toolbar-item-list");
+	if query.text.trim().is_empty() {
+		list = list.child(item_choice(None, clear, chosen.is_none(), sprites));
+	}
+	if grouped {
+		for kind in kinds {
+			let mut rows = matching
+				.iter()
+				.filter(|(id, _)| catalog.item(id).is_some_and(|def| def.kind == kind))
+				.peekable();
+			if rows.peek().is_none() {
+				continue;
+			}
+			list = list.child(ui::dim(recipes::kind_name(kind)).pl(6.0).py(2.0));
+			for &(id, name) in rows.by_ref() {
+				let selected = chosen == Some(id);
+				list = list.child(item_choice(Some(id), name, selected, sprites));
+			}
+		}
+	} else {
+		for (id, name) in matching {
+			let selected = chosen == Some(id);
+			list = list.child(item_choice(Some(id), name, selected, sprites));
+		}
+	}
 	ui::matte(ui::radius::SM).child(ui::scroll_list(list, list_h))
+}
+
+/// One picker row: the item's icon and name, pressing it choosing that item; `None` is the clear
+/// row, which sends no item.
+fn item_choice(item: Option<&ItemId>, name: &str, selected: bool, sprites: &Sprites) -> El {
+	let icon = item.map(|id| ui::icon(sprites, Icon::Item(id)));
+	let key = format!(
+		"toolbar-item-{}",
+		item.map_or("any".to_owned(), |id| id.0.clone())
+	);
+	let picked = item.cloned();
+	picker_row(
+		&key,
+		row().gap(8.0).center_y().children(icon).child(ui::label(name)),
+		selected,
+	)
+	.on_press(move |s: &mut State| {
+		s.editor
+			.handle(Event::Command(Command::ChoosePickerItem { item: picked.clone() }));
+	})
 }
 
 /// What the expanded card adds: size, power, and the flows per minute.

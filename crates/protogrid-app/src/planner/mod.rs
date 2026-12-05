@@ -10,7 +10,7 @@ use protogrid_core::catalog::{Catalog, ItemDef, ItemId};
 use rune::{El, ScrollSpec, TextEdit, Tx, col, row};
 
 use crate::app::State;
-use crate::recipes::{building_name, item_name};
+use crate::recipes::{building_name, item_kinds, item_name, kind_name, kind_rank};
 use crate::sprites::Sprites;
 use crate::ui::{self, Icon, colors};
 
@@ -103,8 +103,8 @@ pub fn prompt(form: &Form, catalog: &Catalog, sheet: SheetId, sheet_name: &str) 
 	))
 }
 
-/// Items whose name or id contains every word of `query`, by name; none for an empty query.
-fn matching_items<'a>(catalog: &'a Catalog, query: &str) -> Vec<&'a ItemDef> {
+/// Items whose name or id contains every word of `query`, grouped by kind; none for an empty query.
+fn matching_items<'a>(catalog: &'a Catalog, sprites: &Sprites, query: &str) -> Vec<&'a ItemDef> {
 	let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
 	if words.is_empty() {
 		return Vec::new();
@@ -112,12 +112,13 @@ fn matching_items<'a>(catalog: &'a Catalog, query: &str) -> Vec<&'a ItemDef> {
 	let mut hits: Vec<&ItemDef> = catalog
 		.items
 		.values()
+		.filter(|def| sprites.has_item_icon(&def.id.0))
 		.filter(|def| {
 			let haystack = format!("{} {}", def.name, def.id.0).to_lowercase();
 			words.iter().all(|word| haystack.contains(word))
 		})
 		.collect();
-	hits.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
+	hits.sort_by(|a, b| (kind_rank(a.kind), &a.name, &a.id).cmp(&(kind_rank(b.kind), &b.name, &b.id)));
 	hits.truncate(MATCHES);
 	hits
 }
@@ -277,14 +278,22 @@ fn matches<P>(catalog: &Catalog, sprites: &Sprites, query: &str, key: &str, pick
 where
 	P: Fn(&mut State) + 'static,
 {
-	matching_items(catalog, query)
-		.into_iter()
-		.fold(col().key(format!("{key}-matches")), |list, def| {
-			list.child(
-				item_row(&format!("{key}-{}", def.id.0), catalog, sprites, &def.id)
-					.on_press(pick(def.id.clone())),
-			)
-		})
+	let defs = matching_items(catalog, sprites, query);
+	let kinds = item_kinds(defs.iter().map(|def| &def.id), catalog);
+	let grouped = kinds.len() > 1;
+	let mut list = col().key(format!("{key}-matches"));
+	let mut current = None;
+	for def in defs {
+		if grouped && current != Some(def.kind) {
+			list = list.child(ui::dim(kind_name(def.kind)).pl(6.0).py(2.0));
+			current = Some(def.kind);
+		}
+		list = list.child(
+			item_row(&format!("{key}-{}", def.id.0), catalog, sprites, &def.id)
+				.on_press(pick(def.id.clone())),
+		);
+	}
+	list
 }
 
 /// One line of the plan tree.

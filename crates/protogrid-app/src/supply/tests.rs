@@ -200,3 +200,11 @@ fn depot_outlets_list_belt_outputs_per_sheet_with_port_items_falling_back_to_the
 	assert_eq!(groups[1].sheet, second);
 	assert_eq!(groups[1].outlets[0].facility, sub);
 }
+
+#[test]
+fn item_hits_leave_out_items_the_sprite_set_cannot_draw() {
+	let catalog = Catalog::bundled().expect("bundled catalog parses");
+	let sprites = Sprites::silent(&catalog);
+	assert!(add_hits(&catalog, &sprites, &[], "fertilize").is_empty());
+	assert!(port_hits(&catalog, &sprites, "fertilize").is_empty());
+}
