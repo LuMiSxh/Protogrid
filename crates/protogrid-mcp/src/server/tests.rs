@@ -30,6 +30,7 @@ fn every_tool_is_advertised_in_order() {
 			"tick_reset",
 			"tick_run",
 			"tick_state",
+			"get_connections",
 			"get_journal"
 		]
 	);

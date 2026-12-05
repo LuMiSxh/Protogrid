@@ -40,3 +40,12 @@ fn time_going_backwards_owes_nothing() {
 	let mut pacer = Pacer::default();
 	assert_eq!(pacer.ticks(-1.0, Speed::Two), 0);
 }
+
+#[test]
+fn the_speed_ladder_reaches_sixty_and_wraps_at_the_ends() {
+	assert_eq!(Speed::ALL.len(), 8);
+	assert_eq!(Speed::Sixty.factor(), 60.0);
+	assert_eq!(Speed::Eight.next(), Speed::Sixteen);
+	assert_eq!(Speed::Sixty.next(), Speed::Quarter);
+	assert_eq!(Speed::Quarter.previous(), Speed::Sixty);
+}

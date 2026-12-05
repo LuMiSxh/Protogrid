@@ -204,6 +204,16 @@ impl State {
 				"Advance one second",
 				Command::TickStep(u64::from(protogrid_core::sim::TICKS_PER_SECOND)),
 			),
+			(
+				"help-step-10s",
+				"Advance ten seconds",
+				Command::TickStep(10 * u64::from(protogrid_core::sim::TICKS_PER_SECOND)),
+			),
+			(
+				"help-step-1m",
+				"Advance one minute",
+				Command::TickStep(60 * u64::from(protogrid_core::sim::TICKS_PER_SECOND)),
+			),
 			("help-reset", "Reset the simulation", Command::TickReset),
 		] {
 			simulation = simulation.item(PopupItem::new(id, title));

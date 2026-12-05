@@ -183,3 +183,26 @@ fn net_throughput_is_the_recipe_rate_per_minute() {
 		])
 	);
 }
+
+#[test]
+fn a_forge_of_luminance_needs_no_recipe() {
+	let mut session = session();
+	let forge = place(&mut session, "magic_spawner_1", 10, 10, None);
+	let gas = place(&mut session, "protogrid_spawner", 8, 13, None);
+	connect(
+		&mut session,
+		PortRef {
+			facility: gas,
+			port: 1,
+		},
+		PortRef {
+			facility: forge,
+			port: 0,
+		},
+	);
+	assert_eq!(
+		review(&session).warnings,
+		[],
+		"the forge runs arrays, so an unset recipe is no warning"
+	);
+}

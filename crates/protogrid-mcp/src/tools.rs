@@ -10,8 +10,8 @@ use protogrid_core::catalog::{BuildingDef, Catalog, ItemDef, ItemId, Layer, Reci
 use protogrid_core::sim;
 use protogrid_core::sim::{TickSim, TickState};
 use protogrid_core::{
-	Blueprint, DiagnosticTarget, Error, ErrorInfo, JournalEntry, Op, Origin, Outcome, PortRef, Rect, Session,
-	SheetId, Tile, analysis,
+	Blueprint, DiagnosticTarget, Error, ErrorInfo, FacilityId, JournalEntry, Op, Origin, Outcome, PortRef,
+	Rect, Session, SheetId, Tile, analysis,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -342,6 +342,12 @@ struct SheetArgs {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct FacilityArgs {
+	facility: FacilityId,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct OverviewArgs {
 	sheet: SheetId,
 	#[serde(default)]
@@ -453,13 +459,67 @@ struct TickRun {
 	sim: TickSim,
 }
 
-/// Most ticks one `tick_run` call plays: ten minutes of game time at 50 ticks a second.
-const MAX_RUN_TICKS: u64 = 30_000;
+/// Most ticks one `tick_run` call plays: one hour of game time at 50 ticks a second.
+const MAX_RUN_TICKS: u64 = 180_000;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct TicksArgs {
-	ticks: u64,
+struct TickRunArgs {
+	#[serde(default)]
+	ticks: Option<u64>,
+	#[serde(default)]
+	seconds: Option<f64>,
+	/// Limits the facility map to these ids.
+	#[serde(default)]
+	facilities: Option<Vec<FacilityId>>,
+	/// Drops the conduit list and a facility's buffers, keeping its status and counters.
+	#[serde(default)]
+	summary_only: bool,
+}
+
+impl TickRunArgs {
+	/// The ticks to play: `ticks`, or `seconds` converted at [`sim::TICKS_PER_SECOND`].
+	fn ticks(&self) -> Result<u64, ToolError> {
+		let ticks = match (self.ticks, self.seconds) {
+			(Some(_), Some(_)) => {
+				return Err(ToolError::new(
+					"InvalidArguments",
+					"give ticks or seconds, not both",
+				));
+			}
+			(Some(ticks), None) => ticks,
+			(None, Some(seconds)) => (seconds * f64::from(sim::TICKS_PER_SECOND)).round() as u64,
+			(None, None) => {
+				return Err(ToolError::new("InvalidArguments", "give ticks or seconds"));
+			}
+		};
+		if !(1..=MAX_RUN_TICKS).contains(&ticks) {
+			return Err(ToolError::new(
+				"InvalidArguments",
+				format!("ticks must be 1 to {MAX_RUN_TICKS}"),
+			));
+		}
+		Ok(ticks)
+	}
+
+	fn facility_filter(&self) -> Option<BTreeSet<FacilityId>> {
+		self.facilities.as_ref().map(|ids| ids.iter().copied().collect())
+	}
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct TickStateArgs {
+	#[serde(default)]
+	facilities: Option<Vec<FacilityId>>,
+	#[serde(default)]
+	summary_only: bool,
+}
+
+impl TickStateArgs {
+	fn facility_filter(&self) -> Option<BTreeSet<FacilityId>> {
+		self.facilities.as_ref().map(|ids| ids.iter().copied().collect())
+	}
 }
 
 impl AgentTools {
@@ -654,18 +714,38 @@ impl AgentTools {
 			},
 			ToolSpec {
 				name: "tick_run",
-				description: "Plays `ticks` ticks (1 to 30000; 50 make one second) of the tick simulation and returns the state, see tick_state. Needs tick_reset first; after that, edits to the blueprint apply to the running simulation from the next tick and keep its tick count. Measure a rate by differencing the counters of two states, or run a long while and divide.",
+				description: "Plays the tick simulation and returns the state, see tick_state. Give `ticks` (1 to 180000; 50 make one second) or `seconds` (up to 3600), not both. Needs tick_reset first; after that, edits to the blueprint apply to the running simulation from the next tick and keep its tick count. Measure a rate by differencing the counters of two states, or run a long while and divide. `facilities` limits the facility map to those ids and `summary_only` drops the conduit list and each facility's buffers, which keeps a long run's answer small.",
 				input_schema: json!({
 					"type": "object",
-					"properties": { "ticks": { "type": "integer", "minimum": 1, "maximum": MAX_RUN_TICKS } },
-					"required": ["ticks"],
+					"properties": {
+						"ticks": { "type": "integer", "minimum": 1, "maximum": MAX_RUN_TICKS },
+						"seconds": { "type": "number", "exclusiveMinimum": 0, "maximum": 3600 },
+						"facilities": { "type": "array", "items": { "type": "integer", "minimum": 0 } },
+						"summary_only": { "type": "boolean" },
+					},
 				}),
 				read_only: true,
 			},
 			ToolSpec {
 				name: "tick_state",
-				description: "The tick simulation now: `tick` and `seconds` played; per facility its status (`running`, `starved` with the missing items, `clogged`, `overfed`, `unpowered`, `unconnected` or `idle`), the craft `progress` 0 to 1, its `inputs` and `outputs` buffers, a Protocol Stash's `storage` contents, the cumulative `produced`, `consumed` (items made and taken, by item) and `passed` counters, and the `stored` and `released` moves of a storage or depot facility (into and out of storage, not production or consumption); per conduit the number of `items` on it and the items put on so far (`entered`); every array area that has converted with the tick it last did (`pulses`, its top-left tile and `at`); and `depots`, each sheet's own pool keyed by sheet id, with fractional `stock` and the cumulative `supplied`, `deposited` and `withdrawn` flows by item. Empty and zero entries are left out.",
-				input_schema: none.clone(),
+				description: "The tick simulation now: `tick` and `seconds` played; per facility its status (`running`, `starved` with the missing items, `clogged`, `overfed`, `unpowered`, `unconnected` or `idle`), the craft `progress` 0 to 1, its `inputs` and `outputs` buffers, a Protocol Stash's `storage` contents, the cumulative `produced`, `consumed` (items made and taken, by item) and `passed` counters, and the `stored` and `released` moves of a storage or depot facility (into and out of storage, not production or consumption); per conduit the number of `items` on it and the items put on so far (`entered`); every array area that has converted with the tick it last did (`pulses`, its top-left tile and `at`); and `depots`, each sheet's own pool keyed by sheet id, with fractional `stock` and the cumulative `supplied`, `deposited` and `withdrawn` flows by item. Empty and zero entries are left out. `facilities` limits the facility map to those ids and `summary_only` drops the conduit list and each facility's buffers.",
+				input_schema: json!({
+					"type": "object",
+					"properties": {
+						"facilities": { "type": "array", "items": { "type": "integer", "minimum": 0 } },
+						"summary_only": { "type": "boolean" },
+					},
+				}),
+				read_only: true,
+			},
+			ToolSpec {
+				name: "get_connections",
+				description: "The belts, pipes and underground lanes attached to `facility`, with the full conduit path of each so it can be rewired without loading the whole blueprint. Each conduit names its `id`, `layer`, `from` and `to` ports and its `path` tiles; each lane names its `inlet` and `outlet` ports.",
+				input_schema: json!({
+					"type": "object",
+					"properties": { "facility": { "type": "integer", "minimum": 0 } },
+					"required": ["facility"],
+				}),
 				read_only: true,
 			},
 			ToolSpec {
@@ -700,8 +780,9 @@ impl AgentTools {
 			"undo" => self.step_history(Session::undo, Step::Undone, Change::Undone),
 			"redo" => self.step_history(Session::redo, Step::Redone, Change::Redone),
 			"tick_reset" => self.tick_reset(),
-			"tick_run" => self.tick_run(parse::<TicksArgs>(args)?.ticks),
-			"tick_state" => self.tick_state(),
+			"tick_run" => self.tick_run(parse::<TickRunArgs>(args)?),
+			"tick_state" => self.tick_state(parse::<TickStateArgs>(args)?),
+			"get_connections" => self.get_connections(parse::<FacilityArgs>(args)?.facility),
 			"get_journal" => Ok(self.get_journal(parse::<SinceArgs>(args)?.since)),
 			other => Err(ToolError::new("UnknownTool", format!("unknown tool `{other}`"))),
 		}
@@ -775,24 +856,52 @@ impl AgentTools {
 			blueprint: blueprint.clone(),
 			sim,
 		});
-		Ok(tick_json(&state))
+		Ok(tick_json(&state, None, false))
 	}
 
-	fn tick_run(&self, ticks: u64) -> Result<Value, ToolError> {
-		if !(1..=MAX_RUN_TICKS).contains(&ticks) {
-			return Err(ToolError::new(
-				"InvalidArguments",
-				format!("ticks must be 1 to {MAX_RUN_TICKS}"),
-			));
-		}
-		self.with_ticks(|sim| {
+	fn tick_run(&self, args: TickRunArgs) -> Result<Value, ToolError> {
+		let ticks = args.ticks()?;
+		let filter = args.facility_filter();
+		self.with_ticks(filter.as_ref(), args.summary_only, |sim| {
 			sim.run(ticks);
 			sim.state()
 		})
 	}
 
-	fn tick_state(&self) -> Result<Value, ToolError> {
-		self.with_ticks(|sim| sim.state())
+	fn tick_state(&self, args: TickStateArgs) -> Result<Value, ToolError> {
+		let filter = args.facility_filter();
+		self.with_ticks(filter.as_ref(), args.summary_only, |sim| sim.state())
+	}
+
+	fn get_connections(&self, facility: FacilityId) -> Result<Value, ToolError> {
+		let session = self.shared.lock();
+		let blueprint = session.blueprint();
+		if blueprint.facility(facility).is_none() {
+			return Err(Error::UnknownFacility(facility).into());
+		}
+		let conduits: Vec<Value> = blueprint
+			.sheets()
+			.values()
+			.flat_map(|sheet| sheet.conduits.iter())
+			.filter(|(_, conduit)| conduit.ports().any(|port| port.facility == facility))
+			.map(|(&id, conduit)| {
+				json!({
+					"conduit": id,
+					"layer": conduit.layer,
+					"from": conduit.from,
+					"to": conduit.to,
+					"path": conduit.path.tiles(),
+				})
+			})
+			.collect();
+		let underground: Vec<Value> = blueprint
+			.sheets()
+			.values()
+			.flat_map(|sheet| sheet.undergrounds.iter())
+			.filter(|lane| lane.inlet.facility == facility || lane.outlet.facility == facility)
+			.map(|lane| json!({ "inlet": lane.inlet, "outlet": lane.outlet }))
+			.collect();
+		Ok(json!({ "facility": facility, "conduits": conduits, "underground": underground }))
 	}
 
 	/// Runs `play` on the tick simulation, applying a blueprint that changed since the last call first.
@@ -800,7 +909,12 @@ impl AgentTools {
 	/// The session lock is always taken before the tick lock, in [`Self::tick_reset`] too, so the
 	/// two paths share one order and cannot deadlock. The session guard is dropped before `play`,
 	/// which runs while still holding the tick lock.
-	fn with_ticks(&self, play: impl FnOnce(&mut TickSim) -> TickState) -> Result<Value, ToolError> {
+	fn with_ticks(
+		&self,
+		facilities: Option<&BTreeSet<FacilityId>>,
+		summary: bool,
+		play: impl FnOnce(&mut TickSim) -> TickState,
+	) -> Result<Value, ToolError> {
 		let session = self.shared.lock();
 		let mut held = self.ticks.lock().unwrap_or_else(PoisonError::into_inner);
 		let run = held
@@ -812,7 +926,7 @@ impl AgentTools {
 			run.blueprint = blueprint.clone();
 		}
 		drop(session);
-		Ok(tick_json(&play(&mut run.sim)))
+		Ok(tick_json(&play(&mut run.sim), facilities, summary))
 	}
 
 	fn analyze(&self, args: SheetArgs) -> Result<Value, ToolError> {
@@ -950,27 +1064,39 @@ impl AgentTools {
 }
 
 /// The tick state without what is empty or zero, which is most of it on a large blueprint.
-fn tick_json(state: &TickState) -> Value {
-	let facilities: serde_json::Map<String, Value> = state
+/// `facilities` limits the facility map to those ids, and `summary` drops the conduit list and each
+/// facility's buffers.
+fn tick_json(state: &TickState, facilities: Option<&BTreeSet<FacilityId>>, summary: bool) -> Value {
+	let kept: serde_json::Map<String, Value> = state
 		.facilities
 		.iter()
+		.filter(|(id, _)| facilities.is_none_or(|ids| ids.contains(id)))
 		.map(|(id, facility)| {
 			let mut entry = json!({ "status": facility.status });
-			let fields = [
-				("inputs", json!(facility.inputs)),
-				("outputs", json!(facility.outputs)),
-				("produced", json!(facility.produced)),
-				("consumed", json!(facility.consumed)),
-				("stored", json!(facility.stored)),
-				("released", json!(facility.released)),
-				("storage", json!(facility.storage)),
-			];
+			let fields = if summary {
+				vec![
+					("produced", json!(facility.produced)),
+					("consumed", json!(facility.consumed)),
+					("stored", json!(facility.stored)),
+					("released", json!(facility.released)),
+				]
+			} else {
+				vec![
+					("inputs", json!(facility.inputs)),
+					("outputs", json!(facility.outputs)),
+					("produced", json!(facility.produced)),
+					("consumed", json!(facility.consumed)),
+					("stored", json!(facility.stored)),
+					("released", json!(facility.released)),
+					("storage", json!(facility.storage)),
+				]
+			};
 			for (name, counts) in fields {
 				if counts.as_object().is_some_and(|counts| !counts.is_empty()) {
 					entry[name] = counts;
 				}
 			}
-			if facility.progress > 0.0 {
+			if !summary && facility.progress > 0.0 {
 				entry["progress"] = json!(facility.progress);
 			}
 			if facility.passed > 0 {
@@ -979,24 +1105,27 @@ fn tick_json(state: &TickState) -> Value {
 			(id.0.to_string(), entry)
 		})
 		.collect();
-	let conduits: serde_json::Map<String, Value> = state
-		.conduits
-		.iter()
-		.map(|(id, conduit)| {
-			let mut entry = json!({ "items": conduit.items.len() });
-			if !conduit.entered.is_empty() {
-				entry["entered"] = json!(conduit.entered);
-			}
-			(id.0.to_string(), entry)
-		})
-		.collect();
-	json!({
+	let mut answer = json!({
 		"tick": state.tick,
 		"seconds": state.tick as f64 / f64::from(sim::TICKS_PER_SECOND),
-		"facilities": facilities,
-		"conduits": conduits,
-		"depots": state.depots,
-	})
+		"facilities": kept,
+	});
+	if !summary {
+		let conduits: serde_json::Map<String, Value> = state
+			.conduits
+			.iter()
+			.map(|(id, conduit)| {
+				let mut entry = json!({ "items": conduit.items.len() });
+				if !conduit.entered.is_empty() {
+					entry["entered"] = json!(conduit.entered);
+				}
+				(id.0.to_string(), entry)
+			})
+			.collect();
+		answer["conduits"] = json!(conduits);
+	}
+	answer["depots"] = json!(state.depots);
+	answer
 }
 
 fn parse<T: for<'de> Deserialize<'de>>(args: Value) -> Result<T, ToolError> {

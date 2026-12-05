@@ -5,6 +5,7 @@ use crate::sim::graph::Node;
 
 use super::super::track::Track;
 use super::super::{ENVIRONMENT_WINDOW_TICKS, Tally};
+use super::Pace;
 use super::window::{recent, sustained};
 
 /// A dedicated activation input, such as a transmuting unit's catalyst: the facility runs while it
@@ -14,6 +15,9 @@ pub(in crate::sim::tick) struct ActivationState {
 	port: usize,
 	items: Vec<ItemId>,
 	min_rate: u8,
+	/// The catalyst it takes a minute, so a feed faster than the minimum backs up instead of being
+	/// consumed.
+	pace: Pace,
 	received: VecDeque<u64>,
 	last: Option<ItemId>,
 	/// The last tick the arrivals met the minimum rate, so a feed at exactly the minimum does not
@@ -27,6 +31,7 @@ impl ActivationState {
 			port: usize::from(spec.port),
 			items: spec.items,
 			min_rate: spec.min_rate,
+			pace: Pace::new(f64::from(spec.min_rate)),
 			received: VecDeque::new(),
 			last: None,
 			last_ready: None,
@@ -51,13 +56,18 @@ impl ActivationState {
 		sustained(&self.received, self.min_rate, self.last_ready, now)
 	}
 
-	/// Takes accepted catalyst at the activation port; a wrong item stays and jams that run.
+	/// Takes the catalyst it is due at the activation port; a wrong item stays and jams that run, and
+	/// a feed faster than the minimum backs up.
 	pub(super) fn consume(&mut self, node: &Node, tracks: &mut [Track], now: u64, tally: &mut Tally) {
+		self.pace.tick();
 		self.received
 			.retain(|at| now.saturating_sub(*at) < ENVIRONMENT_WINDOW_TICKS);
 		let Some(&(_, wire)) = node.ins().iter().find(|(port, _)| *port == self.port) else {
 			return;
 		};
+		if !self.pace.ready() {
+			return;
+		}
 		let Some(item) = tracks[wire].head().cloned() else {
 			return;
 		};
@@ -65,6 +75,7 @@ impl ActivationState {
 			return;
 		}
 		tracks[wire].pop_head();
+		self.pace.spend();
 		self.received.push_back(now);
 		self.last = Some(item.clone());
 		*tally.consumed.entry(item).or_default() += 1;

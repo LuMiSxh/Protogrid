@@ -1128,7 +1128,57 @@ fn the_tick_tools_need_a_reset_and_apply_a_blueprint_change_in_place() {
 
 	let too_long = fx
 		.tools
-		.call("tick_run", json!({"ticks": 30001}))
+		.call("tick_run", json!({"ticks": 180001}))
 		.expect_err("too long");
 	assert_eq!(too_long.kind, "InvalidArguments");
+}
+
+#[test]
+fn tick_run_takes_seconds_and_a_facility_summary() {
+	let fx = with_a_fed_belt();
+	fx.tools.call("tick_reset", json!({})).expect("reset");
+	let played = fx
+		.tools
+		.call(
+			"tick_run",
+			json!({"seconds": 2.0, "facilities": [2], "summary_only": true}),
+		)
+		.expect("run");
+	assert_eq!(played["tick"], 100);
+	assert_eq!(played["seconds"], 2.0);
+	assert!(played.get("conduits").is_none(), "a summary drops the conduits");
+	assert!(played["facilities"].get("2").is_some());
+	assert!(played["facilities"].get("3").is_none());
+
+	let both = fx
+		.tools
+		.call("tick_run", json!({"ticks": 1, "seconds": 1.0}))
+		.expect_err("both");
+	assert_eq!(both.kind, "InvalidArguments");
+	let neither = fx.tools.call("tick_run", json!({})).expect_err("neither");
+	assert_eq!(neither.kind, "InvalidArguments");
+}
+
+#[test]
+fn get_connections_lists_the_paths_attached_to_a_facility() {
+	let fx = with_a_fed_belt();
+	let connections = fx
+		.tools
+		.call("get_connections", json!({"facility": 2}))
+		.expect("connections");
+	let conduits = connections["conduits"].as_array().expect("conduits");
+	assert_eq!(conduits.len(), 1);
+	assert_eq!(conduits[0]["conduit"], 6);
+	assert_eq!(conduits[0]["from"], json!({"facility": 2, "port": 0}));
+	assert!(
+		conduits[0]["path"]
+			.as_array()
+			.is_some_and(|path| !path.is_empty())
+	);
+
+	let unknown = fx
+		.tools
+		.call("get_connections", json!({"facility": 99}))
+		.expect_err("unknown facility");
+	assert_eq!(unknown.kind, "UnknownFacility");
 }

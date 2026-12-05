@@ -252,3 +252,24 @@ fn a_belt_that_dead_ends_inside_an_array_holds_its_items_until_they_convert() {
 	assert_eq!(consumed(&sim, forge, POWDER), 6);
 	assert_eq!(produced(&sim, forge, MING), 6);
 }
+
+#[test]
+fn a_forge_takes_only_the_six_a_minute_its_activation_needs() {
+	let mut rig = Rig::new();
+	let forge = rig.place_at("magic_spawner_1", (10, 20));
+	let gas = rig.place_at("protogrid_spawner", (12, 17));
+	pipe(&mut rig.session, gas, forge);
+
+	// The Spawner offers thirty a minute; the forge should take only its activation minimum, leaving
+	// the rest to back up on the pipe.
+	let mut sim = rig.ticks(&[(gas, XIRAGEN, 30.0)]);
+	sim.run(WARM_UP);
+	let before = consumed(&sim, forge, XIRAGEN);
+	sim.run(WINDOW);
+	let after = consumed(&sim, forge, XIRAGEN);
+	let rate = (after - before) as f64 / (WINDOW as f64 / (60.0 * f64::from(TICKS_PER_SECOND)));
+	assert!(
+		(rate - 6.0).abs() <= 1.0,
+		"the forge took {rate} a minute, not its six"
+	);
+}

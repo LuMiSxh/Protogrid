@@ -236,7 +236,9 @@ fn a_transmuter_waits_for_its_activation_gas() {
 	rig.link((spawner, 1), (transmuter, 2));
 	let scenario = rig.scenario(&[(spawner, "item_liquid_xiranite", 20.0)]);
 	sim.update(rig.session.blueprint(), rig.session.catalog(), &scenario);
-	sim.run(3000);
+	// The transmuter takes its catalyst at the six-a-minute minimum, so the first window fills a little
+	// after one game minute once the first item arrives.
+	sim.run(4000);
 
 	assert!(
 		!matches!(

@@ -1104,6 +1104,20 @@ fn the_transport_bar_steps_one_second_and_reads_it() {
 		vec!["00:01.0".to_owned()]
 	);
 
+	// The jump buttons advance ten seconds and a whole minute at once.
+	let [x, y, w, h] = rect_of(&rt, "sim-10s");
+	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+	assert_eq!(
+		texts_in(&rt, rect_of(&rt, "sim-clock")),
+		vec!["00:11.0".to_owned()]
+	);
+	let [x, y, w, h] = rect_of(&rt, "sim-1m");
+	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+	assert_eq!(
+		texts_in(&rt, rect_of(&rt, "sim-clock")),
+		vec!["01:11.0".to_owned()]
+	);
+
 	// Reset returns the readout to zero.
 	let [x, y, w, h] = rect_of(&rt, "sim-reset");
 	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
@@ -1111,6 +1125,20 @@ fn the_transport_bar_steps_one_second_and_reads_it() {
 		texts_in(&rt, rect_of(&rt, "sim-clock")),
 		vec!["00:00.0".to_owned()]
 	);
+}
+
+#[test]
+fn the_transport_speed_stepper_steps_up_and_down() {
+	let mut rt = runtime();
+	plain_key(&mut rt, Key::Text("v".to_owned()));
+	let speed = |rt: &Runtime<State>| rt.state.editor().ticks().expect("Simulate is on").speed();
+	assert_eq!(speed(&rt), Speed::One);
+
+	for (key, expected) in [("sim-faster", Speed::Two), ("sim-slower", Speed::One)] {
+		let [x, y, w, h] = rect_of(&rt, key);
+		click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+		assert_eq!(speed(&rt), expected);
+	}
 }
 
 #[test]

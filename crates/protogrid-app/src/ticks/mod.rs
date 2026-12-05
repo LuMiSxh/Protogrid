@@ -25,16 +25,20 @@ pub enum Speed {
 	Two,
 	Four,
 	Eight,
+	Sixteen,
+	Sixty,
 }
 
 impl Speed {
-	pub const ALL: [Speed; 6] = [
+	pub const ALL: [Speed; 8] = [
 		Speed::Quarter,
 		Speed::Half,
 		Speed::One,
 		Speed::Two,
 		Speed::Four,
 		Speed::Eight,
+		Speed::Sixteen,
+		Speed::Sixty,
 	];
 
 	/// Game seconds per real second.
@@ -46,6 +50,8 @@ impl Speed {
 			Speed::Two => 2.0,
 			Speed::Four => 4.0,
 			Speed::Eight => 8.0,
+			Speed::Sixteen => 16.0,
+			Speed::Sixty => 60.0,
 		}
 	}
 
@@ -57,6 +63,8 @@ impl Speed {
 			Speed::Two => "2×",
 			Speed::Four => "4×",
 			Speed::Eight => "8×",
+			Speed::Sixteen => "16×",
+			Speed::Sixty => "60×",
 		}
 	}
 
@@ -68,19 +76,23 @@ impl Speed {
 			Speed::One => Speed::Two,
 			Speed::Two => Speed::Four,
 			Speed::Four => Speed::Eight,
-			Speed::Eight => Speed::Quarter,
+			Speed::Eight => Speed::Sixteen,
+			Speed::Sixteen => Speed::Sixty,
+			Speed::Sixty => Speed::Quarter,
 		}
 	}
 
 	/// The next speed down, wrapping from the slowest to the fastest.
 	pub fn previous(self) -> Speed {
 		match self {
-			Speed::Quarter => Speed::Eight,
+			Speed::Quarter => Speed::Sixty,
 			Speed::Half => Speed::Quarter,
 			Speed::One => Speed::Half,
 			Speed::Two => Speed::One,
 			Speed::Four => Speed::Two,
 			Speed::Eight => Speed::Four,
+			Speed::Sixteen => Speed::Eight,
+			Speed::Sixty => Speed::Sixteen,
 		}
 	}
 }

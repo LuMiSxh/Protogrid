@@ -9,14 +9,14 @@ use rune::{Color, El, row, text};
 use crate::app::State;
 use crate::input::{Command, Event, Overlay, Panel};
 use crate::shell;
-use crate::ticks::{Speed, TickRun};
+use crate::ticks::TickRun;
 use crate::topbar;
 use crate::ui::{self, LABEL, colors, radius};
 
 /// The transport capsule's width in screen points, which keeps it centred whatever its counts show.
 const WIDTH: f32 = 548.0;
-/// The readout's width in screen points: seven mono characters such as `00:01.0`.
-const CLOCK_W: f32 = 60.0;
+/// The readout's width in screen points: mono characters such as `180:00.0`.
+const CLOCK_W: f32 = 72.0;
 /// The gap above the status bar in screen points.
 const LIFT: f32 = 44.0;
 /// The gap kept between the legend and the window or the right dock.
@@ -44,21 +44,24 @@ fn transport(s: &State, run: &TickRun) -> El {
 			s.editor.handle(Event::Command(command.clone()));
 		}
 	};
-	let speeds = Speed::ALL
-		.into_iter()
-		.fold(row().key("sim-speeds").gap(2.0), |speeds, speed| {
-			speeds.child(
-				ui::chip(
-					&format!("sim-speed-{}", speed.factor()),
-					speed.label(),
-					run.speed() == speed,
-				)
-				.on_press(command(Command::TickSpeed(speed))),
-			)
-		});
+	let speed = row()
+		.key("sim-speed")
+		.gap(2.0)
+		.center_y()
+		.child(ui::chip("sim-slower", "−", false).on_press(command(Command::TickSlower)))
+		.child(
+			row()
+				.key("sim-speed-value")
+				.w(46.0)
+				.h(22.0)
+				.center()
+				.child(ui::number(run.speed().label())),
+		)
+		.child(ui::chip("sim-faster", "+", false).on_press(command(Command::TickFaster)));
 	let (starved, unpowered) = counts(run);
 	let [pane_w, _] = s.editor.viewport();
 	let left = ((pane_w - WIDTH) / 2.0).max(0.0);
+	let second = u64::from(TICKS_PER_SECOND);
 	ui::glass_row(radius::LG)
 		.key("sim-transport")
 		.role("group")
@@ -75,12 +78,11 @@ fn transport(s: &State, run: &TickRun) -> El {
 				.on_press(command(Command::TickPlay)),
 		)
 		.child(ui::chip("sim-step", "⏭", false).on_press(command(Command::TickStep(1))))
-		.child(
-			ui::chip("sim-1s", "+1s", false)
-				.on_press(command(Command::TickStep(u64::from(TICKS_PER_SECOND)))),
-		)
+		.child(ui::chip("sim-1s", "+1s", false).on_press(command(Command::TickStep(second))))
+		.child(ui::chip("sim-10s", "+10s", false).on_press(command(Command::TickStep(10 * second))))
+		.child(ui::chip("sim-1m", "+1m", false).on_press(command(Command::TickStep(60 * second))))
 		.child(clock(run.state().tick))
-		.child(speeds)
+		.child(speed)
 		.child(ui::spacer())
 		.children(count("sim-starved", "▲", starved, ui::warning()))
 		.children(count("sim-unpowered", "■", unpowered, colors().danger))

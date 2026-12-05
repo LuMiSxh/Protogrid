@@ -136,7 +136,9 @@ fn facility_issues(
 	};
 	if placed.recipes().next().is_some() {
 		missing_flows(sheet, facility, def, touching)
-	} else if catalog.recipes_for(def).next().is_some() {
+	} else if def.formation_slots.is_none() && catalog.recipes_for(def).next().is_some() {
+		// A forge of luminance runs arrays rather than a recipe: the formation craft in the catalog is
+		// for the calculator, not something the player sets on the building.
 		vec![Warning::NoRecipe { facility }]
 	} else {
 		Vec::new()
