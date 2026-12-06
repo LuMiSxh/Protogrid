@@ -3,7 +3,7 @@
 //!
 //! Run `cargo run -p protogrid-datagen` from anywhere in the workspace. It reads `data/akedata.lock.json`,
 //! fetches any table missing from `.cache/akedata/` (network only then), checks every table against
-//! the locked SHA-256 and rewrites `data/catalog.json`. To move to another game version, put its full
+//! the locked SHA-256 and rewrites `data/catalog.json` and the old-to-slug `data/id-aliases.json`. To move to another game version, put its full
 //! id in the lock, empty `tables`, and rerun.
 //!
 //! `cargo run -p protogrid-datagen -- sprites` rewrites `assets/sprites` for the committed catalog. It is
@@ -13,6 +13,7 @@ mod colour;
 mod compose;
 mod conduit_tile;
 mod convert;
+mod ids;
 mod palette;
 mod raw;
 mod source;
@@ -41,8 +42,9 @@ fn main() -> Result<()> {
 	let mut catalog = convert::convert(&lock.version, &texts)?;
 	let mut icons = sprites::Cache::at(&root);
 	let filled = colour::fill(&mut catalog, &mut icons)?;
-	let json = serde_json::to_string_pretty(&catalog)? + "\n";
-	fs::write(&catalog_path, json).with_context(|| format!("writing {}", catalog_path.display()))?;
+	let aliases = ids::aliases(&catalog)?;
+	write_json(&catalog_path, &catalog)?;
+	write_json(&root.join("data/id-aliases.json"), &aliases)?;
 	println!(
 		"{}: {} buildings, {} items, {} recipes, {} coloured ({} icons, {} downloads)",
 		catalog.version,
@@ -54,4 +56,9 @@ fn main() -> Result<()> {
 		icons.downloads(),
 	);
 	Ok(())
+}
+
+fn write_json(path: &Path, value: &impl serde::Serialize) -> Result<()> {
+	let json = serde_json::to_string_pretty(value)? + "\n";
+	fs::write(path, json).with_context(|| format!("writing {}", path.display()))
 }
