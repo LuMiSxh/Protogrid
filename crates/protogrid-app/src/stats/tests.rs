@@ -2,10 +2,13 @@
 
 use std::collections::BTreeMap;
 
-use protogrid_core::SheetId;
-use protogrid_core::sim::{DepotTick, FacilityTick, TICKS_PER_SECOND};
+use protogrid_core::sim::{DepotTick, FacilityTick, Status, TICKS_PER_SECOND, TickState};
+use protogrid_core::{FacilityId, SheetId};
 
 use super::*;
+
+use super::graph::{exponential_average, nearest_index, windowed_rate};
+use super::history::{Cache, ItemPoint, average};
 
 const A: FacilityId = FacilityId(2);
 const B: FacilityId = FacilityId(3);

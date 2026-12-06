@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
-use super::*;
+
+use protogrid_core::Rotation;
+use protogrid_core::catalog::{Catalog, ItemId};
+
+use super::arrays::{ARRAY_FLASH, ARRAY_FLASH_TICKS, pulse_alpha};
+use super::facilities::body_rect;
+use super::simulate::item_color;
 
 fn item_catalog(color: Option<&str>) -> Catalog {
 	let color = color.map_or_else(String::new, |color| format!(r#","color":"{color}""#));

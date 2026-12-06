@@ -3,11 +3,14 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use protogrid_core::catalog::{ItemDef, Rarity};
+use protogrid_core::catalog::{BuildingId, ItemDef, ItemKind, Rarity};
 use protogrid_core::sim::Supplies;
-use protogrid_core::{Op, Origin, Rotation, Session, Settings, Tile};
+use protogrid_core::{Op, Origin, Rotation, Session, Settings, SheetId, Tile};
 
 use super::*;
+
+use super::outlets::{OutletPort, outlets, port_hits};
+use super::rates::{SupplyRow, default_rate, rate_rows};
 
 fn item(id: &str, name: &str, kind: ItemKind, extracted: bool) -> ItemDef {
 	ItemDef {
