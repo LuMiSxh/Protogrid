@@ -1,24 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Environment, cache-slot and activation rules against the bundled game catalog.
 
-use std::sync::Arc;
-
 use protogrid_core::analysis::Warning;
-use protogrid_core::catalog::{BuildingId, Catalog, Flow, ItemId, RecipeId};
+use protogrid_core::catalog::{BuildingId, Flow, ItemId, RecipeId};
 use protogrid_core::{Error, FacilityId, Op, Origin, PortRef, Rotation, Session, Settings, SheetId, Tile};
 
-const SHEET: SheetId = SheetId(1);
+mod support;
 
-fn session() -> Session {
-	let mut session = Session::new(Arc::new(Catalog::bundled().expect("bundled catalog")));
-	let op = Op::AddSheet {
-		name: "main".to_owned(),
-		w: 60,
-		h: 60,
-	};
-	session.call(Origin::User, op).expect("add sheet");
-	session
-}
+const SHEET: SheetId = SheetId(1);
 
 fn place(session: &mut Session, building: &str, at: (i32, i32), recipe: Option<&str>) -> FacilityId {
 	let op = Op::Place {
@@ -49,7 +38,7 @@ fn warnings(session: &Session) -> Vec<Warning> {
 
 #[test]
 fn a_gated_recipe_outside_an_environment_is_warned_about() {
-	let mut session = session();
+	let mut session = support::blank(60, 60);
 	let oven = place(
 		&mut session,
 		"xiranite_oven_1",
@@ -64,7 +53,7 @@ fn a_gated_recipe_outside_an_environment_is_warned_about() {
 
 #[test]
 fn a_covering_disperser_and_its_gas_feed_clear_the_warnings() {
-	let mut session = session();
+	let mut session = support::blank(60, 60);
 	place(
 		&mut session,
 		"xiranite_oven_1",
@@ -100,7 +89,7 @@ fn a_covering_disperser_and_its_gas_feed_clear_the_warnings() {
 
 #[test]
 fn overlapping_dispersers_and_an_unfed_one_are_warned_about() {
-	let mut session = session();
+	let mut session = support::blank(60, 60);
 	let first = place(&mut session, "vaporizer_1", (10, 10), None);
 	let second = place(&mut session, "vaporizer_1", (15, 10), None);
 	let found = warnings(&session);
@@ -110,14 +99,14 @@ fn overlapping_dispersers_and_an_unfed_one_are_warned_about() {
 
 #[test]
 fn a_transmuter_without_its_catalyst_is_warned_about() {
-	let mut session = session();
+	let mut session = support::blank(60, 60);
 	let transmuter = place(&mut session, "transmuter_1", (10, 10), None);
 	assert!(warnings(&session).contains(&Warning::MissingActivation { facility: transmuter }));
 }
 
 #[test]
 fn an_activation_feed_is_not_an_unused_feed() {
-	let mut session = session();
+	let mut session = support::blank(60, 60);
 	let transmuter = place(
 		&mut session,
 		"transmuter_2",
@@ -147,7 +136,7 @@ fn an_activation_feed_is_not_an_unused_feed() {
 #[test]
 fn a_unit_dropped_in_front_of_an_output_wires_it_without_a_conduit() {
 	for unit in ["log_splitter", "log_conditioner"] {
-		let mut session = session();
+		let mut session = support::blank(60, 60);
 		let grinder = place(&mut session, "grinder_1", (10, 10), Some("grinder_iron_powder_1"));
 		place(&mut session, unit, (10, 13), None);
 		assert!(
@@ -162,7 +151,7 @@ fn a_unit_dropped_in_front_of_an_output_wires_it_without_a_conduit() {
 
 #[test]
 fn a_dispersers_chosen_environment_covers_its_area() {
-	let mut session = session();
+	let mut session = support::blank(60, 60);
 	let oven = place(
 		&mut session,
 		"xiranite_oven_1",
@@ -190,7 +179,7 @@ fn a_dispersers_chosen_environment_covers_its_area() {
 
 #[test]
 fn an_expanded_crucible_takes_two_recipes_and_no_more() {
-	let mut session = session();
+	let mut session = support::blank(60, 60);
 	let crucible = place(&mut session, "mix_pool_2", (10, 10), None);
 	let set = |recipes: &[&str]| Op::SetRecipes {
 		facility: crucible,
@@ -209,7 +198,7 @@ fn an_expanded_crucible_takes_two_recipes_and_no_more() {
 
 #[test]
 fn a_recipe_listed_twice_is_refused() {
-	let mut session = session();
+	let mut session = support::blank(60, 60);
 	let crucible = place(&mut session, "mix_pool_2", (10, 10), None);
 	let err = session
 		.call(

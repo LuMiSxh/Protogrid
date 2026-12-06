@@ -227,20 +227,8 @@ fn each_sheet_withdraws_only_from_its_own_depot_pool() {
 		)
 		.expect("add a second sheet")
 		.sheets[0];
-	let unloader = place_on(
-		&mut rig.session,
-		other,
-		"unloader_1",
-		Tile::new(10, 2),
-		Rotation::Deg0,
-	);
-	let sink = place_on(
-		&mut rig.session,
-		other,
-		"power_station_1",
-		Tile::new(12, 7),
-		Rotation::Deg0,
-	);
+	let unloader = support::place(&mut rig.session, other, "unloader_1", (10, 2));
+	let sink = support::place(&mut rig.session, other, "power_station_1", (12, 7));
 	rig.link((unloader, UNLOADER_OUT), (sink, 0));
 	rig.configure(unloader, Some(POWDER));
 

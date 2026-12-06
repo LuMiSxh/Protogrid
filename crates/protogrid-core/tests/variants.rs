@@ -2,10 +2,10 @@
 //! Solid and fluid buildings the game lists twice are one facility: a recipe picks the variant and
 //! conduits follow their ports, against the bundled game catalog.
 
-use std::sync::Arc;
-
-use protogrid_core::catalog::{BuildingId, Catalog, Flow, Layer, PortDef, RecipeId, Side};
+use protogrid_core::catalog::{BuildingId, Flow, Layer, PortDef, RecipeId, Side};
 use protogrid_core::{Error, FacilityId, Op, Origin, PortRef, Rotation, Session, SheetId, Tile};
+
+mod support;
 
 const SHEET: SheetId = SheetId(1);
 const FLUID_RECIPE: &str = "furnance_copper_nugget_1";
@@ -13,17 +13,6 @@ const SOLID_RECIPE: &str = "furnance_iron_nugget_1";
 const NORTH_BELT_IN: usize = 0;
 const NOP_SOUTH_BELT_OUT: usize = 3;
 const SOUTH_BELT_OUT: usize = 4;
-
-fn session() -> Session {
-	let mut session = Session::new(Arc::new(Catalog::bundled().expect("bundled catalog")));
-	let sheet = Op::AddSheet {
-		name: "main".to_owned(),
-		w: 60,
-		h: 60,
-	};
-	session.call(Origin::User, sheet).expect("add sheet");
-	session
-}
 
 fn id(text: &str) -> BuildingId {
 	BuildingId(text.to_owned())
@@ -54,7 +43,7 @@ fn set_recipe(session: &mut Session, facility: FacilityId, recipe: &str) -> Resu
 
 #[test]
 fn a_recipe_turns_the_facility_into_the_variant_that_runs_it() {
-	let mut session = session();
+	let mut session = support::blank(60, 60);
 	let furnace = place(&mut session, "furnance_nop_1", 0, None);
 	set_recipe(&mut session, furnace, SOLID_RECIPE).expect("solid recipe");
 	assert_eq!(building_of(&session, furnace), id("furnance_nop_1"));
@@ -69,7 +58,7 @@ fn a_recipe_turns_the_facility_into_the_variant_that_runs_it() {
 
 #[test]
 fn switching_variant_moves_conduits_to_the_same_port_and_refuses_what_does_not_fit() {
-	let mut session = session();
+	let mut session = support::blank(60, 60);
 	let upper = place(&mut session, "furnance_nop_1", 0, None);
 	let lower = place(&mut session, "furnance_nop_1", 8, None);
 	let from = PortRef {
@@ -133,7 +122,7 @@ fn switching_variant_moves_conduits_to_the_same_port_and_refuses_what_does_not_f
 
 #[test]
 fn the_fluid_tank_has_a_west_pipe_input_and_an_east_pipe_output() {
-	let catalog = Catalog::bundled().expect("bundled catalog");
+	let catalog = support::catalog();
 	let pipe = |side, flow| PortDef {
 		side,
 		offset: 1,

@@ -2,13 +2,14 @@
 //! Protocol Stash modes and per-output-port items of the depot stores.
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
 
-use protogrid_core::catalog::{BuildingId, Catalog, ItemId};
+use protogrid_core::catalog::{BuildingId, ItemId};
 use protogrid_core::codec;
 use protogrid_core::{
 	Document, Error, FacilityId, Op, Origin, Rotation, Session, Settings, SheetId, StorageMode, Tile,
 };
+
+mod support;
 
 const SHEET: SheetId = SheetId(1);
 const SOLID: &str = "item_iron_powder";
@@ -17,17 +18,6 @@ const LIQUID: &str = "item_liquid_water";
 
 fn item(id: &str) -> ItemId {
 	ItemId(id.to_owned())
-}
-
-fn session() -> Session {
-	let mut session = Session::new(Arc::new(Catalog::bundled().expect("bundled catalog")));
-	let add = Op::AddSheet {
-		name: "main".to_owned(),
-		w: 20,
-		h: 20,
-	};
-	session.call(Origin::User, add).expect("add sheet");
-	session
 }
 
 fn place(session: &mut Session, building: &str, x: i32, y: i32) -> FacilityId {
@@ -56,7 +46,7 @@ fn a_remote_stash_keeps_default_settings_out_of_the_json() {
 
 #[test]
 fn a_protocol_stash_takes_local_and_everything_else_stays_remote() {
-	let mut session = session();
+	let mut session = support::blank(20, 20);
 	let stash = place(&mut session, "storager_1", 12, 0);
 	session
 		.call(
@@ -87,7 +77,7 @@ fn a_protocol_stash_takes_local_and_everything_else_stays_remote() {
 
 #[test]
 fn each_output_port_of_a_store_takes_its_own_solid_and_clears() {
-	let mut session = session();
+	let mut session = support::blank(20, 20);
 	let store = place(&mut session, "sp_hub_1", 0, 0);
 	let port_item = |port: usize, id: Option<&str>| Op::SetPortItem {
 		facility: store,
@@ -114,7 +104,7 @@ fn each_output_port_of_a_store_takes_its_own_solid_and_clears() {
 
 #[test]
 fn port_items_are_only_for_depots_on_output_belt_ports_with_solids() {
-	let mut session = session();
+	let mut session = support::blank(20, 20);
 	let store = place(&mut session, "sp_hub_1", 0, 0);
 	let oven = place(&mut session, "furnance_1", 12, 12);
 	let set = |facility, port, id: &str| Op::SetPortItem {
@@ -144,7 +134,7 @@ fn port_items_are_only_for_depots_on_output_belt_ports_with_solids() {
 
 #[test]
 fn storage_and_port_items_survive_save_and_share() {
-	let mut session = session();
+	let mut session = support::blank(20, 20);
 	let store = place(&mut session, "sp_hub_1", 0, 0);
 	let stash = place(&mut session, "storager_1", 12, 0);
 	session

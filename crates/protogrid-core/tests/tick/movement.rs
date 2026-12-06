@@ -87,10 +87,8 @@ fn a_blocked_head_backs_the_queue_up_one_tile_apart() {
 
 #[test]
 fn an_oversupplied_belt_carries_the_lane_cap() {
-	let mut rig = Rig::new();
-	let source = rig.place_at("protogrid_spawner", (10, 2));
-	let sink = rig.place_at("loader_1", (10, 5));
-	rig.link((source, UNLOADER_OUT), (sink, LOADER_IN));
+	let mut rig = Rig::sheet("tick-source-sink");
+	let (source, sink) = (rig.at((10, 2)), rig.at((10, 5)));
 	let belt = rig.conduit_to(sink, LOADER_IN);
 	let rates = rig.measured(&[(source, POWDER, 100.0)]);
 	assert_rate(&rates, belt, POWDER, 30.0);

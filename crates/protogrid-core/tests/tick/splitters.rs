@@ -16,13 +16,9 @@ fn entered(state: &TickState, conduit: ConduitId, item: &str) -> u64 {
 
 #[test]
 fn a_splitter_serves_its_outputs_in_turn() {
-	let mut rig = Rig::new();
-	let source = rig.place_at("protogrid_spawner", (20, 2));
-	let splitter = rig.place_at("log_splitter", (21, 5));
-	let (east, west) = (rig.furnace((26, 8), true), rig.furnace((14, 8), true));
-	rig.link((source, UNLOADER_OUT), (splitter, UNIT_IN));
-	rig.link((splitter, SPLITTER_E), (east, MACHINE_IN));
-	rig.link((splitter, SPLITTER_W), (west, MACHINE_IN));
+	let mut rig = Rig::sheet("tick-splitter-two-furnaces");
+	let source = rig.at((20, 2));
+	let (east, west) = (rig.at((26, 8)), rig.at((14, 8)));
 	let (to_east, to_west) = (rig.conduit_to(east, MACHINE_IN), rig.conduit_to(west, MACHINE_IN));
 
 	let mut sim = rig.ticks(&[(source, POWDER, 30.0)]);
@@ -48,13 +44,9 @@ fn a_splitter_serves_its_outputs_in_turn() {
 
 #[test]
 fn a_splitter_between_two_machines_shares_evenly() {
-	let mut rig = Rig::new();
-	let source = rig.place_at("protogrid_spawner", (20, 2));
-	let splitter = rig.place_at("log_splitter", (21, 5));
-	let (east, west) = (rig.furnace((26, 8), true), rig.furnace((14, 8), true));
-	rig.link((source, UNLOADER_OUT), (splitter, UNIT_IN));
-	rig.link((splitter, SPLITTER_E), (east, MACHINE_IN));
-	rig.link((splitter, SPLITTER_W), (west, MACHINE_IN));
+	let mut rig = Rig::sheet("tick-splitter-two-furnaces");
+	let source = rig.at((20, 2));
+	let (east, west) = (rig.at((26, 8)), rig.at((14, 8)));
 	let rates = rig.measured(&[(source, POWDER, 30.0)]);
 	assert_rate(&rates, rig.conduit_to(east, MACHINE_IN), POWDER, 15.0);
 	assert_rate(&rates, rig.conduit_to(west, MACHINE_IN), POWDER, 15.0);
@@ -62,13 +54,9 @@ fn a_splitter_between_two_machines_shares_evenly() {
 
 #[test]
 fn a_clogged_splitter_output_fills_its_stacks_and_passes_its_share_to_the_other() {
-	let mut rig = Rig::new();
-	let source = rig.place_at("protogrid_spawner", (20, 2));
-	let splitter = rig.place_at("log_splitter", (21, 5));
-	let (east, west) = (rig.furnace((26, 8), true), rig.furnace((14, 8), false));
-	rig.link((source, UNLOADER_OUT), (splitter, UNIT_IN));
-	rig.link((splitter, SPLITTER_E), (east, MACHINE_IN));
-	rig.link((splitter, SPLITTER_W), (west, MACHINE_IN));
+	let mut rig = Rig::sheet("tick-splitter-clogged-west");
+	let source = rig.at((20, 2));
+	let (east, west) = (rig.at((26, 8)), rig.at((14, 8)));
 	let powder = ItemId(POWDER.to_owned());
 	let bar = ItemId(BAR.to_owned());
 	let mut sim = rig.ticks(&[(source, POWDER, 30.0)]);

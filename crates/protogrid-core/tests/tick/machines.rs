@@ -40,10 +40,8 @@ fn a_primed_machine_starts_from_the_item_it_holds() {
 
 #[test]
 fn a_machine_crafts_for_the_recipe_duration_and_hands_out_its_product() {
-	let mut rig = Rig::new();
-	let source = rig.place_at("protogrid_spawner", (10, 2));
-	let furnace = rig.furnace((10, 6), true);
-	rig.link((source, UNLOADER_OUT), (furnace, MACHINE_IN));
+	let mut rig = Rig::sheet("tick-furnace-chain");
+	let (source, furnace) = (rig.at((10, 2)), rig.at((10, 6)));
 
 	let mut sim = rig.ticks(&[(source, POWDER, 30.0)]);
 	let powder = ItemId(POWDER.to_owned());
@@ -62,10 +60,8 @@ fn a_machine_crafts_for_the_recipe_duration_and_hands_out_its_product() {
 
 #[test]
 fn a_straight_chain_carries_the_recipe_rate() {
-	let mut rig = Rig::new();
-	let source = rig.place_at("protogrid_spawner", (10, 2));
-	let furnace = rig.furnace((10, 6), true);
-	rig.link((source, UNLOADER_OUT), (furnace, MACHINE_IN));
+	let mut rig = Rig::sheet("tick-furnace-chain");
+	let (source, furnace) = (rig.at((10, 2)), rig.at((10, 6)));
 	let belt = rig.conduit_to(furnace, MACHINE_IN);
 	let out = rig.conduit_from(furnace, MACHINE_OUT);
 	let rates = rig.measured(&[(source, POWDER, 30.0)]);
@@ -75,10 +71,8 @@ fn a_straight_chain_carries_the_recipe_rate() {
 
 #[test]
 fn a_starved_machine_runs_at_half_speed() {
-	let mut rig = Rig::new();
-	let source = rig.place_at("protogrid_spawner", (10, 2));
-	let furnace = rig.furnace((10, 6), true);
-	rig.link((source, UNLOADER_OUT), (furnace, MACHINE_IN));
+	let mut rig = Rig::sheet("tick-furnace-chain");
+	let (source, furnace) = (rig.at((10, 2)), rig.at((10, 6)));
 	let belt = rig.conduit_to(furnace, MACHINE_IN);
 	let out = rig.conduit_from(furnace, MACHINE_OUT);
 	let rates = rig.measured(&[(source, POWDER, 15.0)]);

@@ -1,101 +1,43 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Conduits that start or end anywhere: drawing, extending, cutting, copying and the share code.
 
-use std::sync::Arc;
-
 use protogrid_core::analysis::{Warning, analyze};
-use protogrid_core::catalog::{BuildingDef, BuildingId, Catalog, Depot, Layer, Side};
+use protogrid_core::catalog::{BuildingId, Layer};
 use protogrid_core::{
-	ConduitEnd, ConduitId, ConduitPart, Document, FacilityId, Op, Origin, Placement, PortRef, Rotation,
-	Session, SheetId, Tile, TilePath, codec,
+	ConduitEnd, ConduitId, ConduitPart, Document, FacilityId, Op, Origin, PortRef, Rotation, Session, Tile,
+	TilePath, codec,
 };
 
-const SHEET: SheetId = SheetId(1);
+mod support;
+use support::{BUS, SHEET};
 
-fn session() -> Session {
-	let catalog = Arc::new(Catalog::bundled().expect("bundled catalog"));
-	let mut session = Session::new(catalog);
-	let op = Op::AddSheet {
-		name: "main".to_owned(),
-		w: 40,
-		h: 40,
-	};
-	session.call(Origin::User, op).expect("add sheet");
-	session
+/// The sheet "copy-belt-pair": an unloader at (4, 5) and a loader at (4, 11), each with its bus, and
+/// the belt from the unloader's port to the loader's down x = 5.
+struct BeltPair {
+	session: Session,
+	source: FacilityId,
+	source_bus: FacilityId,
+	sink: FacilityId,
+	sink_bus: FacilityId,
+	run: ConduitId,
 }
 
-/// The 4x4 bus a depot part attaches to in these fixtures.
-const BUS: &str = "log_hongs_bus_source";
-
-/// Places `building` and its bus for a depot part, part first so the part keeps its id.
-fn place_building(session: &mut Session, building: &str, at: Tile, rotation: Rotation) -> FacilityId {
-	let id = BuildingId(building.to_owned());
-	let def = session
-		.catalog()
-		.building(&id)
-		.expect("building is in the catalog");
-	let part = Op::Place {
-		sheet: SHEET,
-		building: id,
-		at,
-		rotation,
-		recipe: None,
-	};
-	if !matches!(def.depot, Some(Depot::Loader | Depot::Unloader)) {
-		return session.call(Origin::User, part).expect("places").facilities[0];
+fn belt_pair() -> BeltPair {
+	let session = support::session("copy-belt-pair");
+	let buses = support::all(&session, BUS);
+	BeltPair {
+		source: support::at(&session, (4, 5)),
+		source_bus: buses[0],
+		sink: support::at(&session, (4, 11)),
+		sink_bus: buses[1],
+		run: only_run(&session),
+		session,
 	}
-	for bus_at in bus_spots(def, at, rotation) {
-		let bus = Op::Place {
-			sheet: SHEET,
-			building: BuildingId(BUS.to_owned()),
-			at: bus_at,
-			rotation: Rotation::Deg0,
-			recipe: None,
-		};
-		let batch = Op::Batch {
-			ops: vec![part.clone(), bus],
-		};
-		if let Ok(outcome) = session.call(Origin::User, batch) {
-			return outcome.facilities[0];
-		}
-	}
-	panic!("no free Depot Bus spot for {building} at {at:?}");
 }
 
-/// The first spot tried is behind the part's port, then east and west and the remaining sides.
-fn bus_spots(def: &BuildingDef, at: Tile, rotation: Rotation) -> Vec<Tile> {
-	let placement = Placement { def, at, rotation };
-	let footprint = placement.footprint();
-	let port_side = placement.ports().next().map(|port| port.side);
-	let mut sides = Vec::new();
-	if let Some(behind) = port_side.map(Side::opposite) {
-		sides.push(behind);
-	}
-	for side in [Side::East, Side::West, Side::North, Side::South] {
-		if Some(side) != port_side && !sides.contains(&side) {
-			sides.push(side);
-		}
-	}
-	sides
-		.into_iter()
-		.map(|side| match side {
-			Side::North => Tile::new(footprint.min.x - 1, footprint.min.y - 4),
-			Side::South => Tile::new(footprint.min.x - 1, footprint.min.y + footprint.h),
-			Side::East => Tile::new(footprint.min.x + footprint.w, footprint.min.y - 1),
-			Side::West => Tile::new(footprint.min.x - 4, footprint.min.y - 1),
-		})
-		.collect()
-}
-
-/// The bus most recently placed by [`place_building`].
-fn latest_bus(session: &Session) -> FacilityId {
+fn only_run(session: &Session) -> ConduitId {
 	let sheet = session.blueprint().sheet(SHEET).expect("sheet");
-	sheet
-		.facilities
-		.iter()
-		.rev()
-		.find_map(|(&id, facility)| (facility.building.0 == BUS).then_some(id))
-		.expect("a bus was placed")
+	*sheet.conduits.keys().next().expect("the sheet's run")
 }
 
 fn tiles(row: &[(i32, i32)]) -> Vec<Tile> {
@@ -127,7 +69,7 @@ fn dangling(session: &Session) -> Vec<(ConduitId, ConduitEnd, Tile)> {
 
 #[test]
 fn a_run_drawn_across_a_pipe_keeps_its_direction_through_the_bridge() {
-	let mut session = session();
+	let mut session = support::blank(40, 40);
 	let vertical = draw(
 		&mut session,
 		Layer::Pipe,
@@ -159,7 +101,7 @@ fn a_run_drawn_across_a_pipe_keeps_its_direction_through_the_bridge() {
 
 #[test]
 fn a_free_run_dangles_at_both_ends_until_another_run_continues_it() {
-	let mut session = session();
+	let mut session = support::blank(40, 40);
 	let first = draw(&mut session, Layer::Belt, &[(3, 3), (4, 3), (5, 3)]);
 	assert_eq!(
 		dangling(&session),
@@ -187,7 +129,7 @@ fn a_free_run_dangles_at_both_ends_until_another_run_continues_it() {
 
 #[test]
 fn extending_an_open_end_grows_the_run_in_flow_order() {
-	let mut session = session();
+	let mut session = support::blank(40, 40);
 	let run = draw(&mut session, Layer::Belt, &[(5, 5), (6, 5)]);
 	let extend = |end, row: &[(i32, i32)]| Op::Extend {
 		conduit: run,
@@ -211,7 +153,7 @@ fn extending_an_open_end_grows_the_run_in_flow_order() {
 
 #[test]
 fn joining_two_conduits_merges_them_under_the_first_id_and_refuses_what_does_not_meet() {
-	let mut session = session();
+	let mut session = support::blank(40, 40);
 	let first = draw(&mut session, Layer::Belt, &[(1, 1), (2, 1)]);
 	let second = draw(&mut session, Layer::Belt, &[(3, 1), (4, 1)]);
 	let pipe = draw(&mut session, Layer::Pipe, &[(5, 1), (6, 1)]);
@@ -234,7 +176,7 @@ fn joining_two_conduits_merges_them_under_the_first_id_and_refuses_what_does_not
 
 #[test]
 fn cutting_a_middle_tile_leaves_two_dangling_runs() {
-	let mut session = session();
+	let mut session = support::blank(40, 40);
 	let run = draw(&mut session, Layer::Belt, &[(1, 1), (2, 1), (3, 1), (4, 1)]);
 	let outcome = session
 		.call(
@@ -263,7 +205,7 @@ fn cutting_a_middle_tile_leaves_two_dangling_runs() {
 
 #[test]
 fn a_tile_and_a_line_copy_and_paste_as_free_runs() {
-	let mut session = session();
+	let mut session = support::blank(40, 40);
 	let run = draw(&mut session, Layer::Belt, &[(1, 1), (2, 1), (3, 1)]);
 	for (part, dy) in [
 		(ConduitPart::Line(run), 5),
@@ -295,28 +237,13 @@ fn a_tile_and_a_line_copy_and_paste_as_free_runs() {
 
 #[test]
 fn a_facility_copy_does_not_copy_its_attached_run_twice() {
-	let mut session = session();
-	let place = |session: &mut Session, building: &str, at: Tile| {
-		place_building(session, building, at, Rotation::Deg0)
-	};
-	let source = place(&mut session, "unloader_1", Tile::new(4, 5));
-	let sink = place(&mut session, "loader_1", Tile::new(4, 11));
-	let path = TilePath::new(tiles(&[(5, 6), (5, 7), (5, 8), (5, 9), (5, 10)])).expect("a path");
-	let draw = Op::Draw {
-		sheet: SHEET,
-		layer: Layer::Belt,
-		from: Some(PortRef {
-			facility: source,
-			port: 0,
-		}),
-		to: Some(PortRef {
-			facility: sink,
-			port: 0,
-		}),
-		path,
-	};
-	let run = session.call(Origin::User, draw).expect("draws").conduits[0];
-
+	let BeltPair {
+		session,
+		source,
+		sink,
+		run,
+		..
+	} = belt_pair();
 	// A box over the pair takes the facilities and the belt tiles, which are the same run.
 	let parts: Vec<ConduitPart> = tiles(&[(5, 6), (5, 7), (5, 8), (5, 9), (5, 10)])
 		.into_iter()
@@ -337,29 +264,12 @@ fn a_facility_copy_does_not_copy_its_attached_run_twice() {
 
 #[test]
 fn copying_one_facility_leaves_its_run_to_a_building_behind() {
-	let mut session = session();
-	let place = |session: &mut Session, building: &str, at: Tile| {
-		place_building(session, building, at, Rotation::Deg0)
-	};
-	let source = place(&mut session, "unloader_1", Tile::new(4, 5));
-	let source_bus = latest_bus(&session);
-	let sink = place(&mut session, "loader_1", Tile::new(4, 11));
-	let path = TilePath::new(tiles(&[(5, 6), (5, 7), (5, 8), (5, 9), (5, 10)])).expect("a path");
-	let draw = Op::Draw {
-		sheet: SHEET,
-		layer: Layer::Belt,
-		from: Some(PortRef {
-			facility: source,
-			port: 0,
-		}),
-		to: Some(PortRef {
-			facility: sink,
-			port: 0,
-		}),
-		path,
-	};
-	session.call(Origin::User, draw).expect("draws");
-
+	let BeltPair {
+		session,
+		source,
+		source_bus,
+		..
+	} = belt_pair();
 	let clip = session
 		.blueprint()
 		.copy(&[source, source_bus])
@@ -369,29 +279,13 @@ fn copying_one_facility_leaves_its_run_to_a_building_behind() {
 
 #[test]
 fn selecting_the_tiles_of_a_run_into_a_building_left_behind_keeps_the_copied_end_wired() {
-	let mut session = session();
-	let place = |session: &mut Session, building: &str, at: Tile| {
-		place_building(session, building, at, Rotation::Deg0)
-	};
-	let source = place(&mut session, "unloader_1", Tile::new(4, 5));
-	let source_bus = latest_bus(&session);
-	let sink = place(&mut session, "loader_1", Tile::new(4, 11));
-	let path = TilePath::new(tiles(&[(5, 6), (5, 7), (5, 8), (5, 9), (5, 10)])).expect("a path");
-	let draw = Op::Draw {
-		sheet: SHEET,
-		layer: Layer::Belt,
-		from: Some(PortRef {
-			facility: source,
-			port: 0,
-		}),
-		to: Some(PortRef {
-			facility: sink,
-			port: 0,
-		}),
-		path,
-	};
-	let run = session.call(Origin::User, draw).expect("draws").conduits[0];
-
+	let BeltPair {
+		session,
+		source,
+		source_bus,
+		run,
+		..
+	} = belt_pair();
 	let parts = [Tile::new(5, 6), Tile::new(5, 7)].map(|tile| ConduitPart::Tile(run, tile));
 	let clip = session
 		.blueprint()
@@ -411,20 +305,16 @@ fn selecting_the_tiles_of_a_run_into_a_building_left_behind_keeps_the_copied_end
 
 #[test]
 fn moving_a_facility_carries_its_free_ended_run() {
-	let mut session = session();
-	let source = place_building(&mut session, "pump_1", Tile::new(5, 5), Rotation::Deg0);
-	let path = TilePath::new(tiles(&[(8, 6), (9, 6), (10, 6)])).expect("a path");
-	let draw = Op::Draw {
-		sheet: SHEET,
-		layer: Layer::Pipe,
-		from: Some(PortRef {
-			facility: source,
-			port: 0,
-		}),
-		to: None,
-		path,
-	};
-	let run = session.call(Origin::User, draw).expect("draws").conduits[0];
+	let mut session = support::session("move-pump-run");
+	let source = support::at(&session, (5, 5));
+	let run = *session
+		.blueprint()
+		.sheet(SHEET)
+		.expect("sheet")
+		.conduits
+		.keys()
+		.next()
+		.expect("the pump's run");
 
 	session
 		.call(
@@ -453,7 +343,7 @@ fn moving_a_facility_carries_its_free_ended_run() {
 
 #[test]
 fn copying_a_splitter_leaves_its_cut_stubs_behind() {
-	let mut session = session();
+	let mut session = support::blank(40, 40);
 	let run = draw(&mut session, Layer::Pipe, &[(1, 1), (2, 1), (3, 1)]);
 	let inserted = Op::Insert {
 		conduit: run,
@@ -472,24 +362,9 @@ fn copying_a_splitter_leaves_its_cut_stubs_behind() {
 
 #[test]
 fn copying_a_facility_leaves_its_free_ended_run_behind() {
-	let mut session = session();
-	let place = |session: &mut Session, building: &str, at: Tile| {
-		place_building(session, building, at, Rotation::Deg0)
-	};
-	let source = place(&mut session, "unloader_1", Tile::new(4, 5));
-	let source_bus = latest_bus(&session);
-	let path = TilePath::new(tiles(&[(5, 6), (5, 7)])).expect("a path");
-	let draw = Op::Draw {
-		sheet: SHEET,
-		layer: Layer::Belt,
-		from: Some(PortRef {
-			facility: source,
-			port: 0,
-		}),
-		to: None,
-		path,
-	};
-	session.call(Origin::User, draw).expect("draws");
+	let session = support::session("copy-belt-free-end");
+	let source = support::at(&session, (4, 5));
+	let source_bus = support::all(&session, BUS)[0];
 
 	let clip = session
 		.blueprint()
@@ -500,14 +375,9 @@ fn copying_a_facility_leaves_its_free_ended_run_behind() {
 
 #[test]
 fn a_pasted_free_end_lands_on_a_port_and_wires_to_it() {
-	let mut session = session();
-	let splitter = place_building(
-		&mut session,
-		"log_pipe_splitter",
-		Tile::new(10, 10),
-		Rotation::Deg0,
-	);
-	let run = draw(&mut session, Layer::Pipe, &[(2, 9), (3, 9), (4, 9)]);
+	let mut session = support::session("paste-run-by-splitter");
+	let splitter = support::at(&session, (10, 10));
+	let run = only_run(&session);
 	let clip = session
 		.blueprint()
 		.copy_parts(&[], &[ConduitPart::Line(run)])
@@ -541,14 +411,8 @@ fn a_pasted_free_end_lands_on_a_port_and_wires_to_it() {
 
 #[test]
 fn a_pasted_free_end_that_misses_every_port_stays_free() {
-	let mut session = session();
-	place_building(
-		&mut session,
-		"log_pipe_splitter",
-		Tile::new(10, 10),
-		Rotation::Deg0,
-	);
-	let run = draw(&mut session, Layer::Pipe, &[(2, 9), (3, 9), (4, 9)]);
+	let mut session = support::session("paste-run-by-splitter");
+	let run = only_run(&session);
 	let clip = session
 		.blueprint()
 		.copy_parts(&[], &[ConduitPart::Line(run)])
@@ -573,29 +437,13 @@ fn a_pasted_free_end_that_misses_every_port_stays_free() {
 
 #[test]
 fn selecting_a_run_into_a_building_left_behind_keeps_the_copied_end_wired() {
-	let mut session = session();
-	let place = |session: &mut Session, building: &str, at: Tile| {
-		place_building(session, building, at, Rotation::Deg0)
-	};
-	let source = place(&mut session, "unloader_1", Tile::new(4, 5));
-	let source_bus = latest_bus(&session);
-	let sink = place(&mut session, "loader_1", Tile::new(4, 11));
-	let path = TilePath::new(tiles(&[(5, 6), (5, 7), (5, 8), (5, 9), (5, 10)])).expect("a path");
-	let draw = Op::Draw {
-		sheet: SHEET,
-		layer: Layer::Belt,
-		from: Some(PortRef {
-			facility: source,
-			port: 0,
-		}),
-		to: Some(PortRef {
-			facility: sink,
-			port: 0,
-		}),
-		path,
-	};
-	let run = session.call(Origin::User, draw).expect("draws").conduits[0];
-
+	let BeltPair {
+		mut session,
+		source,
+		source_bus,
+		run,
+		..
+	} = belt_pair();
 	let clip = session
 		.blueprint()
 		.copy_parts(&[source, source_bus], &[ConduitPart::Line(run)])
@@ -633,30 +481,14 @@ fn selecting_a_run_into_a_building_left_behind_keeps_the_copied_end_wired() {
 
 #[test]
 fn a_pasted_facility_pair_keeps_its_copied_run_connected() {
-	let mut session = session();
-	let place = |session: &mut Session, building: &str, at: Tile| {
-		place_building(session, building, at, Rotation::Deg0)
-	};
-	let source = place(&mut session, "unloader_1", Tile::new(4, 5));
-	let source_bus = latest_bus(&session);
-	let sink = place(&mut session, "loader_1", Tile::new(4, 11));
-	let sink_bus = latest_bus(&session);
-	let path = TilePath::new(tiles(&[(5, 6), (5, 7), (5, 8), (5, 9), (5, 10)])).expect("a path");
-	let draw = Op::Draw {
-		sheet: SHEET,
-		layer: Layer::Belt,
-		from: Some(PortRef {
-			facility: source,
-			port: 0,
-		}),
-		to: Some(PortRef {
-			facility: sink,
-			port: 0,
-		}),
-		path,
-	};
-	session.call(Origin::User, draw).expect("draws");
-
+	let BeltPair {
+		mut session,
+		source,
+		source_bus,
+		sink,
+		sink_bus,
+		..
+	} = belt_pair();
 	let clip = session
 		.blueprint()
 		.copy(&[source, source_bus, sink, sink_bus])
@@ -697,7 +529,7 @@ fn a_pasted_facility_pair_keeps_its_copied_run_connected() {
 
 #[test]
 fn copied_tiles_of_one_run_keep_their_stretches() {
-	let mut session = session();
+	let mut session = support::blank(40, 40);
 	let run = draw(
 		&mut session,
 		Layer::Belt,
@@ -713,7 +545,7 @@ fn copied_tiles_of_one_run_keep_their_stretches() {
 
 #[test]
 fn free_ends_survive_the_share_code() {
-	let mut session = session();
+	let mut session = support::blank(40, 40);
 	draw(&mut session, Layer::Pipe, &[(7, 7), (8, 7)]);
 	let code = codec::encode(&session.document()).expect("encodes");
 	let decoded: Document = codec::decode(&code).expect("decodes");
@@ -736,7 +568,7 @@ fn free_ends_survive_the_share_code() {
 
 #[test]
 fn a_save_from_before_free_ends_still_loads() {
-	let mut session = session();
+	let mut session = support::blank(40, 40);
 	draw(&mut session, Layer::Belt, &[(2, 2)]);
 	let mut json = serde_json::to_value(session.document()).expect("serializes");
 	let conduits = json

@@ -6,19 +6,12 @@ use super::*;
 use protogrid_core::StorageMode;
 use protogrid_core::sim::{Status, TickSim};
 
-/// A stash at `(10, 10)` fed by three spawners on its north inputs, in local or remote mode.
+/// The sheet "tick-stash": a stash at `(10, 10)` fed by three spawners on its north inputs, each by a
+/// one-tile belt at y = 9, set to `mode`.
 fn stash_rig(mode: StorageMode) -> (Rig, FacilityId, Vec<FacilityId>) {
-	let mut rig = Rig::new();
-	let stash = rig.place_at("storager_1", (10, 10));
-	rig.place_at("power_pole_2", (14, 9));
-	// A one-tile belt at y = 9 joins each spawner output to the stash input at y = 10.
-	let sources: Vec<FacilityId> = (0..3)
-		.map(|index| {
-			let source = rig.place("protogrid_spawner", (10 + index, 8), Rotation::Deg90);
-			rig.link((source, UNLOADER_OUT), (stash, index as usize));
-			source
-		})
-		.collect();
+	let mut rig = Rig::sheet("tick-stash");
+	let stash = rig.at((10, 10));
+	let sources: Vec<FacilityId> = (10..13).map(|x| rig.at((x, 8))).collect();
 	rig.session
 		.call(
 			Origin::User,

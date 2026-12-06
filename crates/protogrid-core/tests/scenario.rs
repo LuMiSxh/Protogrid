@@ -3,15 +3,15 @@
 //! rejected when malformed.
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
 
-use protogrid_core::catalog::{BuildingDef, BuildingId, Catalog, Depot, ItemId, Side};
+use protogrid_core::catalog::{Catalog, ItemId};
 use protogrid_core::codec;
 use protogrid_core::sim::{DEFAULT_SUPPLY, Prime, Supplies};
-use protogrid_core::{
-	Document, Error, FacilityId, Op, Origin, Placement, Rotation, Scenario, Session, Settings, SheetId, Tile,
-};
+use protogrid_core::{Document, Error, FacilityId, Op, Origin, Scenario, Session, Settings};
 use serde_json::json;
+
+mod support;
+use support::{BUS, SHEET, place};
 
 const IRON: &str = "item_iron_powder";
 const CARBON: &str = "item_carbon_enr_powder";
@@ -36,95 +36,26 @@ fn set_item(facility: FacilityId, id: &str) -> Op {
 	}
 }
 
+/// The sheet "source-unloader": one unloader at (2, 2) with its bus.
 fn session_with_source() -> (Session, FacilityId) {
-	let mut session = Session::new(Arc::new(Catalog::bundled().expect("bundled catalog")));
-	let sheet = Op::AddSheet {
-		name: "main".to_owned(),
-		w: 20,
-		h: 20,
-	};
-	session.call(Origin::User, sheet).expect("add sheet");
-	let source = place(&mut session, SheetId(1), "unloader_1", (2, 2));
+	let session = support::session("source-unloader");
+	let source = support::at(&session, (2, 2));
 	(session, source)
+}
+
+/// The sheet "source-and-machines": the unloader of [`session_with_source`] beside a furnace
+/// at (8, 8), a splitter at (14, 2) and a loader at (2, 12), which are no sources.
+fn session_with_machines() -> Session {
+	support::session("source-and-machines")
 }
 
 fn sources(session: &Session) -> BTreeMap<FacilityId, f64> {
 	session.blueprint().scenario().sources.clone()
 }
 
-/// The 4x4 bus a depot part attaches to in these fixtures.
-const BUS: &str = "log_hongs_bus_source";
-
-fn place(session: &mut Session, sheet: SheetId, building: &str, at: (i32, i32)) -> FacilityId {
-	let id = BuildingId(building.to_owned());
-	let def = session
-		.catalog()
-		.building(&id)
-		.expect("building is in the catalog");
-	let part = Op::Place {
-		sheet,
-		building: id,
-		at: Tile::new(at.0, at.1),
-		rotation: Rotation::Deg0,
-		recipe: None,
-	};
-	if !matches!(def.depot, Some(Depot::Loader | Depot::Unloader)) {
-		return session.call(Origin::User, part).expect("place").facilities[0];
-	}
-	for bus_at in bus_spots(def, Tile::new(at.0, at.1), Rotation::Deg0) {
-		let bus = Op::Place {
-			sheet,
-			building: BuildingId(BUS.to_owned()),
-			at: bus_at,
-			rotation: Rotation::Deg0,
-			recipe: None,
-		};
-		let batch = Op::Batch {
-			ops: vec![part.clone(), bus],
-		};
-		if let Ok(outcome) = session.call(Origin::User, batch) {
-			return outcome.facilities[0];
-		}
-	}
-	panic!("no free Depot Bus spot for {building} at {at:?}");
-}
-
-/// The first spot tried is behind the part's port, then east and west and the remaining sides.
-fn bus_spots(def: &BuildingDef, at: Tile, rotation: Rotation) -> Vec<Tile> {
-	let placement = Placement { def, at, rotation };
-	let footprint = placement.footprint();
-	let port_side = placement.ports().next().map(|port| port.side);
-	let mut sides = Vec::new();
-	if let Some(behind) = port_side.map(Side::opposite) {
-		sides.push(behind);
-	}
-	for side in [Side::East, Side::West, Side::North, Side::South] {
-		if Some(side) != port_side && !sides.contains(&side) {
-			sides.push(side);
-		}
-	}
-	sides
-		.into_iter()
-		.map(|side| match side {
-			Side::North => Tile::new(footprint.min.x - 1, footprint.min.y - 4),
-			Side::South => Tile::new(footprint.min.x - 1, footprint.min.y + footprint.h),
-			Side::East => Tile::new(footprint.min.x + footprint.w, footprint.min.y - 1),
-			Side::West => Tile::new(footprint.min.x - 4, footprint.min.y - 1),
-		})
-		.collect()
-}
-
-/// The bus most recently placed by [`place`] on `sheet`.
-fn latest_bus(session: &Session, sheet: SheetId) -> FacilityId {
-	session
-		.blueprint()
-		.sheet(sheet)
-		.expect("sheet")
-		.facilities
-		.iter()
-		.rev()
-		.find_map(|(&id, facility)| (facility.building.0 == BUS).then_some(id))
-		.expect("a bus was placed")
+/// The bus of the only unloader on the sheet.
+fn source_bus(session: &Session) -> FacilityId {
+	support::all(session, BUS)[0]
 }
 
 fn item_of(session: &Session, facility: FacilityId) -> Option<ItemId> {
@@ -190,10 +121,10 @@ fn a_rate_needs_a_facility_and_a_sane_number() {
 #[test]
 fn a_source_with_a_rate_in_the_game_data_takes_none_from_the_scenario() {
 	let (mut session, _) = session_with_source();
-	let rig = place(&mut session, SheetId(1), "miner_2", (10, 2));
+	let rig = place(&mut session, SHEET, "miner_2", (10, 2));
 	let result = session.call(Origin::User, rate(rig, Some(5.0)));
 	assert!(matches!(result, Err(Error::RateFromData(rejected)) if rejected == rig));
-	let pump = place(&mut session, SheetId(1), "pump_1", (8, 8));
+	let pump = place(&mut session, SHEET, "pump_1", (8, 8));
 	session
 		.call(Origin::User, rate(pump, Some(5.0)))
 		.expect("the data has no rate for a pump");
@@ -221,10 +152,11 @@ fn the_rate_key_is_required_but_may_be_null() {
 
 #[test]
 fn only_a_building_that_makes_no_recipe_and_has_an_output_can_be_a_source() {
-	let (mut session, source) = session_with_source();
-	let furnace = place(&mut session, SheetId(1), "furnance_1", (8, 8));
-	let splitter = place(&mut session, SheetId(1), "log_splitter", (14, 2));
-	let sink = place(&mut session, SheetId(1), "loader_1", (2, 12));
+	let mut session = session_with_machines();
+	let source = support::at(&session, (2, 2));
+	let furnace = support::at(&session, (8, 8));
+	let splitter = support::at(&session, (14, 2));
+	let sink = support::at(&session, (2, 12));
 	for facility in [furnace, splitter, sink] {
 		let result = session.call(Origin::User, rate(facility, Some(5.0)));
 		assert!(matches!(result, Err(Error::NotASource(rejected)) if rejected == facility));
@@ -239,11 +171,9 @@ fn paste_gives_the_copies_the_item_and_rate_of_the_originals() {
 	let (mut session, source) = session_with_source();
 	session.call(Origin::User, set_item(source, IRON)).expect("item");
 	session.call(Origin::User, rate(source, Some(12.5))).expect("set");
-	let clip = session
-		.copy(&[source, latest_bus(&session, SheetId(1))])
-		.expect("copy");
+	let clip = session.copy(&[source, source_bus(&session)]).expect("copy");
 	let pasted = Op::Paste {
-		sheet: SheetId(1),
+		sheet: SHEET,
 		dx: 8,
 		dy: 0,
 		clip,
@@ -271,11 +201,9 @@ fn a_prime_is_copied_and_dropped_with_its_machine() {
 			},
 		)
 		.expect("prime");
-	let clip = session
-		.copy(&[source, latest_bus(&session, SheetId(1))])
-		.expect("copy");
+	let clip = session.copy(&[source, source_bus(&session)]).expect("copy");
 	let paste = Op::Paste {
-		sheet: SheetId(1),
+		sheet: SHEET,
 		dx: 8,
 		dy: 0,
 		clip,
@@ -338,8 +266,9 @@ fn a_source_item_is_a_setting_that_survives_a_save_and_an_undo() {
 
 #[test]
 fn an_item_is_rejected_on_a_building_that_is_neither_a_source_nor_a_control_port() {
-	let (mut session, source) = session_with_source();
-	let furnace = place(&mut session, SheetId(1), "furnance_1", (8, 8));
+	let mut session = session_with_machines();
+	let source = support::at(&session, (2, 2));
+	let furnace = support::at(&session, (8, 8));
 	let result = session.call(Origin::User, set_item(furnace, IRON));
 	assert!(matches!(result, Err(Error::NotConfigurable(rejected)) if rejected == furnace));
 	// An unloader has an item but no flow limit.
@@ -364,8 +293,8 @@ fn an_item_is_rejected_on_a_building_that_is_neither_a_source_nor_a_control_port
 #[test]
 fn a_mining_rig_or_pump_takes_only_what_its_data_lists() {
 	let (mut session, _) = session_with_source();
-	let rig = place(&mut session, SheetId(1), "miner_1", (10, 2));
-	let pump = place(&mut session, SheetId(1), "pump_1", (8, 8));
+	let rig = place(&mut session, SHEET, "miner_1", (10, 2));
+	let pump = place(&mut session, SHEET, "pump_1", (8, 8));
 	session
 		.call(Origin::User, set_item(rig, "item_originium_ore"))
 		.expect("miner_1 mines originium ore");
@@ -380,7 +309,7 @@ fn a_mining_rig_or_pump_takes_only_what_its_data_lists() {
 
 #[test]
 fn a_save_from_before_scenarios_opens_with_an_empty_one() {
-	let catalog = Arc::new(Catalog::bundled().expect("bundled catalog"));
+	let catalog = support::catalog();
 	let old = r#"{
 		"version": 1,
 		"catalog_version": "VERSION",
@@ -401,19 +330,14 @@ fn a_save_from_before_scenarios_opens_with_an_empty_one() {
 	let session = Session::open(catalog, document).expect("opens");
 	assert_eq!(*session.blueprint().scenario(), Scenario::default());
 	assert_eq!(
-		session
-			.blueprint()
-			.sheet(SheetId(1))
-			.expect("sheet")
-			.facilities
-			.len(),
+		session.blueprint().sheet(SHEET).expect("sheet").facilities.len(),
 		2
 	);
 }
 
 #[test]
 fn a_scenario_that_listed_a_rate_per_item_opens_without_that_entry() {
-	let catalog = Arc::new(Catalog::bundled().expect("bundled catalog"));
+	let catalog = support::catalog();
 	let old = r#"{
 		"version": 1,
 		"catalog_version": "VERSION",
@@ -555,37 +479,13 @@ fn supplies_survive_save_and_share() {
 
 #[test]
 fn a_share_code_keeps_a_spawner_with_its_rate_and_run() {
-	let catalog = Arc::new(Catalog::bundled().expect("bundled catalog"));
-	let mut session = Session::new(Arc::clone(&catalog));
-	let sheet = Op::AddSheet {
-		name: "main".to_owned(),
-		w: 20,
-		h: 20,
-	};
-	session.call(Origin::User, sheet).expect("add sheet");
-	let spawner = place(&mut session, SheetId(1), "protogrid_spawner", (2, 2));
-	let loader = place(&mut session, SheetId(1), "loader_1", (8, 2));
-	session
-		.call(Origin::User, set_item(spawner, "item_iron_powder"))
-		.expect("item");
-	session
-		.call(Origin::User, rate(spawner, Some(12.5)))
-		.expect("rate");
-	let from = protogrid_core::PortRef {
-		facility: spawner,
-		port: 0,
-	};
-	let to = protogrid_core::PortRef {
-		facility: loader,
-		port: 0,
-	};
-	let connection = session.blueprint().connection(&catalog, from, to).expect("route");
-	session.call(Origin::User, Op::from(connection)).expect("connect");
+	let session = support::session("source-spawner-loader");
+	let spawner = support::at(&session, (2, 2));
 
 	let code = codec::encode(&session.document()).expect("encodes");
 	let decoded = codec::decode(&code).expect("decodes");
 	assert_eq!(decoded, session.document());
-	let sheet = &decoded.blueprint.sheets()[&SheetId(1)];
+	let sheet = &decoded.blueprint.sheets()[&SHEET];
 	let buildings: Vec<&str> = sheet
 		.facilities
 		.values()

@@ -1,0 +1,1362 @@
+{
+  "version": 1,
+  "catalog_version": "1.7.2@12286495-6",
+  "blueprint": {
+    "sheets": {
+      "1": {
+        "name": "codec-rich",
+        "w": 40,
+        "h": 40,
+        "facilities": {
+          "2": {
+            "building": "protogrid_spawner",
+            "at": {
+              "x": 2,
+              "y": 2
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "item_iron_powder"
+            }
+          },
+          "3": {
+            "building": "loader_1",
+            "at": {
+              "x": 8,
+              "y": 2
+            },
+            "rotation": 0
+          },
+          "4": {
+            "building": "log_hongs_bus_source",
+            "at": {
+              "x": 7,
+              "y": 3
+            },
+            "rotation": 0
+          },
+          "6": {
+            "building": "xiranite_oven_1",
+            "at": {
+              "x": 20,
+              "y": 20
+            },
+            "rotation": 0,
+            "recipe": "xiranite_oven_xiranite_powder_2"
+          },
+          "7": {
+            "building": "log_pipe_conditioner",
+            "at": {
+              "x": 14,
+              "y": 20
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "item_liquid_water",
+              "limit": 6
+            }
+          },
+          "8": {
+            "building": "vaporizer_1",
+            "at": {
+              "x": 30,
+              "y": 30
+            },
+            "rotation": 0,
+            "settings": {
+              "environment": "item_gas_inert"
+            }
+          }
+        },
+        "conduits": {
+          "5": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2,
+              "port": 0
+            },
+            "to": {
+              "facility": 3,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 3,
+                "y": 2
+              },
+              {
+                "x": 4,
+                "y": 2
+              },
+              {
+                "x": 5,
+                "y": 2
+              },
+              {
+                "x": 6,
+                "y": 2
+              },
+              {
+                "x": 7,
+                "y": 2
+              },
+              {
+                "x": 7,
+                "y": 1
+              },
+              {
+                "x": 8,
+                "y": 1
+              },
+              {
+                "x": 9,
+                "y": 1
+              }
+            ]
+          }
+        },
+        "comments": {
+          "9": {
+            "at": {
+              "x": 5,
+              "y": 5
+            },
+            "text": "the seed loop starts primed"
+          }
+        }
+      },
+      "10": {
+        "name": "codec-forge",
+        "w": 40,
+        "h": 40,
+        "facilities": {
+          "11": {
+            "building": "magic_spawner_2",
+            "at": {
+              "x": 10,
+              "y": 15
+            },
+            "rotation": 0
+          }
+        },
+        "conduits": {},
+        "comments": {}
+      },
+      "12": {
+        "name": "codec-underground-pair",
+        "w": 40,
+        "h": 40,
+        "facilities": {
+          "13": {
+            "building": "udpipe_loader_1",
+            "at": {
+              "x": 2,
+              "y": 2
+            },
+            "rotation": 0
+          },
+          "14": {
+            "building": "udpipe_unloader_1",
+            "at": {
+              "x": 12,
+              "y": 2
+            },
+            "rotation": 0
+          }
+        },
+        "conduits": {},
+        "undergrounds": [
+          {
+            "inlet": {
+              "facility": 13,
+              "port": 0
+            },
+            "outlet": {
+              "facility": 14,
+              "port": 0
+            }
+          }
+        ],
+        "comments": {}
+      },
+      "15": {
+        "name": "codec-margin",
+        "w": 40,
+        "h": 40,
+        "margin": 5,
+        "facilities": {},
+        "conduits": {},
+        "comments": {}
+      },
+      "16": {
+        "name": "copy-belt-pair",
+        "w": 40,
+        "h": 40,
+        "facilities": {
+          "17": {
+            "building": "unloader_1",
+            "at": {
+              "x": 4,
+              "y": 5
+            },
+            "rotation": 0
+          },
+          "18": {
+            "building": "log_hongs_bus_source",
+            "at": {
+              "x": 3,
+              "y": 1
+            },
+            "rotation": 0
+          },
+          "19": {
+            "building": "loader_1",
+            "at": {
+              "x": 4,
+              "y": 11
+            },
+            "rotation": 0
+          },
+          "20": {
+            "building": "log_hongs_bus_source",
+            "at": {
+              "x": 3,
+              "y": 12
+            },
+            "rotation": 0
+          }
+        },
+        "conduits": {
+          "21": {
+            "layer": "Belt",
+            "from": {
+              "facility": 17,
+              "port": 0
+            },
+            "to": {
+              "facility": 19,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 5,
+                "y": 6
+              },
+              {
+                "x": 5,
+                "y": 7
+              },
+              {
+                "x": 5,
+                "y": 8
+              },
+              {
+                "x": 5,
+                "y": 9
+              },
+              {
+                "x": 5,
+                "y": 10
+              }
+            ]
+          }
+        },
+        "comments": {}
+      },
+      "22": {
+        "name": "copy-belt-free-end",
+        "w": 40,
+        "h": 40,
+        "facilities": {
+          "23": {
+            "building": "unloader_1",
+            "at": {
+              "x": 4,
+              "y": 5
+            },
+            "rotation": 0
+          },
+          "24": {
+            "building": "log_hongs_bus_source",
+            "at": {
+              "x": 3,
+              "y": 1
+            },
+            "rotation": 0
+          }
+        },
+        "conduits": {
+          "25": {
+            "layer": "Belt",
+            "from": {
+              "facility": 23,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 5,
+                "y": 6
+              },
+              {
+                "x": 5,
+                "y": 7
+              }
+            ]
+          }
+        },
+        "comments": {}
+      },
+      "26": {
+        "name": "move-pump-run",
+        "w": 40,
+        "h": 40,
+        "facilities": {
+          "27": {
+            "building": "pump_1",
+            "at": {
+              "x": 5,
+              "y": 5
+            },
+            "rotation": 0
+          }
+        },
+        "conduits": {
+          "28": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 27,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 8,
+                "y": 6
+              },
+              {
+                "x": 9,
+                "y": 6
+              },
+              {
+                "x": 10,
+                "y": 6
+              }
+            ]
+          }
+        },
+        "comments": {}
+      },
+      "29": {
+        "name": "paste-run-by-splitter",
+        "w": 40,
+        "h": 40,
+        "facilities": {
+          "30": {
+            "building": "log_pipe_splitter",
+            "at": {
+              "x": 10,
+              "y": 10
+            },
+            "rotation": 0
+          }
+        },
+        "conduits": {
+          "31": {
+            "layer": "Pipe",
+            "path": [
+              {
+                "x": 2,
+                "y": 9
+              },
+              {
+                "x": 3,
+                "y": 9
+              },
+              {
+                "x": 4,
+                "y": 9
+              }
+            ]
+          }
+        },
+        "comments": {}
+      },
+      "32": {
+        "name": "source-unloader",
+        "w": 20,
+        "h": 20,
+        "facilities": {
+          "33": {
+            "building": "unloader_1",
+            "at": {
+              "x": 2,
+              "y": 2
+            },
+            "rotation": 0
+          },
+          "34": {
+            "building": "log_hongs_bus_source",
+            "at": {
+              "x": 5,
+              "y": 1
+            },
+            "rotation": 0
+          }
+        },
+        "conduits": {},
+        "comments": {}
+      },
+      "35": {
+        "name": "source-and-machines",
+        "w": 20,
+        "h": 20,
+        "facilities": {
+          "36": {
+            "building": "unloader_1",
+            "at": {
+              "x": 2,
+              "y": 2
+            },
+            "rotation": 0
+          },
+          "37": {
+            "building": "log_hongs_bus_source",
+            "at": {
+              "x": 5,
+              "y": 1
+            },
+            "rotation": 0
+          },
+          "38": {
+            "building": "furnance_1",
+            "at": {
+              "x": 8,
+              "y": 8
+            },
+            "rotation": 0
+          },
+          "39": {
+            "building": "log_splitter",
+            "at": {
+              "x": 14,
+              "y": 2
+            },
+            "rotation": 0
+          },
+          "40": {
+            "building": "loader_1",
+            "at": {
+              "x": 2,
+              "y": 12
+            },
+            "rotation": 0
+          },
+          "41": {
+            "building": "log_hongs_bus_source",
+            "at": {
+              "x": 1,
+              "y": 13
+            },
+            "rotation": 0
+          }
+        },
+        "conduits": {},
+        "comments": {}
+      },
+      "42": {
+        "name": "source-spawner-loader",
+        "w": 20,
+        "h": 20,
+        "facilities": {
+          "43": {
+            "building": "protogrid_spawner",
+            "at": {
+              "x": 2,
+              "y": 2
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "item_iron_powder"
+            }
+          },
+          "44": {
+            "building": "loader_1",
+            "at": {
+              "x": 8,
+              "y": 2
+            },
+            "rotation": 0
+          },
+          "45": {
+            "building": "log_hongs_bus_source",
+            "at": {
+              "x": 7,
+              "y": 3
+            },
+            "rotation": 0
+          }
+        },
+        "conduits": {
+          "46": {
+            "layer": "Belt",
+            "from": {
+              "facility": 43,
+              "port": 0
+            },
+            "to": {
+              "facility": 44,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 3,
+                "y": 2
+              },
+              {
+                "x": 4,
+                "y": 2
+              },
+              {
+                "x": 5,
+                "y": 2
+              },
+              {
+                "x": 6,
+                "y": 2
+              },
+              {
+                "x": 7,
+                "y": 2
+              },
+              {
+                "x": 7,
+                "y": 1
+              },
+              {
+                "x": 8,
+                "y": 1
+              },
+              {
+                "x": 9,
+                "y": 1
+              }
+            ]
+          }
+        },
+        "comments": {}
+      },
+      "47": {
+        "name": "tick-furnace-chain",
+        "w": 60,
+        "h": 60,
+        "facilities": {
+          "48": {
+            "building": "protogrid_spawner",
+            "at": {
+              "x": 10,
+              "y": 2
+            },
+            "rotation": 0
+          },
+          "49": {
+            "building": "furnance_1",
+            "at": {
+              "x": 10,
+              "y": 6
+            },
+            "rotation": 0,
+            "recipe": "furnance_carbon_enr_1"
+          },
+          "50": {
+            "building": "power_pole_2",
+            "at": {
+              "x": 14,
+              "y": 6
+            },
+            "rotation": 0
+          },
+          "51": {
+            "building": "loader_1",
+            "at": {
+              "x": 9,
+              "y": 11
+            },
+            "rotation": 0
+          },
+          "52": {
+            "building": "log_hongs_bus_source",
+            "at": {
+              "x": 8,
+              "y": 12
+            },
+            "rotation": 0
+          }
+        },
+        "conduits": {
+          "53": {
+            "layer": "Belt",
+            "from": {
+              "facility": 49,
+              "port": 4
+            },
+            "to": {
+              "facility": 51,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 10,
+                "y": 9
+              },
+              {
+                "x": 10,
+                "y": 10
+              }
+            ]
+          },
+          "54": {
+            "layer": "Belt",
+            "from": {
+              "facility": 48,
+              "port": 0
+            },
+            "to": {
+              "facility": 49,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 11,
+                "y": 2
+              },
+              {
+                "x": 11,
+                "y": 3
+              },
+              {
+                "x": 11,
+                "y": 4
+              },
+              {
+                "x": 11,
+                "y": 5
+              },
+              {
+                "x": 10,
+                "y": 5
+              }
+            ]
+          }
+        },
+        "comments": {}
+      },
+      "55": {
+        "name": "tick-splitter-two-furnaces",
+        "w": 60,
+        "h": 60,
+        "facilities": {
+          "56": {
+            "building": "protogrid_spawner",
+            "at": {
+              "x": 20,
+              "y": 2
+            },
+            "rotation": 0
+          },
+          "57": {
+            "building": "log_splitter",
+            "at": {
+              "x": 21,
+              "y": 5
+            },
+            "rotation": 0
+          },
+          "58": {
+            "building": "furnance_1",
+            "at": {
+              "x": 26,
+              "y": 8
+            },
+            "rotation": 0,
+            "recipe": "furnance_carbon_enr_1"
+          },
+          "59": {
+            "building": "power_pole_2",
+            "at": {
+              "x": 30,
+              "y": 8
+            },
+            "rotation": 0
+          },
+          "60": {
+            "building": "loader_1",
+            "at": {
+              "x": 25,
+              "y": 13
+            },
+            "rotation": 0
+          },
+          "61": {
+            "building": "log_hongs_bus_source",
+            "at": {
+              "x": 24,
+              "y": 14
+            },
+            "rotation": 0
+          },
+          "63": {
+            "building": "furnance_1",
+            "at": {
+              "x": 14,
+              "y": 8
+            },
+            "rotation": 0,
+            "recipe": "furnance_carbon_enr_1"
+          },
+          "64": {
+            "building": "power_pole_2",
+            "at": {
+              "x": 18,
+              "y": 8
+            },
+            "rotation": 0
+          },
+          "65": {
+            "building": "loader_1",
+            "at": {
+              "x": 13,
+              "y": 13
+            },
+            "rotation": 0
+          },
+          "66": {
+            "building": "log_hongs_bus_source",
+            "at": {
+              "x": 12,
+              "y": 14
+            },
+            "rotation": 0
+          }
+        },
+        "conduits": {
+          "62": {
+            "layer": "Belt",
+            "from": {
+              "facility": 58,
+              "port": 4
+            },
+            "to": {
+              "facility": 60,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 26,
+                "y": 11
+              },
+              {
+                "x": 26,
+                "y": 12
+              }
+            ]
+          },
+          "67": {
+            "layer": "Belt",
+            "from": {
+              "facility": 63,
+              "port": 4
+            },
+            "to": {
+              "facility": 65,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 14,
+                "y": 11
+              },
+              {
+                "x": 14,
+                "y": 12
+              }
+            ]
+          },
+          "68": {
+            "layer": "Belt",
+            "from": {
+              "facility": 56,
+              "port": 0
+            },
+            "to": {
+              "facility": 57,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 21,
+                "y": 2
+              },
+              {
+                "x": 21,
+                "y": 3
+              },
+              {
+                "x": 21,
+                "y": 4
+              }
+            ]
+          },
+          "69": {
+            "layer": "Belt",
+            "from": {
+              "facility": 57,
+              "port": 1
+            },
+            "to": {
+              "facility": 58,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 22,
+                "y": 5
+              },
+              {
+                "x": 23,
+                "y": 5
+              },
+              {
+                "x": 24,
+                "y": 5
+              },
+              {
+                "x": 25,
+                "y": 5
+              },
+              {
+                "x": 26,
+                "y": 5
+              },
+              {
+                "x": 26,
+                "y": 6
+              },
+              {
+                "x": 26,
+                "y": 7
+              }
+            ]
+          },
+          "70": {
+            "layer": "Belt",
+            "from": {
+              "facility": 57,
+              "port": 3
+            },
+            "to": {
+              "facility": 63,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 20,
+                "y": 5
+              },
+              {
+                "x": 19,
+                "y": 5
+              },
+              {
+                "x": 18,
+                "y": 5
+              },
+              {
+                "x": 17,
+                "y": 5
+              },
+              {
+                "x": 16,
+                "y": 5
+              },
+              {
+                "x": 15,
+                "y": 5
+              },
+              {
+                "x": 14,
+                "y": 5
+              },
+              {
+                "x": 14,
+                "y": 6
+              },
+              {
+                "x": 14,
+                "y": 7
+              }
+            ]
+          }
+        },
+        "comments": {}
+      },
+      "71": {
+        "name": "tick-splitter-clogged-west",
+        "w": 60,
+        "h": 60,
+        "facilities": {
+          "72": {
+            "building": "protogrid_spawner",
+            "at": {
+              "x": 20,
+              "y": 2
+            },
+            "rotation": 0
+          },
+          "73": {
+            "building": "log_splitter",
+            "at": {
+              "x": 21,
+              "y": 5
+            },
+            "rotation": 0
+          },
+          "74": {
+            "building": "furnance_1",
+            "at": {
+              "x": 26,
+              "y": 8
+            },
+            "rotation": 0,
+            "recipe": "furnance_carbon_enr_1"
+          },
+          "75": {
+            "building": "power_pole_2",
+            "at": {
+              "x": 30,
+              "y": 8
+            },
+            "rotation": 0
+          },
+          "76": {
+            "building": "loader_1",
+            "at": {
+              "x": 25,
+              "y": 13
+            },
+            "rotation": 0
+          },
+          "77": {
+            "building": "log_hongs_bus_source",
+            "at": {
+              "x": 24,
+              "y": 14
+            },
+            "rotation": 0
+          },
+          "79": {
+            "building": "furnance_1",
+            "at": {
+              "x": 14,
+              "y": 8
+            },
+            "rotation": 0,
+            "recipe": "furnance_carbon_enr_1"
+          },
+          "80": {
+            "building": "power_pole_2",
+            "at": {
+              "x": 18,
+              "y": 8
+            },
+            "rotation": 0
+          }
+        },
+        "conduits": {
+          "78": {
+            "layer": "Belt",
+            "from": {
+              "facility": 74,
+              "port": 4
+            },
+            "to": {
+              "facility": 76,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 26,
+                "y": 11
+              },
+              {
+                "x": 26,
+                "y": 12
+              }
+            ]
+          },
+          "81": {
+            "layer": "Belt",
+            "from": {
+              "facility": 72,
+              "port": 0
+            },
+            "to": {
+              "facility": 73,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 21,
+                "y": 2
+              },
+              {
+                "x": 21,
+                "y": 3
+              },
+              {
+                "x": 21,
+                "y": 4
+              }
+            ]
+          },
+          "82": {
+            "layer": "Belt",
+            "from": {
+              "facility": 73,
+              "port": 1
+            },
+            "to": {
+              "facility": 74,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 22,
+                "y": 5
+              },
+              {
+                "x": 23,
+                "y": 5
+              },
+              {
+                "x": 24,
+                "y": 5
+              },
+              {
+                "x": 25,
+                "y": 5
+              },
+              {
+                "x": 26,
+                "y": 5
+              },
+              {
+                "x": 26,
+                "y": 6
+              },
+              {
+                "x": 26,
+                "y": 7
+              }
+            ]
+          },
+          "83": {
+            "layer": "Belt",
+            "from": {
+              "facility": 73,
+              "port": 3
+            },
+            "to": {
+              "facility": 79,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 20,
+                "y": 5
+              },
+              {
+                "x": 19,
+                "y": 5
+              },
+              {
+                "x": 18,
+                "y": 5
+              },
+              {
+                "x": 17,
+                "y": 5
+              },
+              {
+                "x": 16,
+                "y": 5
+              },
+              {
+                "x": 15,
+                "y": 5
+              },
+              {
+                "x": 14,
+                "y": 5
+              },
+              {
+                "x": 14,
+                "y": 6
+              },
+              {
+                "x": 14,
+                "y": 7
+              }
+            ]
+          }
+        },
+        "comments": {}
+      },
+      "84": {
+        "name": "tick-source-sink",
+        "w": 60,
+        "h": 60,
+        "facilities": {
+          "85": {
+            "building": "protogrid_spawner",
+            "at": {
+              "x": 10,
+              "y": 2
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "item_carbon_enr_powder"
+            }
+          },
+          "86": {
+            "building": "loader_1",
+            "at": {
+              "x": 10,
+              "y": 5
+            },
+            "rotation": 0
+          },
+          "87": {
+            "building": "log_hongs_bus_source",
+            "at": {
+              "x": 9,
+              "y": 6
+            },
+            "rotation": 0
+          }
+        },
+        "conduits": {
+          "88": {
+            "layer": "Belt",
+            "from": {
+              "facility": 85,
+              "port": 0
+            },
+            "to": {
+              "facility": 86,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 11,
+                "y": 2
+              },
+              {
+                "x": 11,
+                "y": 3
+              },
+              {
+                "x": 11,
+                "y": 4
+              }
+            ]
+          }
+        },
+        "comments": {}
+      },
+      "89": {
+        "name": "tick-stash",
+        "w": 60,
+        "h": 60,
+        "facilities": {
+          "90": {
+            "building": "storager_1",
+            "at": {
+              "x": 10,
+              "y": 10
+            },
+            "rotation": 0
+          },
+          "91": {
+            "building": "power_pole_2",
+            "at": {
+              "x": 14,
+              "y": 9
+            },
+            "rotation": 0
+          },
+          "92": {
+            "building": "protogrid_spawner",
+            "at": {
+              "x": 10,
+              "y": 8
+            },
+            "rotation": 90
+          },
+          "94": {
+            "building": "protogrid_spawner",
+            "at": {
+              "x": 11,
+              "y": 8
+            },
+            "rotation": 90
+          },
+          "96": {
+            "building": "protogrid_spawner",
+            "at": {
+              "x": 12,
+              "y": 8
+            },
+            "rotation": 90
+          }
+        },
+        "conduits": {
+          "93": {
+            "layer": "Belt",
+            "from": {
+              "facility": 92,
+              "port": 0
+            },
+            "to": {
+              "facility": 90,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 10,
+                "y": 9
+              }
+            ]
+          },
+          "95": {
+            "layer": "Belt",
+            "from": {
+              "facility": 94,
+              "port": 0
+            },
+            "to": {
+              "facility": 90,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 11,
+                "y": 9
+              }
+            ]
+          },
+          "97": {
+            "layer": "Belt",
+            "from": {
+              "facility": 96,
+              "port": 0
+            },
+            "to": {
+              "facility": 90,
+              "port": 2
+            },
+            "path": [
+              {
+                "x": 12,
+                "y": 9
+              }
+            ]
+          }
+        },
+        "comments": {}
+      },
+      "98": {
+        "name": "tick-forge-gas-feed",
+        "w": 60,
+        "h": 60,
+        "facilities": {
+          "99": {
+            "building": "magic_spawner_1",
+            "at": {
+              "x": 10,
+              "y": 20
+            },
+            "rotation": 0
+          },
+          "100": {
+            "building": "protogrid_spawner",
+            "at": {
+              "x": 12,
+              "y": 17
+            },
+            "rotation": 0
+          }
+        },
+        "conduits": {
+          "101": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 100,
+              "port": 1
+            },
+            "to": {
+              "facility": 99,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 12,
+                "y": 18
+              },
+              {
+                "x": 12,
+                "y": 19
+              },
+              {
+                "x": 11,
+                "y": 19
+              },
+              {
+                "x": 10,
+                "y": 19
+              },
+              {
+                "x": 9,
+                "y": 19
+              },
+              {
+                "x": 9,
+                "y": 20
+              },
+              {
+                "x": 9,
+                "y": 21
+              },
+              {
+                "x": 9,
+                "y": 22
+              }
+            ]
+          }
+        },
+        "comments": {}
+      }
+    },
+    "scenario": {
+      "sources": {
+        "2": 12.5,
+        "43": 12.5
+      },
+      "primes": {
+        "6": {
+          "item": "item_liquid_water",
+          "count": 25
+        }
+      }
+    },
+    "next_id": 101
+  }
+}

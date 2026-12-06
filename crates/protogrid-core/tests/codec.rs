@@ -3,192 +3,26 @@
 //! the protogrid write version, and a code from another format or a newer protogrid is refused with the reason.
 
 use std::io::{Read, Write};
-use std::sync::Arc;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use flate2::Compression;
 use flate2::read::DeflateDecoder;
 use flate2::write::DeflateEncoder;
-use protogrid_core::catalog::{
-	BuildingDef, BuildingId, Catalog, Depot, FormationKind, ItemId, RecipeId, Side,
-};
+use protogrid_core::catalog::FormationKind;
 use protogrid_core::codec::{self, APP_VERSION, CodecError, SHARE_VERSION};
-use protogrid_core::sim::Prime;
-use protogrid_core::{
-	Document, FacilityId, Op, Origin, Placement, PortRef, Rotation, Session, Settings, SheetId, Tile,
-};
+use protogrid_core::{Op, Origin, Session, SheetId};
 use serde_json::{Value, json};
+
+mod support;
 
 /// A code gameheads wrote; protogrid used to read these and now refuses them.
 const GAMEHEADS_SAMPLE: &str = "efp5.fY5BCoQwEAT_0udZyKorS74iIQSJOqBZ0XFFxL876N1TQVE0veMP-yHMXYwyw1Y7GBacWDj0r0uDsMJ-DaG70WhXgSUOfvxN4ptlSiHV0b81BRUlZSUZRw9NnlNhtHEE0TVFOyqxLj2n1tcsGyhTHQa9c1sc7jgB";
 
-fn catalog() -> Arc<Catalog> {
-	Arc::new(Catalog::bundled().expect("bundled catalog"))
-}
-
-fn session() -> (Session, SheetId) {
-	let mut session = Session::new(catalog());
-	let add = Op::AddSheet {
-		name: "main".to_owned(),
-		w: 40,
-		h: 40,
-	};
-	session.call(Origin::User, add).expect("add sheet");
-	(session, SheetId(1))
-}
-
-/// The 4x4 bus a depot part attaches to in these fixtures.
-const BUS: &str = "log_hongs_bus_source";
-
-fn place(session: &mut Session, sheet: SheetId, building: &str, (x, y): (i32, i32)) -> FacilityId {
-	let id = BuildingId(building.to_owned());
-	let def = session
-		.catalog()
-		.building(&id)
-		.expect("building is in the catalog");
-	let at = Tile::new(x, y);
-	let part = Op::Place {
-		sheet,
-		building: id,
-		at,
-		rotation: Rotation::Deg0,
-		recipe: None,
-	};
-	if !matches!(def.depot, Some(Depot::Loader | Depot::Unloader)) {
-		return session.call(Origin::User, part).expect("place").facilities[0];
-	}
-	for bus_at in bus_spots(def, at, Rotation::Deg0) {
-		let bus = Op::Place {
-			sheet,
-			building: BuildingId(BUS.to_owned()),
-			at: bus_at,
-			rotation: Rotation::Deg0,
-			recipe: None,
-		};
-		let batch = Op::Batch {
-			ops: vec![part.clone(), bus],
-		};
-		if let Ok(outcome) = session.call(Origin::User, batch) {
-			return outcome.facilities[0];
-		}
-	}
-	panic!("no free Depot Bus spot for {building} at {at:?}");
-}
-
-/// The first spot tried is behind the part's port, then east and west and the remaining sides.
-fn bus_spots(def: &BuildingDef, at: Tile, rotation: Rotation) -> Vec<Tile> {
-	let placement = Placement { def, at, rotation };
-	let footprint = placement.footprint();
-	let port_side = placement.ports().next().map(|port| port.side);
-	let mut sides = Vec::new();
-	if let Some(behind) = port_side.map(Side::opposite) {
-		sides.push(behind);
-	}
-	for side in [Side::East, Side::West, Side::North, Side::South] {
-		if Some(side) != port_side && !sides.contains(&side) {
-			sides.push(side);
-		}
-	}
-	sides
-		.into_iter()
-		.map(|side| match side {
-			Side::North => Tile::new(footprint.min.x - 1, footprint.min.y - 4),
-			Side::South => Tile::new(footprint.min.x - 1, footprint.min.y + footprint.h),
-			Side::East => Tile::new(footprint.min.x + footprint.w, footprint.min.y - 1),
-			Side::West => Tile::new(footprint.min.x - 4, footprint.min.y - 1),
-		})
-		.collect()
-}
-
-fn configure(session: &mut Session, facility: FacilityId, settings: Settings) {
-	let configure = Op::Configure { facility, settings };
-	session.call(Origin::User, configure).expect("configure");
-}
-
-/// A design with everything the old efp5 code dropped: a Spawner with its item and rate, a run on
-/// it, a primed machine, a control-port setting, a disperser's chosen gas and a note.
+/// The sheet "codec-rich": a Spawner with its item and rate and a run to a loader, a primed machine, a
+/// control-port setting, a disperser's chosen gas and a note, everything the old efp5 code dropped.
 fn rich_session() -> Session {
-	let (mut session, sheet) = session();
-	let spawner = place(&mut session, sheet, "protogrid_spawner", (2, 2));
-	configure(
-		&mut session,
-		spawner,
-		Settings {
-			item: Some(ItemId("item_iron_powder".to_owned())),
-			limit: None,
-			environment: None,
-			..Settings::default()
-		},
-	);
-	let rate = Op::SetSourceRate {
-		facility: spawner,
-		rate: Some(12.5),
-	};
-	session.call(Origin::User, rate).expect("rate");
-
-	let loader = place(&mut session, sheet, "loader_1", (8, 2));
-	let from = PortRef {
-		facility: spawner,
-		port: 0,
-	};
-	let to = PortRef {
-		facility: loader,
-		port: 0,
-	};
-	let connection = session
-		.blueprint()
-		.connection(session.catalog(), from, to)
-		.expect("route");
-	session.call(Origin::User, Op::from(connection)).expect("connect");
-
-	let oven = place(&mut session, sheet, "xiranite_oven_1", (20, 20));
-	let recipe = Op::SetRecipe {
-		facility: oven,
-		recipe: Some(RecipeId("xiranite_oven_xiranite_powder_2".to_owned())),
-	};
-	session.call(Origin::User, recipe).expect("recipe");
-	let prime = Op::SetPrime {
-		facility: oven,
-		prime: Some(Prime {
-			item: ItemId("item_liquid_water".to_owned()),
-			count: 25,
-		}),
-	};
-	session.call(Origin::User, prime).expect("prime");
-
-	let control = place(&mut session, sheet, "log_pipe_conditioner", (14, 20));
-	configure(
-		&mut session,
-		control,
-		Settings {
-			item: Some(ItemId("item_liquid_water".to_owned())),
-			limit: Some(6),
-			environment: None,
-			..Settings::default()
-		},
-	);
-
-	let disperser = place(&mut session, sheet, "vaporizer_1", (30, 30));
-	configure(
-		&mut session,
-		disperser,
-		Settings {
-			item: None,
-			limit: None,
-			environment: Some(ItemId("item_gas_inert".to_owned())),
-			..Settings::default()
-		},
-	);
-
-	let comment = Op::AddComment {
-		sheet,
-		at: Tile::new(5, 5),
-		text: "the seed loop starts primed".to_owned(),
-	};
-	session.call(Origin::User, comment).expect("comment");
-
-	session
+	support::session("codec-rich")
 }
 
 /// A share code wrapping `json`, deflated and base64url-encoded the way protogrid writes one.
@@ -227,8 +61,8 @@ fn a_share_code_round_trips_the_whole_document() {
 
 #[test]
 fn a_share_code_round_trips_a_forges_array_kinds() {
-	let (mut session, sheet) = session();
-	let forge = place(&mut session, sheet, "magic_spawner_2", (10, 15));
+	let mut session = support::session("codec-forge");
+	let forge = support::at(&session, (10, 15));
 	let set = Op::SetFormationKind {
 		facility: forge,
 		slot: 1,
@@ -357,30 +191,19 @@ fn a_document_without_a_document_member_is_json_error() {
 
 #[test]
 fn a_share_code_keeps_a_sheet_margin() {
-	let (mut session, sheet) = session();
-	let resize = Op::ResizeSheet {
-		sheet,
-		w: 40,
-		h: 40,
-		margin: 5,
-	};
-	session.call(Origin::User, resize).expect("resize");
+	let session = support::session("codec-margin");
 	let document = session.document();
 
 	let code = codec::encode(&document).expect("encodes");
 	let decoded = codec::decode(&code).expect("decodes");
 	assert_eq!(decoded, document);
-	assert_eq!(decoded.blueprint.sheet(sheet).expect("sheet").margin, 5);
+	assert_eq!(decoded.blueprint.sheet(SheetId(1)).expect("sheet").margin, 5);
 }
 
 #[test]
 fn a_document_keeps_its_underground_lanes() {
-	let (mut session, sheet) = session();
-	let inlet = place(&mut session, sheet, "udpipe_loader_1", (2, 2));
-	let outlet = place(&mut session, sheet, "udpipe_unloader_1", (12, 2));
-	let pair = Op::PairUnderground { inlet, outlet };
-	session.call(Origin::User, pair).expect("pair");
-	let document: Document = session.document();
+	let session = support::session("codec-underground-pair");
+	let document = session.document();
 
 	let code = codec::encode(&document).expect("encodes");
 	assert_eq!(codec::decode(&code).expect("decodes"), document);

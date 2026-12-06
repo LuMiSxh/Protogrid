@@ -5,7 +5,7 @@
 
 use protogrid_core::catalog::{FormationKind, Layer};
 use protogrid_core::sim::ArrayPulse;
-use protogrid_core::{Op, TilePath};
+use protogrid_core::{Op, Placement, TilePath};
 
 use super::*;
 
@@ -255,10 +255,8 @@ fn a_belt_that_dead_ends_inside_an_array_holds_its_items_until_they_convert() {
 
 #[test]
 fn a_forge_burns_the_feed_up_to_thirty_a_minute() {
-	let mut rig = Rig::new();
-	let forge = rig.place_at("magic_spawner_1", (10, 20));
-	let gas = rig.place_at("protogrid_spawner", (12, 17));
-	pipe(&mut rig.session, gas, forge);
+	let mut rig = Rig::sheet("tick-forge-gas-feed");
+	let (forge, gas) = (rig.at((10, 20)), rig.at((12, 17)));
 
 	// The Spawner offers sixty a minute; the forge takes its thirty and leaves the rest to back up.
 	let mut sim = rig.ticks(&[(gas, XIRAGEN, 60.0)]);
@@ -275,10 +273,8 @@ fn a_forge_burns_the_feed_up_to_thirty_a_minute() {
 
 #[test]
 fn a_forge_takes_a_feed_below_thirty_in_full() {
-	let mut rig = Rig::new();
-	let forge = rig.place_at("magic_spawner_1", (10, 20));
-	let gas = rig.place_at("protogrid_spawner", (12, 17));
-	pipe(&mut rig.session, gas, forge);
+	let mut rig = Rig::sheet("tick-forge-gas-feed");
+	let (forge, gas) = (rig.at((10, 20)), rig.at((12, 17)));
 
 	let mut sim = rig.ticks(&[(gas, XIRAGEN, 12.0)]);
 	sim.run(WARM_UP);
@@ -294,10 +290,8 @@ fn a_forge_takes_a_feed_below_thirty_in_full() {
 
 #[test]
 fn a_forge_below_six_a_minute_reads_inactive() {
-	let mut rig = Rig::new();
-	let forge = rig.place_at("magic_spawner_1", (10, 20));
-	let gas = rig.place_at("protogrid_spawner", (12, 17));
-	pipe(&mut rig.session, gas, forge);
+	let mut rig = Rig::sheet("tick-forge-gas-feed");
+	let (forge, gas) = (rig.at((10, 20)), rig.at((12, 17)));
 
 	let mut sim = rig.ticks(&[(gas, XIRAGEN, 4.0)]);
 	sim.run(WARM_UP);
@@ -378,10 +372,8 @@ fn a_pipe_conditioner_at_thirty_feeds_a_forge_thirty() {
 
 #[test]
 fn rebuilding_the_simulation_keeps_the_activation_credit() {
-	let mut rig = Rig::new();
-	let forge = rig.place_at("magic_spawner_1", (10, 20));
-	let gas = rig.place_at("protogrid_spawner", (12, 17));
-	pipe(&mut rig.session, gas, forge);
+	let mut rig = Rig::sheet("tick-forge-gas-feed");
+	let (forge, gas) = (rig.at((10, 20)), rig.at((12, 17)));
 	let scenario = rig.scenario(&[(gas, XIRAGEN, 60.0)]);
 
 	let mut sim = TickSim::new(rig.session.blueprint(), rig.session.catalog(), &scenario);

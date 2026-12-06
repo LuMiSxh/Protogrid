@@ -3,14 +3,15 @@
 //! steady-state solver once the layout has warmed up.
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
 
-use protogrid_core::catalog::{BuildingDef, BuildingId, Catalog, Depot, ItemId, RecipeId, Side};
+use protogrid_core::catalog::{Catalog, ItemId, RecipeId};
 use protogrid_core::sim::{STARVE_AFTER_TICKS, Status, TICKS_PER_SECOND, TickSim};
 use protogrid_core::{
-	ConduitId, FacilityId, Op, Origin, Placement, PortRef, Rotation, Scenario, Session, Settings, SheetId,
-	Tile,
+	ConduitId, FacilityId, Op, Origin, PortRef, Rotation, Scenario, Session, Settings, SheetId, Tile,
 };
+
+#[path = "../support/mod.rs"]
+mod support;
 
 const SHEET: SheetId = SheetId(1);
 const POWDER: &str = "item_carbon_enr_powder";
@@ -58,99 +59,31 @@ const WARM_UP: u64 = 6000;
 /// Two minutes of game time.
 const WINDOW: u64 = 6000;
 
-/// The 4x4 bus a depot part attaches to in these fixtures.
-const BUS: &str = "log_hongs_bus_source";
-
-/// Places `building` on [`SHEET`]; a depot loader or unloader brings its own bus in the same batch.
-fn place_building(session: &mut Session, building: &str, at: Tile, rotation: Rotation) -> FacilityId {
-	place_on(session, SHEET, building, at, rotation)
-}
-
-/// Places `building` on `sheet`; a depot loader or unloader brings its own bus in the same batch, so
-/// the part keeps its id and the batch is only valid once both are down.
-fn place_on(
-	session: &mut Session,
-	sheet: SheetId,
-	building: &str,
-	at: Tile,
-	rotation: Rotation,
-) -> FacilityId {
-	let id = BuildingId(building.to_owned());
-	let def = session
-		.catalog()
-		.building(&id)
-		.expect("building is in the catalog");
-	let part = Op::Place {
-		sheet,
-		building: id,
-		at,
-		rotation,
-		recipe: None,
-	};
-	if !matches!(def.depot, Some(Depot::Loader | Depot::Unloader)) {
-		return session.call(Origin::User, part).expect("place").facilities[0];
-	}
-	for bus_at in bus_spots(def, at, rotation) {
-		let bus = Op::Place {
-			sheet,
-			building: BuildingId(BUS.to_owned()),
-			at: bus_at,
-			rotation: Rotation::Deg0,
-			recipe: None,
-		};
-		let batch = Op::Batch {
-			ops: vec![part.clone(), bus],
-		};
-		if let Ok(outcome) = session.call(Origin::User, batch) {
-			return outcome.facilities[0];
-		}
-	}
-	panic!("no free Depot Bus spot for {building} at {at:?}");
-}
-
-/// The first spot tried is behind the part's port, then east and west and the remaining sides.
-fn bus_spots(def: &BuildingDef, at: Tile, rotation: Rotation) -> Vec<Tile> {
-	let placement = Placement { def, at, rotation };
-	let footprint = placement.footprint();
-	let port_side = placement.ports().next().map(|port| port.side);
-	let mut sides = Vec::new();
-	if let Some(behind) = port_side.map(Side::opposite) {
-		sides.push(behind);
-	}
-	for side in [Side::East, Side::West, Side::North, Side::South] {
-		if Some(side) != port_side && !sides.contains(&side) {
-			sides.push(side);
-		}
-	}
-	sides
-		.into_iter()
-		.map(|side| match side {
-			Side::North => Tile::new(footprint.min.x - 1, footprint.min.y - 4),
-			Side::South => Tile::new(footprint.min.x - 1, footprint.min.y + footprint.h),
-			Side::East => Tile::new(footprint.min.x + footprint.w, footprint.min.y - 1),
-			Side::West => Tile::new(footprint.min.x - 4, footprint.min.y - 1),
-		})
-		.collect()
-}
-
 struct Rig {
 	session: Session,
 }
 
 impl Rig {
 	fn new() -> Self {
-		let mut session = Session::new(Arc::new(Catalog::bundled().expect("bundled catalog")));
-		let sheet = Op::AddSheet {
-			name: "main".to_owned(),
-			w: 60,
-			h: 60,
-		};
-		session.call(Origin::User, sheet).expect("add sheet");
-		Self { session }
+		Self {
+			session: support::blank(60, 60),
+		}
 	}
 
-	fn place(&mut self, building: &str, (x, y): (i32, i32), rotation: Rotation) -> FacilityId {
-		place_building(&mut self.session, building, Tile::new(x, y), rotation)
+	/// A rig on the fixture sheet `name`.
+	fn sheet(name: &str) -> Self {
+		Self {
+			session: support::session(name),
+		}
+	}
+
+	/// The facility starting at `at`.
+	fn at(&self, at: (i32, i32)) -> FacilityId {
+		support::at(&self.session, at)
+	}
+
+	fn place(&mut self, building: &str, at: (i32, i32), rotation: Rotation) -> FacilityId {
+		support::place_rotated(&mut self.session, SHEET, building, at, rotation)
 	}
 
 	fn place_at(&mut self, building: &str, at: (i32, i32)) -> FacilityId {

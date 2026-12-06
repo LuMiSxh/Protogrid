@@ -11,12 +11,9 @@ fn update(sim: &mut TickSim, blueprint: &protogrid_core::Blueprint, catalog: &Ca
 
 #[test]
 fn a_source_rate_change_mid_run_keeps_the_tick_and_takes_effect_from_the_next_one() {
-	let mut rig = Rig::new();
-	let source = rig.place_at("protogrid_spawner", (10, 2));
-	let sink = rig.place_at("loader_1", (10, 5));
-	rig.link((source, UNLOADER_OUT), (sink, LOADER_IN));
+	let mut rig = Rig::sheet("tick-source-sink");
+	let (source, sink) = (rig.at((10, 2)), rig.at((10, 5)));
 	let belt = rig.conduit_to(sink, LOADER_IN);
-	rig.configure(source, Some(POWDER));
 
 	let mut sim = rig.ticks(&[(source, POWDER, 15.0)]);
 	sim.run(WARM_UP);
@@ -163,12 +160,9 @@ fn deleting_a_machine_mid_run_keeps_the_tick_and_drops_its_state() {
 
 #[test]
 fn deleting_a_conduit_mid_run_keeps_the_tick_and_the_facilities() {
-	let mut rig = Rig::new();
-	let source = rig.place_at("protogrid_spawner", (10, 2));
-	let sink = rig.place_at("loader_1", (10, 5));
-	rig.link((source, UNLOADER_OUT), (sink, LOADER_IN));
+	let mut rig = Rig::sheet("tick-source-sink");
+	let (source, sink) = (rig.at((10, 2)), rig.at((10, 5)));
 	let belt = rig.conduit_to(sink, LOADER_IN);
-	rig.configure(source, Some(POWDER));
 	let powder = ItemId(POWDER.to_owned());
 
 	let mut sim = rig.ticks(&[(source, POWDER, 30.0)]);
@@ -202,12 +196,9 @@ fn deleting_a_conduit_mid_run_keeps_the_tick_and_the_facilities() {
 
 #[test]
 fn a_facility_added_mid_run_starts_at_its_own_tick_zero_while_the_run_counts_on() {
-	let mut rig = Rig::new();
-	let source = rig.place_at("protogrid_spawner", (10, 2));
-	let sink = rig.place_at("loader_1", (10, 5));
-	rig.link((source, UNLOADER_OUT), (sink, LOADER_IN));
+	let mut rig = Rig::sheet("tick-source-sink");
+	let (source, sink) = (rig.at((10, 2)), rig.at((10, 5)));
 	let belt = rig.conduit_to(sink, LOADER_IN);
-	rig.configure(source, Some(POWDER));
 	let powder = ItemId(POWDER.to_owned());
 
 	let mut sim = rig.ticks(&[(source, POWDER, 30.0)]);

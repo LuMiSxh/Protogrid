@@ -1,24 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Power budget of a sheet, against the bundled game catalog.
 
-use std::sync::Arc;
-
-use protogrid_core::catalog::{BuildingId, Catalog};
+use protogrid_core::catalog::BuildingId;
 use protogrid_core::{FacilityId, Op, Origin, PowerReport, Rotation, Session, SheetId, Tile, power_report};
 
-const SHEET: SheetId = SheetId(1);
+mod support;
 
-fn session() -> Session {
-	let catalog = Arc::new(Catalog::bundled().expect("bundled catalog"));
-	let mut session = Session::new(catalog);
-	let op = Op::AddSheet {
-		name: "main".to_owned(),
-		w: 60,
-		h: 60,
-	};
-	session.call(Origin::User, op).expect("add sheet");
-	session
-}
+const SHEET: SheetId = SheetId(1);
 
 fn place(session: &mut Session, building: &str, x: i32, y: i32) -> FacilityId {
 	let op = Op::Place {
@@ -38,12 +26,12 @@ fn report(session: &Session) -> PowerReport {
 
 #[test]
 fn empty_sheet_has_an_empty_budget() {
-	assert_eq!(report(&session()), PowerReport::default());
+	assert_eq!(report(&support::blank(60, 60)), PowerReport::default());
 }
 
 #[test]
 fn sums_the_draw_of_every_consumer() {
-	let mut session = session();
+	let mut session = support::blank(60, 60);
 	for x in [0, 4, 8] {
 		place(&mut session, "furnance_1", x, 0);
 	}
@@ -60,7 +48,7 @@ fn sums_the_draw_of_every_consumer() {
 
 #[test]
 fn relay_tower_powers_buildings_whose_footprint_touches_its_seven_by_seven_area() {
-	let mut session = session();
+	let mut session = support::blank(60, 60);
 	place(&mut session, "power_pole_2", 10, 10);
 	// The relay tower covers x and y 8..15.
 	let inside = place(&mut session, "furnance_1", 13, 13);
@@ -75,7 +63,7 @@ fn relay_tower_powers_buildings_whose_footprint_touches_its_seven_by_seven_area(
 
 #[test]
 fn pylon_covers_a_twelve_by_twelve_area() {
-	let mut session = session();
+	let mut session = support::blank(60, 60);
 	place(&mut session, "power_diffuser_1", 20, 20);
 	// The pylon covers x and y 15..27.
 	let inside = place(&mut session, "furnance_1", 26, 26);
