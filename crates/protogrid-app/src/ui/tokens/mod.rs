@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
-//! The design tokens every element draws from: the cold graphite ramp, type, the 4 px spacing and
-//! 8/12/16 radius scales, the glass material constants and the presence spring. The accent marks
+//! The design tokens every element draws from: the cold graphite ramp, type, the 8/12/16 radius
+//! scales, the glass material constants and the presence spring. The accent marks
 //! selection, the active tool and focus, and nothing else.
 
 use std::sync::LazyLock;
@@ -15,16 +15,6 @@ pub const LABEL: TextStyle = type_::LABEL;
 /// Numbers: monospaced, so columns of rates line up.
 pub const NUMBER: TextStyle = type_::LABEL.mono();
 pub const HEADING: TextStyle = TextStyle::new(11.0, 600.0);
-
-/// The 4 px spacing scale: one step, then the usual gaps and paddings.
-pub mod space {
-	pub const S1: f32 = 4.0;
-	pub const S2: f32 = 8.0;
-	pub const S3: f32 = 12.0;
-	pub const S4: f32 = 16.0;
-	pub const S5: f32 = 20.0;
-	pub const S6: f32 = 24.0;
-}
 
 /// The corner scale: chips and buttons, HUD rows and cards, then panels and popovers.
 pub mod radius {

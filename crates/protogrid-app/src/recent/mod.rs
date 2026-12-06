@@ -46,10 +46,20 @@ pub fn file(config_dir: &Path) -> PathBuf {
 	config_dir.join("recent.txt")
 }
 
-/// Reads the list at `path`; a file that is missing or unreadable is an empty list.
+/// Reads the list at `path`; a missing file is an empty list, and any other read error is reported
+/// and also leaves it empty.
 pub fn load(path: Option<&Path>) -> Recent {
-	path.and_then(|path| fs::read_to_string(path).ok())
-		.map_or_else(Recent::default, |text| Recent::parse(&text))
+	let Some(path) = path else {
+		return Recent::default();
+	};
+	match fs::read_to_string(path) {
+		Ok(text) => Recent::parse(&text),
+		Err(error) if error.kind() == io::ErrorKind::NotFound => Recent::default(),
+		Err(error) => {
+			eprintln!("protogrid: recent files {} ignored: {error}", path.display());
+			Recent::default()
+		}
+	}
 }
 
 /// Writes `recent` to `path`, creating its directory.

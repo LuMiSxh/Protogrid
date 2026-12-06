@@ -73,3 +73,7 @@ accesskit_unix = { git = "https://github.com/anomalyco/rune", rev = "46ec775d788
 lto = "thin"
 codegen-units = 1
 strip = true
+
+# Dependencies are optimised in dev and test builds; workspace crates stay debuggable.
+[profile.dev.package."*"]
+opt-level = 2

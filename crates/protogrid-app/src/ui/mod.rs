@@ -24,7 +24,7 @@ pub use scroll::{scroll_fill, scroll_list, scrollbar};
 pub use tabs::{TAB, tab, tabs};
 pub use text::{ICON, Icon, dim, heading, icon, icon_sized, label, number, title};
 pub use tokens::{
-	HEADING, LABEL, NUMBER, colors, gas_cover, power_cover, presence, radius, rarity_color, space,
-	tone_color, warning,
+	HEADING, LABEL, NUMBER, colors, gas_cover, power_cover, presence, radius, rarity_color, tone_color,
+	warning,
 };
 pub use tooltip::tooltip;

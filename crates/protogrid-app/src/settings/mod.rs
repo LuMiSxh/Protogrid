@@ -80,7 +80,15 @@ pub fn save_keymap(config_dir: Option<&Path>, keymap: &Keymap) -> io::Result<()>
 	let temp = path.with_file_name("settings.toml.tmp");
 	fs::write(&temp, text)?;
 	if let Err(error) = fs::rename(&temp, &path) {
-		let _ = fs::remove_file(&temp);
+		// The rename error is returned; a temp file that cannot be removed is only reported.
+		if let Err(cleanup) = fs::remove_file(&temp)
+			&& cleanup.kind() != io::ErrorKind::NotFound
+		{
+			eprintln!(
+				"protogrid: settings temp file {} not removed: {cleanup}",
+				temp.display()
+			);
+		}
 		return Err(error);
 	}
 	Ok(())
