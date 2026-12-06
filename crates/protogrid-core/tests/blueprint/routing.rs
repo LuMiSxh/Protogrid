@@ -292,6 +292,7 @@ fn a_detour_outside_the_search_margin_is_no_route() {
 		name: "wide".to_owned(),
 		w: 100,
 		h: 100,
+		margin: None,
 	};
 	session.call(Origin::User, sheet).expect("add sheet");
 	let a = place(&mut session, "crusher", 0, 50); // belt out, outside (3, 50)

@@ -141,6 +141,7 @@ impl World {
 			name: "main".to_owned(),
 			w: 12,
 			h: 12,
+			margin: None,
 		};
 		session.call(Origin::User, op).expect("add sheet");
 		Self { session }

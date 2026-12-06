@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 
+use protogrid_core::catalog::Catalog;
 use protogrid_core::sim::{self, TickSim, TickState};
 use protogrid_core::{Blueprint, FacilityId};
 use serde::Deserialize;
@@ -13,10 +14,17 @@ use super::error::ToolError;
 use super::{AgentTools, Detail};
 use crate::shared::lock_unpoisoned;
 
-/// The simulation the `tick_*` tools play, with the blueprint it last matched.
+/// The simulation the `tick_*` tools play, with the session revision it last matched.
 pub(super) struct TickRun {
-	blueprint: Blueprint,
+	revision: u64,
 	sim: TickSim,
+}
+
+/// The blueprint and catalog of the session at `revision`, copied out so the session lock can be released.
+struct Snapshot {
+	revision: u64,
+	blueprint: Blueprint,
+	catalog: Arc<Catalog>,
 }
 
 /// The tick simulation, empty until `tick_reset`.
@@ -87,14 +95,14 @@ impl TickStateArgs {
 
 impl AgentTools {
 	pub(super) fn tick_reset(&self) -> Result<Value, ToolError> {
-		let (sim, blueprint) = {
+		let (sim, revision) = {
 			let session = self.shared.lock();
 			let blueprint = session.blueprint();
 			let sim = TickSim::new(blueprint, session.catalog(), blueprint.scenario());
-			(sim, blueprint.clone())
+			(sim, session.revision())
 		};
 		let state = sim.state();
-		*lock_unpoisoned(&self.ticks) = Some(TickRun { blueprint, sim });
+		*lock_unpoisoned(&self.ticks) = Some(TickRun { revision, sim });
 		Ok(tick_json(&state, None, Detail::Full))
 	}
 
@@ -114,28 +122,44 @@ impl AgentTools {
 
 	/// Runs `play` on the tick simulation, applying a blueprint that changed since the last call first.
 	///
-	/// The session lock is released before the tick lock is taken, so the two are never nested; the
-	/// blueprint is snapshotted under the first and compared under the second.
+	/// The session lock is released before the tick lock is taken, so the two are never nested. The
+	/// session's revision says whether anything changed, so the blueprint is only copied when it did.
 	fn with_ticks(
 		&self,
 		facilities: Option<&BTreeSet<FacilityId>>,
 		detail: Detail,
 		play: impl FnOnce(&mut TickSim) -> TickState,
 	) -> Result<Value, ToolError> {
-		let (blueprint, catalog) = {
+		let seen = lock_unpoisoned(&self.ticks)
+			.as_ref()
+			.map(|run| run.revision)
+			.ok_or_else(no_simulation)?;
+		let snapshot = {
 			let session = self.shared.lock();
-			(session.blueprint().clone(), session.shared_catalog())
+			(session.revision() != seen).then(|| Snapshot {
+				revision: session.revision(),
+				blueprint: session.blueprint().clone(),
+				catalog: session.shared_catalog(),
+			})
 		};
 		let mut held = lock_unpoisoned(&self.ticks);
-		let run = held
-			.as_mut()
-			.ok_or_else(|| ToolError::new("NoTickSimulation", "call tick_reset first"))?;
-		if run.blueprint != blueprint {
+		let run = held.as_mut().ok_or_else(no_simulation)?;
+		// A reset in between may already hold a newer revision than the snapshot.
+		if let Some(Snapshot {
+			revision,
+			blueprint,
+			catalog,
+		}) = snapshot.filter(|snapshot| snapshot.revision > run.revision)
+		{
 			run.sim.update(&blueprint, &catalog, blueprint.scenario());
-			run.blueprint = blueprint;
+			run.revision = revision;
 		}
 		Ok(tick_json(&play(&mut run.sim), facilities, detail))
 	}
+}
+
+fn no_simulation() -> ToolError {
+	ToolError::new("NoTickSimulation", "call tick_reset first")
 }
 
 /// The tick state without what is empty or zero, which is most of it on a large blueprint.

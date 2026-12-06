@@ -56,12 +56,13 @@ impl AgentTools {
 			},
 			ToolSpec {
 				name: "overview",
-				description: "A compact picture of one sheet. `size` is the buildable rectangle, `aic` the AIC area left inside `margin`, and `focus` the temporary agent region or null. `ascii` is an ASCII map of the facility footprints (one glyph a tile, the same glyph across a footprint), belts as flow arrows (`> < ^ v`), pipes as `- | +`, `*` where a belt and pipe share a tile, `#` comments and `.` empty tiles, with x/y rulers and a generated legend naming each glyph. Pass `area` (x, y, w, h) to limit the picture, legend, connections and comments to a rectangle; when the view holds more facilities than there are glyphs, each glyph stands for a building type instead. `legend` gives each visible facility's id, building, name, footprint, rotation, recipe, settings, source rate and primed start, and every port with its tile, the adjacent `outside` tile, side, flow, layer and `link` (a conduit or a directly touching port, or null). `connections` lists every visible conduit with its ends, every direct port-to-port touch and every underground pair; `comments` lists notes in the view. Exact paths and share data stay in get_blueprint.",
+				description: "A compact picture of one sheet. By default (`detail: \"ascii\"`) it returns only `size`, `aic`, `focus`, `area` and `ascii`, whose text legend already lists each facility with its #id, glyph, building, footprint, rotation and recipe; `detail: \"full\"` adds the JSON fields below. `size` is the buildable rectangle, `aic` the AIC area left inside `margin`, and `focus` the temporary agent region or null. `ascii` is an ASCII map of the facility footprints (one glyph a tile, the same glyph across a footprint), belts as flow arrows (`> < ^ v`), pipes as `- | +`, `*` where a belt and pipe share a tile, `#` comments and `.` empty tiles, with x/y rulers and a generated legend naming each glyph. Pass `area` (x, y, w, h) to limit the picture and, with full detail, the legend, connections and comments to a rectangle; when the view holds more facilities than there are glyphs, each glyph stands for a building type instead. Full detail only: `legend` gives each visible facility's id, building, name, footprint, rotation, recipe, settings, source rate and primed start, and every port with its tile, the adjacent `outside` tile, side, flow, layer and `link` (a conduit or a directly touching port, or null). `connections` lists every visible conduit with its ends, every direct port-to-port touch and every underground pair; `comments` lists notes in the view. Exact paths and share data stay in get_blueprint.",
 				input_schema: json!({
 					"type": "object",
 					"properties": {
 						"sheet": { "type": "integer", "minimum": 0 },
 						"area": area.clone(),
+						"detail": { "type": "string", "enum": ["ascii", "full"], "default": "ascii" },
 					},
 					"required": ["sheet"],
 				}),
@@ -139,7 +140,7 @@ impl AgentTools {
 					Conduits: connect {layer,from,to,path}, auto_connect {from,to} routes and places any bridges in one op, draw {sheet,layer,path,from?,to?}, extend {conduit,end,tiles,port?}, join {first,second}, cut_tiles {conduit,tiles}, disconnect {conduit}. \
 					Simulation and links: set_supply {item,rate|null}, pair_underground {inlet,outlet}, unpair {facility}. \
 					Comments and clip: add_comment {sheet,at,text}, remove_comment {comment}, update_comment {comment,text}, move_comment {comment,at}, paste {sheet,dx,dy,clip}. \
-					Place takes an optional recipe that must run in its facility; a facility with variants (see search_catalog) accepts any variant id, and set_recipe turns it into the variant the recipe needs. A Spawner is Protogrid's own simulation building: it delivers any item, belt or pipe, up to the lane (belt 30, pipe 120), and travels in share codes. Returns the ids it created.",
+					Place takes an optional recipe that must run in its facility; a facility with variants (see search_catalog) accepts any variant id, and set_recipe turns it into the variant the recipe needs. A Spawner is Protogrid's own simulation building: it delivers any item, belt or pipe, up to the lane (belt 30, pipe 120), and travels in share codes. Returns the ids it created as `created`, plus `refs` mapping each declared ref name to the id it received, for follow-up calls.",
 				input_schema: ops.clone(),
 				read_only: false,
 			},

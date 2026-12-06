@@ -21,6 +21,7 @@ fn session() -> Session {
 		name: "main".to_owned(),
 		w: 60,
 		h: 60,
+		margin: None,
 	};
 	session.call(Origin::User, op).expect("add sheet");
 	session

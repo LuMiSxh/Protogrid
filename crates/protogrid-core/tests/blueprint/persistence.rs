@@ -148,6 +148,7 @@ fn an_unpowered_protocol_stash_opens_as_the_powered_one() {
 				name: "main".to_owned(),
 				w: 10,
 				h: 10,
+				margin: None,
 			},
 		)
 		.expect("add sheet");
@@ -287,6 +288,7 @@ fn sheets_rename_and_remove_but_the_last_one_stays() {
 				name: "spare".to_owned(),
 				w: 4,
 				h: 4,
+				margin: None,
 			},
 		)
 		.expect("add sheet")

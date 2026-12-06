@@ -231,6 +231,7 @@ fn removing_a_sheet_drops_its_rates_and_undo_restores_them() {
 		name: "second".to_owned(),
 		w: 20,
 		h: 20,
+		margin: None,
 	};
 	let second = session.call(Origin::User, add).expect("add sheet").sheets[0];
 	let doomed = place(&mut session, second, "unloader_1", (3, 3));

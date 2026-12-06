@@ -195,7 +195,7 @@ impl AgentTools {
 		let revision = self
 			.shared
 			.record(Step::Applied { entry }, Change::Applied(outcome));
-		let mut answer = json!({ "created": created, "revision": revision });
+		let mut answer = json!({ "created": created, "refs": batch.refs, "revision": revision });
 		if let Some(issue) = issues {
 			answer["issues"] = json!([issue]);
 		}

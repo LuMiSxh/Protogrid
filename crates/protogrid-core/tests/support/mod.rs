@@ -35,6 +35,7 @@ pub fn blank(w: u16, h: u16) -> Session {
 		name: "main".to_owned(),
 		w,
 		h,
+		margin: None,
 	};
 	session.call(Origin::User, add).expect("add sheet");
 	session

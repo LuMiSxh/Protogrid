@@ -191,6 +191,7 @@ fn the_title_names_the_file_and_marks_unsaved_changes() {
 		name: "Sheet 1".to_owned(),
 		w: 10,
 		h: 10,
+		margin: None,
 	};
 	edited.call(Origin::User, add).expect("a sheet");
 	file.observe(&edited.document());

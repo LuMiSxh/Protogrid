@@ -9,7 +9,8 @@ use serde::{Deserialize, Serialize};
 use crate::error::{Error, Result};
 use crate::geometry::{Placement, Rect, Tile};
 use crate::model::{
-	Blueprint, Conduit, ConduitEnd, ConduitId, Facility, FacilityId, PortRef, Sheet, SheetId, Underground,
+	Blueprint, Comment, CommentId, Conduit, ConduitEnd, ConduitId, Facility, FacilityId, PortRef, Sheet,
+	SheetId, Underground,
 };
 use crate::op::Outcome;
 use crate::path::TilePath;
@@ -327,6 +328,102 @@ impl Blueprint {
 				.filter_map(|(at, id)| Some((at, self.scenario.primes.get(id)?.clone())))
 				.collect(),
 		})
+	}
+
+	/// Adds a sheet named `name` holding a copy of `source` with fresh ids, through the same clip a
+	/// copy and paste uses.
+	pub(crate) fn duplicate_sheet(
+		&mut self,
+		catalog: &Catalog,
+		source: SheetId,
+		name: &str,
+	) -> Result<Outcome> {
+		let original = self.sheet(source).ok_or(Error::UnknownSheet(source))?;
+		let ids: Vec<FacilityId> = original.facilities.keys().copied().collect();
+		let parts: Vec<ConduitPart> = original
+			.conduits
+			.keys()
+			.map(|&id| ConduitPart::Line(id))
+			.collect();
+		let comments: Vec<Comment> = original.comments.values().cloned().collect();
+		let mut copy = Sheet::new(name.to_owned(), original.w, original.h);
+		copy.margin = original.margin;
+		copy.depot = original.depot;
+		let clip = self.copy_parts(&ids, &parts)?;
+		let id = SheetId(self.alloc());
+		self.sheets.insert(id, copy);
+		let mut outcome = self.paste(catalog, id, 0, 0, &clip)?;
+		outcome.sheets.push(id);
+		outcome.comments = self.add_comments(id, comments, 0, 0)?;
+		Ok(outcome)
+	}
+
+	/// Pastes what lies inside `area` of `from` onto `to`, shifted by `(dx, dy)`: facilities with their
+	/// whole footprint inside, the runs between them and the runs lying wholly inside, and the comments inside.
+	pub(crate) fn copy_area(
+		&mut self,
+		catalog: &Catalog,
+		from: SheetId,
+		area: Rect,
+		to: SheetId,
+		dx: i32,
+		dy: i32,
+	) -> Result<Outcome> {
+		let source = self.sheet(from).ok_or(Error::UnknownSheet(from))?;
+		let ids: Vec<FacilityId> = source
+			.facilities
+			.iter()
+			.filter(|(_, facility)| {
+				catalog.building(&facility.building).is_some_and(|def| {
+					area.contains_rect(
+						Placement {
+							def,
+							at: facility.at,
+							rotation: facility.rotation,
+						}
+						.footprint(),
+					)
+				})
+			})
+			.map(|(&id, _)| id)
+			.collect();
+		let parts: Vec<ConduitPart> = source
+			.conduits
+			.iter()
+			.filter(|(_, conduit)| conduit.path.tiles().iter().all(|&tile| area.contains(tile)))
+			.map(|(&id, _)| ConduitPart::Line(id))
+			.collect();
+		let comments: Vec<Comment> = source
+			.comments
+			.values()
+			.filter(|comment| area.contains(comment.at))
+			.cloned()
+			.collect();
+		let clip = self.copy_parts(&ids, &parts)?;
+		let mut outcome = self.paste(catalog, to, dx, dy, &clip)?;
+		outcome.comments = self.add_comments(to, comments, dx, dy)?;
+		Ok(outcome)
+	}
+
+	fn add_comments(
+		&mut self,
+		sheet: SheetId,
+		comments: Vec<Comment>,
+		dx: i32,
+		dy: i32,
+	) -> Result<Vec<CommentId>> {
+		let ids: Vec<CommentId> = comments.iter().map(|_| CommentId(self.alloc())).collect();
+		let target = self.sheet_mut(sheet)?;
+		for (&id, comment) in ids.iter().zip(comments) {
+			target.comments.insert(
+				id,
+				Comment {
+					at: comment.at.shifted(dx, dy),
+					..comment
+				},
+			);
+		}
+		Ok(ids)
 	}
 
 	/// Inserts `clip` shifted by `(dx, dy)` with fresh ids. Free ends that land on an existing port's

@@ -53,6 +53,7 @@ impl Editor {
 			name,
 			w: side,
 			h: side,
+			margin: None,
 		}) else {
 			return;
 		};

@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use super::AgentTools;
 use super::error::ToolError;
+use crate::overview::Verbosity;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -29,6 +30,8 @@ pub(super) struct OverviewArgs {
 	sheet: SheetId,
 	#[serde(default)]
 	area: Option<AreaArgs>,
+	#[serde(default)]
+	detail: Verbosity,
 }
 
 #[derive(Deserialize)]
@@ -119,6 +122,7 @@ impl AgentTools {
 			session.catalog(),
 			focus,
 			view,
+			args.detail,
 		))
 	}
 

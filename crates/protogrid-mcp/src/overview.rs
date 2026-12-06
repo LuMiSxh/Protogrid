@@ -30,6 +30,17 @@ struct Shown<'a> {
 	grouped: bool,
 }
 
+/// How much of the overview comes back.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Verbosity {
+	/// The picture and its text legend, which names each facility, its id and its recipe.
+	#[default]
+	Ascii,
+	/// Also the per-port legend, every connection and the comments as JSON.
+	Full,
+}
+
 /// The overview of `sheet`, whose id is `sheet_id`. `focus` is the temporary region when it belongs
 /// to this sheet, and `view` limits the picture, legend and connections to one rectangle.
 pub fn json(
@@ -39,24 +50,28 @@ pub fn json(
 	catalog: &Catalog,
 	focus: Option<Rect>,
 	view: Option<Rect>,
+	verbosity: Verbosity,
 ) -> Value {
 	let mut placed = placed(sheet, catalog);
+	let mut answer = json!({
+		"sheet": sheet_id,
+		"name": sheet.name,
+		"size": { "w": sheet.w, "h": sheet.h },
+		"aic": rect_json(sheet.aic()),
+		"focus": focus.map_or(Value::Null, rect_json),
+	});
 	let Some(rect) = view.or_else(|| content_view(&placed, sheet)) else {
-		return json!({
-			"sheet": sheet_id,
-			"name": sheet.name,
-			"size": { "w": sheet.w, "h": sheet.h },
-			"aic": rect_json(sheet.aic()),
-			"focus": focus.map_or(Value::Null, rect_json),
-			"area": Value::Null,
-			"ascii": format!(
-				"sheet {} \"{}\" {}x{} is empty\n",
-				sheet_id.0, sheet.name, sheet.w, sheet.h
-			),
-			"legend": [],
-			"connections": [],
-			"comments": [],
-		});
+		answer["area"] = Value::Null;
+		answer["ascii"] = json!(format!(
+			"sheet {} \"{}\" {}x{} is empty\n",
+			sheet_id.0, sheet.name, sheet.w, sheet.h
+		));
+		if verbosity == Verbosity::Full {
+			answer["legend"] = json!([]);
+			answer["connections"] = json!([]);
+			answer["comments"] = json!([]);
+		}
+		return answer;
 	};
 	let visible: Vec<usize> = placed
 		.iter()
@@ -70,41 +85,33 @@ pub fn json(
 		visible: &visible,
 		grouped,
 	};
-	let visible_ids: BTreeSet<FacilityId> = visible.iter().map(|&index| placed[index].id).collect();
-	let port_at = ports_by_ref(&placed);
-	let touching = analysis::touching_links(sheet, catalog);
-	let touching_by_port: BTreeMap<PortRef, PortRef> = touching
-		.iter()
-		.flat_map(|&(from, to)| [(from, to), (to, from)])
-		.collect();
-	let conduit_end = conduit_ends(sheet);
-	let link_of = |port: PortRef| link_json(port, &conduit_end, &touching_by_port);
-
-	let legend: Vec<Value> = visible
-		.iter()
-		.map(|&index| facility_json(&placed[index], scenario, &link_of))
-		.collect();
-	let connections = connections_json(sheet, &port_at, &touching, rect, &visible_ids);
-	let comments: Vec<Value> = sheet
-		.comments
-		.iter()
-		.filter(|(_, comment)| rect.contains(comment.at))
-		.map(|(&id, comment)| json!({ "comment": id, "at": comment.at, "text": comment.text }))
-		.collect();
-	let ascii = picture(sheet_id, sheet, &placed, scenario, catalog, &shown);
-
-	json!({
-		"sheet": sheet_id,
-		"name": sheet.name,
-		"size": { "w": sheet.w, "h": sheet.h },
-		"aic": rect_json(sheet.aic()),
-		"focus": focus.map_or(Value::Null, rect_json),
-		"area": rect_json(shown.rect),
-		"ascii": ascii,
-		"legend": legend,
-		"connections": connections,
-		"comments": comments,
-	})
+	answer["area"] = rect_json(shown.rect);
+	answer["ascii"] = json!(picture(sheet_id, sheet, &placed, scenario, catalog, &shown));
+	if verbosity == Verbosity::Full {
+		let visible_ids: BTreeSet<FacilityId> = visible.iter().map(|&index| placed[index].id).collect();
+		let port_at = ports_by_ref(&placed);
+		let touching = analysis::touching_links(sheet, catalog);
+		let touching_by_port: BTreeMap<PortRef, PortRef> = touching
+			.iter()
+			.flat_map(|&(from, to)| [(from, to), (to, from)])
+			.collect();
+		let conduit_end = conduit_ends(sheet);
+		let link_of = |port: PortRef| link_json(port, &conduit_end, &touching_by_port);
+		let legend: Vec<Value> = visible
+			.iter()
+			.map(|&index| facility_json(&placed[index], scenario, &link_of))
+			.collect();
+		let comments: Vec<Value> = sheet
+			.comments
+			.iter()
+			.filter(|(_, comment)| rect.contains(comment.at))
+			.map(|(&id, comment)| json!({ "comment": id, "at": comment.at, "text": comment.text }))
+			.collect();
+		answer["legend"] = json!(legend);
+		answer["connections"] = json!(connections_json(sheet, &port_at, &touching, rect, &visible_ids));
+		answer["comments"] = json!(comments);
+	}
+	answer
 }
 
 /// The rectangle covering every facility, conduit and comment, with one tile of margin, clamped

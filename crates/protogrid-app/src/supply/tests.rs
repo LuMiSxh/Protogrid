@@ -135,6 +135,7 @@ fn depot_outlets_list_belt_outputs_per_sheet_with_port_items_falling_back_to_the
 				name: "First".to_owned(),
 				w: 64,
 				h: 64,
+				margin: None,
 			},
 		)
 		.expect("the first sheet is added")
@@ -169,6 +170,7 @@ fn depot_outlets_list_belt_outputs_per_sheet_with_port_items_falling_back_to_the
 				name: "Second".to_owned(),
 				w: 64,
 				h: 64,
+				margin: None,
 			},
 		)
 		.expect("the second sheet is added")

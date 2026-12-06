@@ -563,7 +563,10 @@ fn set_formation_kind_sets_a_slot_and_analyze_lists_the_arrays() {
 #[test]
 fn overview_maps_a_fed_belt_and_links_both_ports() {
 	let fx = with_a_fed_belt();
-	let view = fx.tools.call("overview", json!({"sheet": 1})).expect("overview");
+	let view = fx
+		.tools
+		.call("overview", json!({"sheet": 1, "detail": "full"}))
+		.expect("overview");
 	println!("{}", view["ascii"].as_str().expect("ascii"));
 	assert_eq!(view["size"], json!({"w": 20, "h": 20}));
 	assert_eq!(view["aic"], json!({"x": 0, "y": 0, "w": 20, "h": 20}));
@@ -637,6 +640,64 @@ fn overview_maps_a_fed_belt_and_links_both_ports() {
 }
 
 #[test]
+fn overview_defaults_to_the_picture_and_full_adds_the_json_detail() {
+	let fx = with_a_fed_belt();
+	let ascii = fx.tools.call("overview", json!({"sheet": 1})).expect("overview");
+	let named = fx
+		.tools
+		.call("overview", json!({"sheet": 1, "detail": "ascii"}))
+		.expect("overview");
+	assert_eq!(ascii, named);
+	assert_eq!(
+		ascii,
+		json!({
+			"sheet": 1,
+			"name": "main",
+			"size": {"w": 20, "h": 20},
+			"aic": {"x": 0, "y": 0, "w": 20, "h": 20},
+			"focus": null,
+			"area": {"x": 9, "y": 0, "w": 9, "h": 10},
+			"ascii": concat!(
+				"sheet 1 \"main\" 20x20, showing x 9..17 and y 0..9\n",
+				"     011111111\n",
+				"     901234567\n",
+				" 0 | .........\n",
+				" 1 | ....CCCC.\n",
+				" 2 | .AAACCCC.\n",
+				" 3 | ..v.CCCC.\n",
+				" 4 | ..v.CCCC.\n",
+				" 5 | ..v.DDDD.\n",
+				" 6 | .BBBDDDD.\n",
+				" 7 | ....DDDD.\n",
+				" 8 | ....DDDD.\n",
+				" 9 | .........\n",
+				"legend:\n",
+				"  A  #2  Depot Unloader (unloader_1)  3x1 at (10,2) rot 0\n",
+				"  B  #3  Depot Loader (loader_1)  3x1 at (10,6) rot 0\n",
+				"  C  #4  Depot Bus Port (log_hongs_bus_source)  4x4 at (13,1) rot 0\n",
+				"  D  #5  Depot Bus Port (log_hongs_bus_source)  4x4 at (13,5) rot 0\n",
+				"  belt: > < ^ v (flow)  pipe: - | +  belt and pipe on a tile: *  comment: #  empty: .\n",
+			),
+		})
+	);
+
+	let full = fx
+		.tools
+		.call("overview", json!({"sheet": 1, "detail": "full"}))
+		.expect("overview");
+	let mut reduced = full.clone();
+	for key in ["legend", "connections", "comments"] {
+		reduced.as_object_mut().expect("object").remove(key);
+	}
+	assert_eq!(
+		reduced, ascii,
+		"full only adds the legend, connections and comments"
+	);
+	assert_eq!(full["legend"].as_array().expect("legend").len(), 4);
+	assert_eq!(full["connections"].as_array().expect("connections").len(), 1);
+}
+
+#[test]
 fn set_focus_marks_an_area_and_clears_it_without_a_revision() {
 	let fx = with_one_facility();
 	let before = blueprint(&fx.tools);
@@ -689,7 +750,10 @@ fn overview_draws_pipe_flow_turns_and_a_comment() {
 		{"op": "add_comment", "sheet": 1, "at": {"x": 0, "y": 0}, "text": "note"},
 	]});
 	fx.tools.call("apply_ops", setup).expect("setup");
-	let view = fx.tools.call("overview", json!({"sheet": 1})).expect("overview");
+	let view = fx
+		.tools
+		.call("overview", json!({"sheet": 1, "detail": "full"}))
+		.expect("overview");
 	assert_eq!(
 		view["comments"],
 		json!([{"comment": 4, "at": {"x": 0, "y": 0}, "text": "note"}])
@@ -723,7 +787,10 @@ fn overview_reports_a_direct_port_touch_and_an_underground_pair() {
 		{"op": "pair_underground", "inlet": 4, "outlet": 5},
 	]});
 	fx.tools.call("apply_ops", setup).expect("setup");
-	let view = fx.tools.call("overview", json!({"sheet": 1})).expect("overview");
+	let view = fx
+		.tools
+		.call("overview", json!({"sheet": 1, "detail": "full"}))
+		.expect("overview");
 	let touching = json!({"kind": "touching", "other": {"facility": 3, "port": 1}});
 	assert_eq!(view["legend"][0]["ports"][0]["link"], touching);
 	assert_eq!(
@@ -930,6 +997,7 @@ fn a_batch_can_refer_to_what_its_earlier_ops_created() {
 	let applied = fx.tools.call("apply_ops", batch).expect("apply");
 	assert_eq!(applied["created"]["facilities"], json!([2, 3]));
 	assert_eq!(applied["created"]["conduits"], json!([4]));
+	assert_eq!(applied["refs"], json!({"src": 2, "machine": 3, "belt": 4}));
 	assert_eq!(applied["revision"], 1);
 
 	let sheet = &sheets_of(&fx.tools)["1"];
@@ -1004,7 +1072,10 @@ fn auto_connect_places_the_bridges_and_the_connection_in_one_op() {
 #[test]
 fn overview_reports_the_tile_outside_each_port() {
 	let fx = with_one_facility();
-	let view = fx.tools.call("overview", json!({"sheet": 1})).expect("overview");
+	let view = fx
+		.tools
+		.call("overview", json!({"sheet": 1, "detail": "full"}))
+		.expect("overview");
 	let port = &view["legend"][0]["ports"][0];
 	assert_eq!(port["tile"], json!({"x": 0, "y": 0}));
 	assert_eq!(port["outside"], json!({"x": 0, "y": -1}));
@@ -1021,7 +1092,9 @@ fn overview_and_get_blueprint_crop_to_a_rectangle() {
 	fx.tools.call("apply_ops", ops).expect("setup");
 
 	let crop = json!({"sheet": 1, "area": {"x": 0, "y": 0, "w": 4, "h": 4}});
-	let overview = fx.tools.call("overview", crop.clone()).expect("overview");
+	let mut full = crop.clone();
+	full["detail"] = json!("full");
+	let overview = fx.tools.call("overview", full).expect("overview");
 	assert_eq!(overview["legend"].as_array().expect("legend").len(), 1);
 	assert_eq!(overview["area"], json!({"x": 0, "y": 0, "w": 4, "h": 4}));
 
@@ -1050,7 +1123,10 @@ fn a_large_view_groups_glyphs_by_building_type() {
 		}));
 	}
 	fx.tools.call("apply_ops", json!({"ops": ops})).expect("setup");
-	let view = fx.tools.call("overview", json!({"sheet": 1})).expect("overview");
+	let view = fx
+		.tools
+		.call("overview", json!({"sheet": 1, "detail": "full"}))
+		.expect("overview");
 	let legend = view["legend"].as_array().expect("legend");
 	assert_eq!(legend.len(), 63);
 	assert_eq!(legend[0]["glyph"], "A");
@@ -1123,6 +1199,29 @@ fn the_tick_tools_need_a_reset_and_apply_a_blueprint_change_in_place() {
 
 	let more = fx.tools.call("tick_run", json!({"ticks": 50})).expect("run on");
 	assert_eq!(more["tick"], 150);
+}
+
+#[test]
+fn a_ui_edit_between_two_tick_runs_reaches_the_simulation() {
+	let fx = with_a_fed_belt();
+	fx.tools.call("tick_reset", json!({})).expect("reset");
+	let before = fx.tools.call("tick_run", json!({"ticks": 400})).expect("run");
+
+	let stop: protogrid_core::Op = serde_json::from_value(json!(
+		{"op": "set_supply", "item": "item_iron_powder", "rate": 0}
+	))
+	.expect("op");
+	fx.shared.lock().call(Origin::User, stop).expect("ui edit");
+	let after = fx.tools.call("tick_run", json!({"ticks": 400})).expect("run on");
+
+	assert_eq!(after["tick"], 800);
+	let supplied = |state: &Value| state["depots"]["1"]["supplied"]["item_iron_powder"].clone();
+	assert_eq!(supplied(&before), json!(2.133333333333342));
+	assert_eq!(
+		supplied(&after),
+		json!(2.133333333333342),
+		"the supply the UI stopped supplied nothing more"
+	);
 }
 
 #[test]

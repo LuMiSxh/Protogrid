@@ -80,6 +80,7 @@ pub fn blank_session(catalog: Arc<Catalog>) -> Result<(Session, SheetId), StartE
 			name: "Sheet 1".to_owned(),
 			w: size,
 			h: size,
+			margin: None,
 		},
 	)?;
 	let sheet = *session

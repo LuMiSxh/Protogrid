@@ -16,6 +16,7 @@ fn session_with(building: &str) -> (Session, FacilityId) {
 		name: "main".to_owned(),
 		w: 10,
 		h: 10,
+		margin: None,
 	};
 	session.call(Origin::User, sheet).expect("add sheet");
 	let place = Op::Place {

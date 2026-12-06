@@ -73,6 +73,8 @@ impl SharedSession {
 	/// history restarts: an agent asking for an older revision gets the reset answer.
 	pub fn replace(&self, session: Session) {
 		let mut current = self.lock();
+		let mut session = session;
+		session.succeed(&current);
 		*current = session;
 		let mut history = lock_unpoisoned(&self.history);
 		history.revision += 1;

@@ -144,6 +144,7 @@ fn depot_session() -> Session {
 		name: "main".to_owned(),
 		w: 20,
 		h: 20,
+		margin: None,
 	};
 	assert_eq!(
 		session.call(Origin::User, add).expect("add sheet").sheets,

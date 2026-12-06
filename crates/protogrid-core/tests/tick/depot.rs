@@ -223,6 +223,7 @@ fn each_sheet_withdraws_only_from_its_own_depot_pool() {
 				name: "other".to_owned(),
 				w: 60,
 				h: 60,
+				margin: None,
 			},
 		)
 		.expect("add a second sheet")

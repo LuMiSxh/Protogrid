@@ -20,6 +20,7 @@ fn sheet_with_margin(margin: u16) -> Session {
 		name: "main".to_owned(),
 		w: 60,
 		h: 60,
+		margin: None,
 	};
 	session.call(Origin::User, add).expect("add sheet");
 	let resize = Op::ResizeSheet {

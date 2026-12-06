@@ -42,6 +42,8 @@ pub struct Session {
 	undo: VecDeque<JournalEntry>,
 	redo: Vec<JournalEntry>,
 	next_entry: u64,
+	/// Counts every change of the blueprint: each applied call, undo and redo, whoever made it.
+	revision: u64,
 	/// A temporary region an agent is working in. It is neither saved nor undone.
 	focus: Option<(SheetId, Rect)>,
 	/// An invalid document opens in this mode so its errors can be fixed; an edit that makes the
@@ -76,6 +78,7 @@ impl Session {
 			undo: VecDeque::new(),
 			redo: Vec::new(),
 			next_entry: 0,
+			revision: 0,
 			focus: None,
 			lenient: false,
 		}
@@ -112,6 +115,7 @@ impl Session {
 	}
 
 	fn install(&mut self, origin: Origin, op: Op, work: Blueprint) {
+		self.revision += 1;
 		self.next_entry += 1;
 		let state = std::mem::replace(&mut self.blueprint, work);
 		self.undo.push_back(JournalEntry {
@@ -237,8 +241,21 @@ impl Session {
 
 	/// Installs the entry's state and returns the entry holding the state it replaced.
 	fn swap_state(&mut self, mut entry: JournalEntry) -> JournalEntry {
+		self.revision += 1;
 		std::mem::swap(&mut self.blueprint, &mut entry.state);
 		entry
+	}
+
+	/// A counter that advances on every change of the blueprint (an applied call, an undo or a redo)
+	/// and never on a refused one, so a holder of an older value knows its copy is stale.
+	pub fn revision(&self) -> u64 {
+		self.revision
+	}
+
+	/// Makes this session's revisions come after those of `replaced`, which it is about to take the
+	/// place of, so a holder of one of the old revisions never mistakes the new document for its own.
+	pub fn succeed(&mut self, replaced: &Session) {
+		self.revision += replaced.revision + 1;
 	}
 
 	pub fn blueprint(&self) -> &Blueprint {

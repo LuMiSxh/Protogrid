@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::clip::{Clip, id_set};
 use crate::error::{Error, Result};
-use crate::geometry::{Rotation, Tile};
+use crate::geometry::{Rect, Rotation, Tile};
 use crate::model::{
 	Blueprint, Comment, CommentId, Conduit, ConduitEnd, ConduitId, Facility, FacilityId, PortRef, Settings,
 	Sheet, SheetId, StorageMode,
@@ -20,10 +20,19 @@ use crate::support::underground_lanes;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Op {
+	/// Adds an empty sheet whose AIC area is inset by `margin` tiles (none when omitted).
 	AddSheet {
 		name: String,
 		w: u16,
 		h: u16,
+		#[serde(default, skip_serializing_if = "Option::is_none")]
+		margin: Option<u16>,
+	},
+	/// Adds a sheet named `name` with a copy of everything on `sheet` under fresh ids: facilities, runs,
+	/// underground lanes, comments, rates and primes, and the sheet's size, margin and depot setting.
+	DuplicateSheet {
+		sheet: SheetId,
+		name: String,
 	},
 	/// Resizes a sheet and sets its AIC margin. Content moves with the AIC area by the change in
 	/// margin, so a layout anchored inside it stays put when build-outside is toggled.
@@ -72,6 +81,14 @@ pub enum Op {
 		facilities: Vec<FacilityId>,
 		dx: i32,
 		dy: i32,
+	},
+	/// Puts one facility at the anchor `at` and, when given, turns it to `rotation`, checking only the
+	/// final footprint. Conduits behave as under [`Op::Move`] and [`Op::Rotate`].
+	MoveTo {
+		facility: FacilityId,
+		at: Tile,
+		#[serde(default, skip_serializing_if = "Option::is_none")]
+		rotation: Option<Rotation>,
 	},
 	/// Sets the rotation of one facility. Its conduits keep their tiles and the ends at its ports become free.
 	Rotate {
@@ -220,6 +237,16 @@ pub enum Op {
 		dy: i32,
 		clip: Clip,
 	},
+	/// Pastes a copy of what lies inside `area` of `from_sheet` onto `to_sheet`, shifted by `(dx, dy)`:
+	/// facilities whose footprint is wholly inside, the runs between them and runs lying wholly inside,
+	/// and comments inside. The sheets may be the same.
+	CopyArea {
+		from_sheet: SheetId,
+		area: Rect,
+		to_sheet: SheetId,
+		dx: i32,
+		dy: i32,
+	},
 	AddComment {
 		sheet: SheetId,
 		at: Tile,
@@ -266,11 +293,23 @@ impl Op {
 	pub(crate) fn apply(&self, catalog: &Catalog, bp: &mut Blueprint) -> Result<Outcome> {
 		let mut outcome = Outcome::default();
 		match self {
-			Self::AddSheet { name, w, h } => {
+			Self::AddSheet { name, w, h, margin } => {
+				let margin = margin.unwrap_or(0);
 				let id = SheetId(bp.alloc());
-				bp.sheets.insert(id, Sheet::new(name.clone(), *w, *h));
+				check_sheet_size(id, *w, *h, margin)?;
+				let mut sheet = Sheet::new(name.clone(), *w, *h);
+				sheet.margin = margin;
+				bp.sheets.insert(id, sheet);
 				outcome.sheets.push(id);
 			}
+			Self::DuplicateSheet { sheet, name } => outcome = bp.duplicate_sheet(catalog, *sheet, name)?,
+			Self::CopyArea {
+				from_sheet,
+				area,
+				to_sheet,
+				dx,
+				dy,
+			} => outcome = bp.copy_area(catalog, *from_sheet, *area, *to_sheet, *dx, *dy)?,
 			Self::ResizeSheet { sheet, w, h, margin } => resize_sheet(bp, *sheet, *w, *h, *margin)?,
 			Self::RenameSheet { sheet, name } => {
 				bp.sheet_mut(*sheet)?.name = name.clone();
@@ -303,6 +342,11 @@ impl Op {
 				rotation,
 			} => outcome = bp.insert_unit(catalog, *conduit, building, *at, *rotation)?,
 			Self::Move { facilities, dx, dy } => move_facilities(bp, &id_set(facilities), *dx, *dy)?,
+			Self::MoveTo {
+				facility,
+				at,
+				rotation,
+			} => move_to(bp, *facility, *at, *rotation)?,
 			Self::Rotate { facility, rotation } => rotate(bp, *facility, *rotation)?,
 			Self::SetRecipe { facility, recipe } => {
 				let current = facility_building(bp, *facility)?;
@@ -531,15 +575,16 @@ impl Op {
 	}
 }
 
-fn resize_sheet(bp: &mut Blueprint, id: SheetId, w: u16, h: u16, margin: u16) -> Result<()> {
+/// Rejects an empty sheet or a margin that leaves no AIC area.
+fn check_sheet_size(sheet: SheetId, w: u16, h: u16, margin: u16) -> Result<()> {
 	if w == 0 || h == 0 || 2 * u32::from(margin) >= u32::from(w.min(h)) {
-		return Err(Error::InvalidSheetSize {
-			sheet: id,
-			w,
-			h,
-			margin,
-		});
+		return Err(Error::InvalidSheetSize { sheet, w, h, margin });
 	}
+	Ok(())
+}
+
+fn resize_sheet(bp: &mut Blueprint, id: SheetId, w: u16, h: u16, margin: u16) -> Result<()> {
+	check_sheet_size(id, w, h, margin)?;
 	let sheet = bp.sheet_mut(id)?;
 	let shift = i32::from(margin) - i32::from(sheet.margin);
 	if shift != 0 {
@@ -682,6 +727,19 @@ fn move_facilities(bp: &mut Blueprint, moving: &BTreeSet<FacilityId>, dx: i32, d
 				facility.at = facility.at.shifted(dx, dy);
 			}
 		}
+	}
+	Ok(())
+}
+
+fn move_to(bp: &mut Blueprint, id: FacilityId, at: Tile, rotation: Option<Rotation>) -> Result<()> {
+	let (_, facility) = bp.facility(id).ok_or(Error::UnknownFacility(id))?;
+	let (dx, dy) = (at.x - facility.at.x, at.y - facility.at.y);
+	let turn = rotation.filter(|&rotation| rotation != facility.rotation);
+	if (dx, dy) != (0, 0) {
+		move_facilities(bp, &BTreeSet::from([id]), dx, dy)?;
+	}
+	if let Some(rotation) = turn {
+		rotate(bp, id, rotation)?;
 	}
 	Ok(())
 }

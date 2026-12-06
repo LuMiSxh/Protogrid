@@ -23,6 +23,7 @@ fn forge_session(building: &str) -> (Session, FacilityId) {
 				name: "main".to_owned(),
 				w: 60,
 				h: 60,
+				margin: None,
 			},
 		)
 		.expect("add sheet");

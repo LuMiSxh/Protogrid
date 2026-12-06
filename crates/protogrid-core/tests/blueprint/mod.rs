@@ -160,6 +160,7 @@ fn new_session() -> Session {
 		name: "main".to_owned(),
 		w: 10,
 		h: 10,
+		margin: None,
 	};
 	assert_eq!(session.call(Origin::User, op).expect("add sheet").sheets, [SHEET]);
 	session
@@ -237,6 +238,7 @@ fn recipe_of(session: &Session, facility: FacilityId) -> Option<RecipeId> {
 		.clone()
 }
 
+mod copies;
 mod ops;
 mod persistence;
 mod placement;
