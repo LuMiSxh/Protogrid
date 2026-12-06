@@ -193,3 +193,30 @@ fn a_forge_with_a_conduit_on_its_activation_port_projects_a_live_array() {
 	let scene = Scene::build(session.blueprint(), session.catalog(), SHEET);
 	assert!(!scene.arrays()[0].stopped);
 }
+
+#[test]
+fn a_rotated_pacs_port_items_sit_on_their_ports_own_tiles() {
+	let catalog = Catalog::bundled().expect("bundled catalog parses");
+	let mut pac = facility("sp_hub_1", None, None);
+	pac.at = Tile::new(10, 15);
+	pac.rotation = Rotation::Deg90;
+	pac.settings
+		.port_items
+		.insert(14, ItemId("item_iron_powder".to_owned()));
+	pac.settings
+		.port_items
+		.insert(17, ItemId("item_iron_nugget".to_owned()));
+	let placed = place(FacilityId(0), &pac, &catalog).expect("bundled building resolves");
+	let icons: Vec<(usize, Tile, &str)> = placed
+		.port_icons
+		.iter()
+		.map(|icon| (icon.port, icon.tile, icon.item.as_str()))
+		.collect();
+	assert_eq!(
+		icons,
+		vec![
+			(14, Tile::new(11, 23), "item_iron_powder"),
+			(17, Tile::new(11, 15), "item_iron_nugget"),
+		]
+	);
+}

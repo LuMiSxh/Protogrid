@@ -122,6 +122,11 @@ pub enum Command {
 	},
 	/// Opens the item picker of the single selected control port or source.
 	OpenItemPicker,
+	/// Opens the item picker of one output port of a Depot Store.
+	OpenPortItemPicker {
+		facility: FacilityId,
+		port: usize,
+	},
 	/// Opens the item picker for the seed a machine starts with.
 	OpenPrimePicker {
 		facility: FacilityId,

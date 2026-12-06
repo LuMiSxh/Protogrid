@@ -9,8 +9,8 @@ mod card;
 
 use protogrid_core::calc::{Rates, sheet_throughput};
 use protogrid_core::catalog::{
-	BuildingDef, BuildingId, Catalog, FormationKind, ItemId, Layer, RecipeDef, RecipeId, Side as Face, Size,
-	Storage,
+	BuildingDef, BuildingId, Catalog, Depot, Flow, FormationKind, ItemId, Layer, RecipeDef, RecipeId,
+	Side as Face, Size, Storage,
 };
 use protogrid_core::{Facility, FacilityId, Scenario, Settings, StorageMode};
 use rune::{El, TextEdit, Tx, col, el, row};
@@ -22,6 +22,7 @@ use crate::input::{Command, Event};
 use crate::recipes::{self, item_name};
 use crate::sim::{self, Tone};
 use crate::sprites::Sprites;
+use crate::supply::port_item_defs;
 use crate::ui::{self, Icon, colors};
 
 /// The compact row's height in screen points.
@@ -105,8 +106,26 @@ pub struct Toolbar {
 	pub formation: Option<FormationCard>,
 	/// A Protocol Stash's local or remote mode.
 	pub storage: Option<StorageCard>,
+	/// A PAC's output ports and the item each delivers.
+	pub outlets: Option<OutletCard>,
 	/// Simulate mode's view of the facility; `None` while the mode is off.
 	pub sim: Option<SimCard>,
+}
+
+/// The belt output ports of a Depot Store, each with its own delivered item.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OutletCard {
+	pub ports: Vec<OutletRow>,
+	/// The items a port can be set to, by name.
+	pub items: Vec<(ItemId, String)>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct OutletRow {
+	/// The port's index on the building.
+	pub port: usize,
+	pub item: Option<ItemId>,
+	pub picker_open: bool,
 }
 
 /// A Protocol Stash's storage mode.
@@ -205,6 +224,7 @@ impl Toolbar {
 		self.control
 			.as_ref()
 			.is_some_and(|control| control.item_picker_open)
+			|| self.open_outlet().is_some()
 			|| self
 				.environment
 				.as_ref()
@@ -215,6 +235,11 @@ impl Toolbar {
 				.is_some_and(|sim| sim.prime.as_ref().is_some_and(|prime| prime.picker_open))
 	}
 
+	/// The output port whose item list is open, if any.
+	fn open_outlet(&self) -> Option<&OutletRow> {
+		self.outlets.as_ref()?.ports.iter().find(|row| row.picker_open)
+	}
+
 	/// The rows the one open list draws, so a short list does not leave a well of empty card.
 	fn list_rows(&self, catalog: &Catalog, sprites: &Sprites) -> usize {
 		if self.recipe_picker_open {
@@ -222,6 +247,9 @@ impl Toolbar {
 		}
 		if let Some(control) = self.control.as_ref().filter(|control| control.item_picker_open) {
 			return item_rows(&control.items, catalog, sprites);
+		}
+		if let Some(outlets) = self.outlets.as_ref().filter(|_| self.open_outlet().is_some()) {
+			return item_rows(&outlets.items, catalog, sprites);
 		}
 		if let Some(environment) = self
 			.environment
@@ -293,6 +321,27 @@ pub fn toolbar(editor: &Editor) -> Option<Toolbar> {
 	let storage = (def.storage == Some(Storage::Protocol)).then_some(StorageCard {
 		mode: placed.settings.storage_mode,
 	});
+	let outlets = (def.depot == Some(Depot::Store)).then(|| {
+		let open = editor.port_item_picker();
+		let mut items: Vec<(ItemId, String)> = port_item_defs(catalog)
+			.map(|item| (item.id.clone(), item.name.clone()))
+			.collect();
+		items.sort_by(|a, b| (&a.1, &a.0).cmp(&(&b.1, &b.0)));
+		OutletCard {
+			ports: def
+				.ports
+				.iter()
+				.enumerate()
+				.filter(|(_, port)| port.flow == Flow::Output && port.layer == Layer::Belt)
+				.map(|(port, _)| OutletRow {
+					port,
+					item: placed.settings.port_items.get(&port).cloned(),
+					picker_open: open == Some((facility, port)),
+				})
+				.collect(),
+			items,
+		}
+	});
 	let environment = def.environment.as_ref().map(|spec| EnvironmentCard {
 		gas: placed.settings.environment.clone(),
 		picker_open: editor.environment_picker() == Some(facility),
@@ -343,6 +392,7 @@ pub fn toolbar(editor: &Editor) -> Option<Toolbar> {
 		environment,
 		formation,
 		storage,
+		outlets,
 		sim: sim_card(editor, facility, def, &placed, session.blueprint().scenario()),
 	})
 }

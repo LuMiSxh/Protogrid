@@ -596,12 +596,17 @@ fn outlet_picker(s: &State, facility: FacilityId, port: usize) -> El {
 		.child(ui::scroll_list(list, 160.0))
 }
 
-fn port_hits<'a>(catalog: &'a Catalog, sprites: &Sprites, query: &str) -> Vec<&'a ItemDef> {
-	let words = words(query);
-	let mut hits: Vec<&ItemDef> = catalog
+/// The items a depot output port can deliver: belt-borne goods, not buildings.
+pub fn port_item_defs(catalog: &Catalog) -> impl Iterator<Item = &ItemDef> {
+	catalog
 		.items
 		.values()
 		.filter(|def| Layer::Belt.carries(def.kind) && !def.placeable)
+}
+
+fn port_hits<'a>(catalog: &'a Catalog, sprites: &Sprites, query: &str) -> Vec<&'a ItemDef> {
+	let words = words(query);
+	let mut hits: Vec<&ItemDef> = port_item_defs(catalog)
 		.filter(|def| sprites.has_item_icon(&def.id.0))
 		.filter(|def| words.is_empty() || matches_words(&format!("{} {}", def.name, def.id.0), &words))
 		.collect();

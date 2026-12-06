@@ -162,6 +162,9 @@ impl Editor {
 					self.picker = Some(Picker::Item { facility });
 				}
 			}
+			Command::OpenPortItemPicker { facility, port } => {
+				self.picker = Some(Picker::PortItem { facility, port });
+			}
 			Command::OpenPrimePicker { facility } => {
 				self.picker = Some(Picker::Prime { facility });
 			}
@@ -281,6 +284,9 @@ impl Editor {
 				if let Some(settings) = settings {
 					self.apply(Op::Configure { facility, settings });
 				}
+			}
+			Some(Picker::PortItem { facility, port }) => {
+				self.set_port_item(facility, port, item);
 			}
 			Some(Picker::Prime { facility }) => {
 				let prime = item.map(|item| protogrid_core::sim::Prime {

@@ -7,7 +7,7 @@ use std::collections::{BTreeSet, HashMap};
 use protogrid_core::analysis::{Warning, analyze};
 use protogrid_core::catalog::Side;
 use protogrid_core::catalog::{
-	BuildingDef, Catalog, EnvironmentSpec, FormationKind, ItemId, Layer, Logistics, Rarity, RecipeId,
+	BuildingDef, Catalog, Depot, EnvironmentSpec, FormationKind, ItemId, Layer, Logistics, Rarity, RecipeId,
 };
 use protogrid_core::{
 	Blueprint, CommentId, Conduit, ConduitId, DiagnosticTarget, Facility, FacilityId, Placement,
@@ -41,11 +41,22 @@ pub struct Placed {
 	pub badge: Option<String>,
 	/// The tier of the badge item, which colours its ring.
 	pub badge_rarity: Rarity,
+	/// The item each output port of a Depot Store delivers, drawn on that port's tile.
+	pub port_icons: Vec<PortIcon>,
 	/// The layer of a conduit unit (bridge, splitter, converger or control port), which sits with the
 	/// conduits of that layer; `None` for every other facility.
 	pub unit_layer: Option<Layer>,
 	/// Whether the building is protogrid's own, with no game image: it is drawn as a placeholder.
 	pub sim_only: bool,
+}
+
+/// The item set on one output port of a facility, with the tile it is drawn on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PortIcon {
+	pub port: usize,
+	pub tile: Tile,
+	pub item: String,
+	pub rarity: Rarity,
 }
 
 impl Placed {
@@ -488,6 +499,7 @@ fn place(id: FacilityId, facility: &Facility, catalog: &Catalog) -> Option<Place
 		logistics: def.logistics,
 		badge: badge_item(facility, catalog).map(|item| item.0.clone()),
 		badge_rarity: badge_rarity(facility, catalog),
+		port_icons: port_icons(facility, def, &placement, catalog),
 		unit_layer: unit_layer(def),
 		sim_only: def.sim_only,
 	})
@@ -503,6 +515,32 @@ fn badge_item<'a>(facility: &'a Facility, catalog: &'a Catalog) -> Option<&'a It
 		.and_then(|recipe| recipe.outputs.first())
 		.map(|stack| &stack.item);
 	made.or(facility.settings.item.as_ref())
+}
+
+/// The items a Depot Store's output ports are set to, each at its port's tile. Other facilities show
+/// theirs on the badge.
+fn port_icons(
+	facility: &Facility,
+	def: &BuildingDef,
+	placement: &Placement,
+	catalog: &Catalog,
+) -> Vec<PortIcon> {
+	if def.depot != Some(Depot::Store) {
+		return Vec::new();
+	}
+	placement
+		.ports()
+		.enumerate()
+		.filter_map(|(port, placed)| {
+			let item = facility.settings.port_items.get(&port)?;
+			Some(PortIcon {
+				port,
+				tile: placed.tile,
+				item: item.0.clone(),
+				rarity: catalog.item(item).map_or_else(Rarity::default, |def| def.rarity),
+			})
+		})
+		.collect()
 }
 
 /// The tier of the item on a facility's badge; common when there is none.

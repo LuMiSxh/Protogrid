@@ -24,6 +24,11 @@ pub fn view(
 	if let Some(storage) = &bar.storage {
 		card = card.child(storage_row(bar.facility, storage));
 	}
+	if let Some(outlets) = bar.outlets.as_ref().filter(|outlets| !outlets.ports.is_empty()) {
+		card = card
+			.child(ui::separator())
+			.child(outlet_rows(bar.facility, outlets, sprites));
+	}
 	if let Some(card_sim) = &bar.sim {
 		card = card
 			.child(ui::separator())
@@ -68,6 +73,22 @@ pub fn view(
 				&control.items,
 				control.settings.item.as_ref(),
 				clear,
+				query,
+				catalog,
+				sprites,
+				list_h,
+			));
+	}
+	if let Some(outlets) = &bar.outlets
+		&& let Some(open) = bar.open_outlet()
+	{
+		card = card
+			.child(ui::separator())
+			.child(item_search(query, "Search items"))
+			.child(item_list(
+				&outlets.items,
+				open.item.as_ref(),
+				"Auto",
 				query,
 				catalog,
 				sprites,
@@ -214,7 +235,14 @@ fn chrome_height(bar: &Toolbar, expanded: bool) -> f32 {
 	};
 	let formation = formation_height(bar);
 	let storage = if bar.storage.is_some() { ROW } else { 0.0 };
-	HEIGHT + limits + environment + formation + storage + rule + details + sim_height(bar)
+	let outlets = bar.outlets.as_ref().map_or(0.0, |outlets| {
+		if outlets.ports.is_empty() {
+			0.0
+		} else {
+			SEPARATOR + DETAILS_PADDING + outlets.ports.len() as f32 * (ROW + 4.0)
+		}
+	});
+	HEIGHT + outlets + limits + environment + formation + storage + rule + details + sim_height(bar)
 }
 
 /// The array rows of a forge, and the two choices of each slot whose picker is open.
@@ -416,6 +444,44 @@ fn sim_section(facility: FacilityId, card: &SimCard, catalog: &Catalog) -> El {
 		),
 		Some(Delivery::Set { per_minute, cap }) => body.child(rate_row(facility, *per_minute, *cap)),
 	}
+}
+
+/// One row per output belt port of a PAC: its item, and the button that opens that port's picker.
+fn outlet_rows(facility: FacilityId, outlets: &OutletCard, sprites: &Sprites) -> El {
+	outlets.ports.iter().enumerate().fold(
+		col().key("toolbar-outlets").padding(8.0).gap(4.0),
+		|body, (index, outlet)| {
+			let port = outlet.port;
+			body.child(
+				row()
+					.key(format!("toolbar-outlet-{port}"))
+					.h(ROW)
+					.gap(6.0)
+					.center_y()
+					.child(ui::label(format!("Output {}", index + 1)))
+					.child(ui::spacer())
+					.children(
+						outlet
+							.item
+							.as_ref()
+							.map(|item| ui::icon(sprites, Icon::Item(item))),
+					)
+					.child(
+						ui::chip(
+							&format!("toolbar-outlet-{port}-open"),
+							if outlet.picker_open { "Close" } else { "Item" },
+							outlet.picker_open,
+						)
+						.on_press_tx(move |s: &mut State, tx: &mut Tx| {
+							s.item_query = TextEdit::new("");
+							s.editor
+								.handle(Event::Command(Command::OpenPortItemPicker { facility, port }));
+							tx.focus_when_shown("toolbar-item-search", false);
+						}),
+					),
+			)
+		},
+	)
 }
 
 /// The item a machine starts with, and the button that opens its picker.

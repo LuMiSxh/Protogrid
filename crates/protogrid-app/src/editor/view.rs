@@ -177,6 +177,14 @@ impl Editor {
 		matches!(self.picker, Some(Picker::Item { .. }))
 	}
 
+	/// The facility and output port whose delivered item the open picker sets, if any.
+	pub fn port_item_picker(&self) -> Option<(FacilityId, usize)> {
+		match self.picker {
+			Some(Picker::PortItem { facility, port }) => Some((facility, port)),
+			_ => None,
+		}
+	}
+
 	/// The facility whose primed start the open picker sets, if any.
 	pub fn prime_picker(&self) -> Option<FacilityId> {
 		match self.picker {

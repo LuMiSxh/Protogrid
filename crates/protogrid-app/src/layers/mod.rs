@@ -455,7 +455,16 @@ fn facilities(scene: Rc<Scene>, sprites: Rc<Sprites>, wanted: Overlay) -> El {
 		let glyph = glyph_el(&sprites, &placed.building, rect)
 			.map(|glyph| glyph.key(format!("facility-{}-glyph", placed.id.0)))
 			.map(building_el);
-		body.into_iter().chain(glyph).chain(badge).fold(world, El::child)
+		let port_icons = placed.port_icons.iter().filter_map(|icon| {
+			badge_el(&sprites, &icon.item, icon.rarity, tile_rect(icon.tile))
+				.map(|badge| badge.key(format!("facility-{}-port-{}-icon", placed.id.0, icon.port)))
+				.map(building_el)
+		});
+		body.into_iter()
+			.chain(glyph)
+			.chain(badge)
+			.chain(port_icons)
+			.fold(world, El::child)
 	});
 	let shape = bare.iter().fold(Shape::new(), |shape, placed| {
 		let rect = rect_world(placed.rect);

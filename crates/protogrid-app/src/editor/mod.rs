@@ -353,6 +353,11 @@ enum Picker {
 	Item {
 		facility: FacilityId,
 	},
+	/// The item one output port of a Depot Store delivers.
+	PortItem {
+		facility: FacilityId,
+		port: usize,
+	},
 	/// The item a machine holds when a fresh run starts.
 	Prime {
 		facility: FacilityId,
