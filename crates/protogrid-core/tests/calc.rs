@@ -188,66 +188,72 @@ fn a_byproduct_counts_at_its_expected_rate() {
 }
 
 #[test]
-fn one_step_plan_rounds_machines_up_and_draws_the_raw_input() {
-	// 135 flour a minute is 45 runs of 3 flour; each run takes 2 s, so 1.5 machines.
-	let result = plan(
-		&Catalog::bundled().expect("bundled catalog"),
-		&[target("item_Ingredient_flour_1", 135.0)],
-		&RecipeChoices::new(),
-		&InputPolicy::AllRaw,
-	)
-	.expect("plan");
-	assert_eq!(
-		result.steps,
-		vec![PlanStep {
-			recipe: recipe("grinder_Ingredient_flour_1"),
-			inputs: rates(&[("item_plant_sp_1", 45.0)]),
-			outputs: rates(&[("item_Ingredient_flour_1", 135.0)]),
-			building: BuildingId("grinder_1".to_owned()),
-			runs_per_minute: 45.0,
-			machines: 1.5,
-			machines_rounded_up: 2,
-		}]
-	);
-	assert_eq!(result.raw_inputs, rates(&[("item_plant_sp_1", 45.0)]));
-	assert!(result.byproducts.is_empty());
-}
-
-#[test]
-fn multi_step_plan_runs_the_consumer_first() {
-	// Iron powder needs iron nugget, which needs iron ore: two machines of each at 45 a minute.
-	let result = plan(
-		&Catalog::bundled().expect("bundled catalog"),
-		&[target("item_iron_powder", 45.0)],
-		&RecipeChoices::new(),
-		&InputPolicy::AllRaw,
-	)
-	.expect("plan");
-	assert_eq!(
-		result.steps,
-		vec![
-			PlanStep {
-				recipe: recipe("grinder_iron_powder_1"),
-				inputs: rates(&[("item_iron_nugget", 45.0)]),
-				outputs: rates(&[("item_iron_powder", 45.0)]),
+fn a_plan_names_each_step_with_its_building_and_exact_flows() {
+	let catalog = bundled();
+	let cases = [
+		// 135 flour a minute is 45 runs of 3 flour; each run takes 2 s, so 1.5 machines.
+		(
+			target("item_Ingredient_flour_1", 135.0),
+			InputPolicy::AllRaw,
+			vec![PlanStep {
+				recipe: recipe("grinder_Ingredient_flour_1"),
+				inputs: rates(&[("item_plant_sp_1", 45.0)]),
+				outputs: rates(&[("item_Ingredient_flour_1", 135.0)]),
 				building: BuildingId("grinder_1".to_owned()),
 				runs_per_minute: 45.0,
 				machines: 1.5,
 				machines_rounded_up: 2,
-			},
-			PlanStep {
-				recipe: recipe("furnance_iron_nugget_1"),
-				inputs: rates(&[("item_iron_ore", 45.0)]),
-				outputs: rates(&[("item_iron_nugget", 45.0)]),
-				building: BuildingId("furnance_1".to_owned()),
-				runs_per_minute: 45.0,
-				machines: 1.5,
+			}],
+			rates(&[("item_plant_sp_1", 45.0)]),
+		),
+		// Iron powder needs iron nugget, which needs iron ore: the consumer runs first.
+		(
+			target("item_iron_powder", 45.0),
+			InputPolicy::AllRaw,
+			vec![
+				PlanStep {
+					recipe: recipe("grinder_iron_powder_1"),
+					inputs: rates(&[("item_iron_nugget", 45.0)]),
+					outputs: rates(&[("item_iron_powder", 45.0)]),
+					building: BuildingId("grinder_1".to_owned()),
+					runs_per_minute: 45.0,
+					machines: 1.5,
+					machines_rounded_up: 2,
+				},
+				PlanStep {
+					recipe: recipe("furnance_iron_nugget_1"),
+					inputs: rates(&[("item_iron_ore", 45.0)]),
+					outputs: rates(&[("item_iron_nugget", 45.0)]),
+					building: BuildingId("furnance_1".to_owned()),
+					runs_per_minute: 45.0,
+					machines: 1.5,
+					machines_rounded_up: 2,
+				},
+			],
+			rates(&[("item_iron_ore", 45.0)]),
+		),
+		// Iron nugget is supplied, so the plan stops there instead of tracing it back to iron ore.
+		(
+			target("item_iron_powder", 60.0),
+			only(&["item_iron_nugget"]),
+			vec![PlanStep {
+				recipe: recipe("grinder_iron_powder_1"),
+				inputs: rates(&[("item_iron_nugget", 60.0)]),
+				outputs: rates(&[("item_iron_powder", 60.0)]),
+				building: BuildingId("grinder_1".to_owned()),
+				runs_per_minute: 60.0,
+				machines: 2.0,
 				machines_rounded_up: 2,
-			},
-		]
-	);
-	assert_eq!(result.raw_inputs, rates(&[("item_iron_ore", 45.0)]));
-	assert!(result.byproducts.is_empty());
+			}],
+			rates(&[("item_iron_nugget", 60.0)]),
+		),
+	];
+	for (goal, policy, steps, raw_inputs) in cases {
+		let result = plan(&catalog, &[goal], &RecipeChoices::new(), &policy).expect("plan");
+		assert_eq!(result.steps, steps);
+		assert_eq!(result.raw_inputs, raw_inputs);
+		assert!(result.byproducts.is_empty());
+	}
 }
 
 #[test]
@@ -292,47 +298,50 @@ fn pumped_water_is_a_base_material_not_something_to_make() {
 }
 
 #[test]
-fn a_seed_loop_needs_no_seeds_in_steady_state() {
+fn a_seed_loop_plans_its_steps_and_draws_only_what_it_cannot_return() {
+	let catalog = bundled();
 	// A planting unit turns 1 moss seed into 1 moss and a seed-picking unit turns that moss into 2
 	// seeds. For 60 moss a minute the planter runs 120 times and the picker 60: 120 seeds back.
-	let result = plan(
-		&bundled(),
-		&[target("item_plant_moss_1", 60.0)],
-		&RecipeChoices::new(),
-		&InputPolicy::AllRaw,
-	)
-	.expect("plan");
-	assert_steps(
-		&result,
-		&[
-			("seedcollector_plant_moss_1_1", 2, 60.0),
-			("planter_plant_moss_1_1", 4, 120.0),
-		],
-	);
-	assert!(result.raw_inputs.is_empty());
-	assert!(result.byproducts.is_empty());
-	assert_eq!(result.seeded, BTreeSet::from([item("item_plant_moss_seed_1")]));
-}
-
-#[test]
-fn a_watered_seed_loop_draws_only_its_water() {
 	// Grass plants 2 grass from 1 seed and 1 water; the picker returns 1 seed per grass.
-	let result = plan(
-		&bundled(),
-		&[target("item_plant_grass_1", 60.0)],
-		&RecipeChoices::new(),
-		&InputPolicy::AllRaw,
-	)
-	.expect("plan");
-	assert_steps(
-		&result,
-		&[
-			("seedcollector_plant_grass_1_1", 2, 60.0),
-			("planter_plant_grass_1_1", 2, 60.0),
-		],
+	type SeedCase = (
+		&'static str,
+		&'static [(&'static str, u32, f64)],
+		Rates,
+		BTreeSet<ItemId>,
 	);
-	assert_close(&result.raw_inputs, &rates(&[("item_liquid_water", 60.0)]));
-	assert_eq!(result.seeded, BTreeSet::from([item("item_plant_grass_1")]));
+	let cases: [SeedCase; 2] = [
+		(
+			"item_plant_moss_1",
+			&[
+				("seedcollector_plant_moss_1_1", 2, 60.0),
+				("planter_plant_moss_1_1", 4, 120.0),
+			],
+			Rates::new(),
+			BTreeSet::from([item("item_plant_moss_seed_1")]),
+		),
+		(
+			"item_plant_grass_1",
+			&[
+				("seedcollector_plant_grass_1_1", 2, 60.0),
+				("planter_plant_grass_1_1", 2, 60.0),
+			],
+			rates(&[("item_liquid_water", 60.0)]),
+			BTreeSet::from([item("item_plant_grass_1")]),
+		),
+	];
+	for (product, steps, raw_inputs, seeded) in cases {
+		let result = plan(
+			&catalog,
+			&[target(product, 60.0)],
+			&RecipeChoices::new(),
+			&InputPolicy::AllRaw,
+		)
+		.expect("plan");
+		assert_steps(&result, steps);
+		assert_close(&result.raw_inputs, &raw_inputs);
+		assert!(result.byproducts.is_empty());
+		assert_eq!(result.seeded, seeded);
+	}
 }
 
 #[test]
@@ -416,6 +425,14 @@ fn every_item_a_recipe_makes_plans_from_base_materials() {
 	let targets: Vec<Target> = made.iter().map(|id| target(&id.0, 60.0)).collect();
 	let result = plan(&catalog, &targets, &RecipeChoices::new(), &InputPolicy::AllRaw).expect("plan");
 	assert_eq!(result.steps.len(), 237);
+	// Every made item is produced by a step, except the ones the plan draws in as base materials.
+	let drawn: BTreeSet<ItemId> = result.raw_inputs.keys().cloned().collect();
+	let produced: BTreeSet<ItemId> = result
+		.steps
+		.iter()
+		.flat_map(|step| step.outputs.keys().cloned())
+		.collect();
+	assert_eq!(produced, made.difference(&drawn).cloned().collect());
 	assert_eq!(
 		result.seeded,
 		BTreeSet::from(
@@ -451,32 +468,6 @@ fn a_loop_that_returns_no_more_than_it_takes_cannot_settle() {
 			recipe("dismantler_copper_water_1"),
 		]))
 	);
-}
-
-#[test]
-fn an_only_set_stops_the_plan_at_its_items() {
-	// Iron nugget is supplied, so the plan stops there instead of tracing it back to iron ore.
-	let result = plan(
-		&Catalog::bundled().expect("bundled catalog"),
-		&[target("item_iron_powder", 60.0)],
-		&RecipeChoices::new(),
-		&only(&["item_iron_nugget"]),
-	)
-	.expect("plan");
-	assert_eq!(
-		result.steps,
-		vec![PlanStep {
-			recipe: recipe("grinder_iron_powder_1"),
-			inputs: rates(&[("item_iron_nugget", 60.0)]),
-			outputs: rates(&[("item_iron_powder", 60.0)]),
-			building: BuildingId("grinder_1".to_owned()),
-			runs_per_minute: 60.0,
-			machines: 2.0,
-			machines_rounded_up: 2,
-		}]
-	);
-	assert_eq!(result.raw_inputs, rates(&[("item_iron_nugget", 60.0)]));
-	assert!(result.byproducts.is_empty());
 }
 
 #[test]

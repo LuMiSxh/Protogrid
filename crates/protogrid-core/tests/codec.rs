@@ -10,7 +10,7 @@ use flate2::Compression;
 use flate2::read::DeflateDecoder;
 use flate2::write::DeflateEncoder;
 use protogrid_core::catalog::FormationKind;
-use protogrid_core::codec::{self, APP_VERSION, CodecError, SHARE_VERSION};
+use protogrid_core::codec::{self, CodecError};
 use protogrid_core::{Op, Origin, Session, SheetId};
 use serde_json::{Value, json};
 
@@ -50,13 +50,18 @@ fn decode_error(code: &str) -> CodecError {
 }
 
 #[test]
-fn a_share_code_round_trips_the_whole_document() {
-	let session = rich_session();
-	let document = session.document();
+fn a_share_code_round_trips_each_fixture_document() {
+	for name in ["codec-rich", "codec-underground-pair"] {
+		let document = support::session(name).document();
 
-	let code = codec::encode(&document).expect("the document encodes");
-	assert!(code.starts_with("protogrid."));
-	assert_eq!(codec::decode(&code).expect("the code reads back"), document);
+		let code = codec::encode(&document).expect("the document encodes");
+		assert!(code.starts_with("protogrid."), "{name}");
+		assert_eq!(
+			codec::decode(&code).expect("the code reads back"),
+			document,
+			"{name}"
+		);
+	}
 }
 
 #[test]
@@ -90,8 +95,8 @@ fn a_share_code_names_the_protogrid_and_catalog_versions() {
 	let code = codec::encode(&session.document()).expect("encodes");
 	let payload = payload_of(&code);
 
-	assert_eq!(payload["format"], json!(SHARE_VERSION));
-	assert_eq!(payload["app"], json!(APP_VERSION));
+	assert_eq!(payload["format"], json!(1));
+	assert_eq!(payload["app"], json!(env!("CARGO_PKG_VERSION")));
 	assert_eq!(payload["document"]["version"], json!(1));
 	assert_eq!(payload["document"]["catalog_version"], json!("1.7.2@12286495-6"));
 	assert_eq!(
@@ -134,17 +139,17 @@ fn a_code_from_another_tool_is_refused_by_name() {
 fn a_newer_share_format_is_refused_with_both_versions() {
 	let session = rich_session();
 	let payload = json!({
-		"format": SHARE_VERSION + 1,
+		"format": 2,
 		"app": "9.9.9",
 		"document": session.document(),
 	});
 	let error = decode_error(&share_code(&payload.to_string()));
-	assert!(matches!(error, CodecError::UnsupportedFormat { found, .. } if found == SHARE_VERSION + 1));
+	assert!(matches!(error, CodecError::UnsupportedFormat { found: 2, .. }));
 	assert_eq!(
 		error.to_string(),
 		format!(
-			"share code format {} cannot be read by Protogrid {APP_VERSION}; it was made by Protogrid 9.9.9",
-			SHARE_VERSION + 1
+			"share code format 2 cannot be read by Protogrid {}; it was made by Protogrid 9.9.9",
+			env!("CARGO_PKG_VERSION")
 		)
 	);
 }
@@ -152,8 +157,8 @@ fn a_newer_share_format_is_refused_with_both_versions() {
 #[test]
 fn a_newer_document_format_is_refused_with_both_versions() {
 	let payload = json!({
-		"format": SHARE_VERSION,
-		"app": APP_VERSION,
+		"format": 1,
+		"app": "0.3.2",
 		"document": {
 			"version": 99,
 			"catalog_version": "1.7.2@12286495-6",
@@ -164,29 +169,35 @@ fn a_newer_document_format_is_refused_with_both_versions() {
 	assert!(matches!(error, CodecError::UnsupportedDocument { found: 99, .. }));
 	assert_eq!(
 		error.to_string(),
-		format!("share code holds document format 99, but Protogrid {APP_VERSION} reads 1")
+		format!(
+			"share code holds document format 99, but Protogrid {} reads 1",
+			env!("CARGO_PKG_VERSION")
+		)
 	);
 }
 
 #[test]
 fn bad_base64_is_refused() {
-	assert!(matches!(decode_error("protogrid.!!"), CodecError::Base64(_)));
+	assert_eq!(
+		decode_error("protogrid.!!").to_string(),
+		"share code is not base64url: Invalid symbol 33, offset 0."
+	);
 }
 
 #[test]
-fn a_document_that_is_not_a_share_payload_is_json_error() {
-	assert!(matches!(
-		decode_error(&share_code(r#"{"v":5}"#)),
-		CodecError::Json(_)
-	));
-}
-
-#[test]
-fn a_document_without_a_document_member_is_json_error() {
-	assert!(matches!(
-		decode_error(&share_code(r#"{"format":1,"app":"0.1.0"}"#)),
-		CodecError::Json(_)
-	));
+fn a_payload_missing_a_member_is_refused_naming_the_member() {
+	for (json, message) in [
+		(
+			r#"{"v":5}"#,
+			"share code JSON is invalid: missing field `format` at line 1 column 7",
+		),
+		(
+			r#"{"format":1,"app":"0.1.0"}"#,
+			"share code JSON is invalid: missing field `document` at line 1 column 26",
+		),
+	] {
+		assert_eq!(decode_error(&share_code(json)).to_string(), message, "{json}");
+	}
 }
 
 #[test]
@@ -198,13 +209,4 @@ fn a_share_code_keeps_a_sheet_margin() {
 	let decoded = codec::decode(&code).expect("decodes");
 	assert_eq!(decoded, document);
 	assert_eq!(decoded.blueprint.sheet(SheetId(1)).expect("sheet").margin, 5);
-}
-
-#[test]
-fn a_document_keeps_its_underground_lanes() {
-	let session = support::session("codec-underground-pair");
-	let document = session.document();
-
-	let code = codec::encode(&document).expect("encodes");
-	assert_eq!(codec::decode(&code).expect("decodes"), document);
 }

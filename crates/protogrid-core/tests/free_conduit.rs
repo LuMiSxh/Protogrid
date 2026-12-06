@@ -4,8 +4,8 @@
 use protogrid_core::analysis::{Warning, analyze};
 use protogrid_core::catalog::{BuildingId, Layer};
 use protogrid_core::{
-	ConduitEnd, ConduitId, ConduitPart, Document, FacilityId, Op, Origin, PortRef, Rotation, Session, Tile,
-	TilePath, codec,
+	ConduitEnd, ConduitId, ConduitPart, Document, Error, FacilityId, Op, Origin, PathError, PortRef,
+	Rotation, Session, Tile, TilePath, codec,
 };
 
 mod support;
@@ -159,9 +159,18 @@ fn joining_two_conduits_merges_them_under_the_first_id_and_refuses_what_does_not
 	let pipe = draw(&mut session, Layer::Pipe, &[(5, 1), (6, 1)]);
 	let join = |first, second| Op::Join { first, second };
 
-	assert!(session.call(Origin::User, join(first, first)).is_err());
-	assert!(session.call(Origin::User, join(second, first)).is_err());
-	assert!(session.call(Origin::User, join(second, pipe)).is_err());
+	assert!(matches!(
+		session.call(Origin::User, join(first, first)),
+		Err(Error::SelfJoin(conduit)) if conduit == first
+	));
+	assert!(matches!(
+		session.call(Origin::User, join(second, first)),
+		Err(Error::Path(PathError::NotAdjacent { index: 2 }))
+	));
+	assert!(matches!(
+		session.call(Origin::User, join(second, pipe)),
+		Err(Error::JoinLayers { first: a, second: b }) if (a, b) == (second, pipe)
+	));
 	session.call(Origin::User, join(first, second)).expect("joins");
 
 	let sheet = session.blueprint().sheet(SHEET).expect("sheet");
@@ -263,44 +272,66 @@ fn a_facility_copy_does_not_copy_its_attached_run_twice() {
 }
 
 #[test]
-fn copying_one_facility_leaves_its_run_to_a_building_behind() {
-	let BeltPair {
-		session,
-		source,
-		source_bus,
-		..
-	} = belt_pair();
-	let clip = session
-		.blueprint()
-		.copy(&[source, source_bus])
-		.expect("copies the facility but not the run leaving it");
-	assert!(clip.conduits.is_empty());
-}
+fn selecting_a_run_into_a_building_left_behind_keeps_the_copied_end_wired() {
+	let run = belt_pair().run;
+	let cases: [(Vec<ConduitPart>, Vec<Tile>); 2] = [
+		(
+			vec![ConduitPart::Line(run)],
+			tiles(&[(5, 6), (5, 7), (5, 8), (5, 9), (5, 10)]),
+		),
+		(
+			[Tile::new(5, 6), Tile::new(5, 7)]
+				.map(|tile| ConduitPart::Tile(run, tile))
+				.to_vec(),
+			tiles(&[(5, 6), (5, 7)]),
+		),
+	];
+	for (parts, path) in cases {
+		let BeltPair {
+			mut session,
+			source,
+			source_bus,
+			..
+		} = belt_pair();
+		let clip = session
+			.blueprint()
+			.copy_parts(&[source, source_bus], &parts)
+			.expect("copies the facility and the selected parts");
+		assert_eq!(clip.conduits.len(), 1);
+		assert_eq!(
+			(clip.conduits[0].from, clip.conduits[0].to),
+			(Some(protogrid_core::ClipPort { facility: 0, port: 0 }), None)
+		);
+		assert_eq!(
+			clip.conduits[0].path.tiles(),
+			path,
+			"only the selected parts are copied"
+		);
 
-#[test]
-fn selecting_the_tiles_of_a_run_into_a_building_left_behind_keeps_the_copied_end_wired() {
-	let BeltPair {
-		session,
-		source,
-		source_bus,
-		run,
-		..
-	} = belt_pair();
-	let parts = [Tile::new(5, 6), Tile::new(5, 7)].map(|tile| ConduitPart::Tile(run, tile));
-	let clip = session
-		.blueprint()
-		.copy_parts(&[source, source_bus], &parts)
-		.expect("copies the facility and the selected tiles");
-	assert_eq!(clip.conduits.len(), 1);
-	assert_eq!(
-		(clip.conduits[0].from, clip.conduits[0].to),
-		(Some(protogrid_core::ClipPort { facility: 0, port: 0 }), None)
-	);
-	assert_eq!(
-		clip.conduits[0].path.tiles(),
-		tiles(&[(5, 6), (5, 7)]),
-		"only the selected stretch is copied"
-	);
+		let pasted = session
+			.call(
+				Origin::User,
+				Op::Paste {
+					sheet: SHEET,
+					dx: 10,
+					dy: 0,
+					clip,
+				},
+			)
+			.expect("pastes");
+		let sheet = session.blueprint().sheet(SHEET).expect("sheet");
+		let conduit = &sheet.conduits[&pasted.conduits[0]];
+		assert_eq!(
+			(conduit.from, conduit.to),
+			(
+				Some(PortRef {
+					facility: pasted.facilities[0],
+					port: 0
+				}),
+				None
+			)
+		);
+	}
 }
 
 #[test]
@@ -357,126 +388,74 @@ fn copying_a_splitter_leaves_its_cut_stubs_behind() {
 		.blueprint()
 		.copy(&[unit])
 		.expect("copies the splitter alone");
-	assert!(clip.conduits.is_empty(), "{:?}", clip.conduits);
-}
-
-#[test]
-fn copying_a_facility_leaves_its_free_ended_run_behind() {
-	let session = support::session("copy-belt-free-end");
-	let source = support::at(&session, (4, 5));
-	let source_bus = support::all(&session, BUS)[0];
-
-	let clip = session
-		.blueprint()
-		.copy(&[source, source_bus])
-		.expect("copies the facility but not its free-ended run");
-	assert!(clip.conduits.is_empty());
-}
-
-#[test]
-fn a_pasted_free_end_lands_on_a_port_and_wires_to_it() {
-	let mut session = support::session("paste-run-by-splitter");
-	let splitter = support::at(&session, (10, 10));
-	let run = only_run(&session);
-	let clip = session
-		.blueprint()
-		.copy_parts(&[], &[ConduitPart::Line(run)])
-		.expect("copies the free run");
-
-	session
-		.call(
-			Origin::User,
-			Op::Paste {
-				sheet: SHEET,
-				dx: 6,
-				dy: 0,
-				clip,
-			},
-		)
-		.expect("pastes");
-	let sheet = session.blueprint().sheet(SHEET).expect("sheet");
-	let pasted = sheet.conduits.values().nth(1).expect("the pasted run");
 	assert_eq!(
-		(pasted.path.tiles().to_vec(), pasted.from, pasted.to),
+		clip.facilities
+			.iter()
+			.map(|facility| facility.building.0.as_str())
+			.collect::<Vec<_>>(),
+		["log_pipe_splitter"]
+	);
+	assert_eq!(clip.conduits, []);
+	assert!(clip.undergrounds.is_empty());
+}
+
+#[test]
+fn copying_a_facility_and_its_bus_leaves_the_run_behind() {
+	for name in ["copy-belt-pair", "copy-belt-free-end"] {
+		let session = support::session(name);
+		let source = support::at(&session, (4, 5));
+		let source_bus = support::all(&session, BUS)[0];
+
+		let clip = session
+			.blueprint()
+			.copy(&[source, source_bus])
+			.expect("copies the facility but not the run leaving it");
+		assert!(clip.conduits.is_empty(), "{name}");
+	}
+}
+
+#[test]
+fn a_pasted_free_end_wires_to_the_port_it_lands_on_and_stays_free_otherwise() {
+	let splitter = support::at(&support::session("paste-run-by-splitter"), (10, 10));
+	let cases = [
 		(
+			6,
+			0,
 			tiles(&[(8, 9), (9, 9), (10, 9)]),
-			None,
 			Some(PortRef {
 				facility: splitter,
-				port: 0
-			})
-		)
-	);
-}
-
-#[test]
-fn a_pasted_free_end_that_misses_every_port_stays_free() {
-	let mut session = support::session("paste-run-by-splitter");
-	let run = only_run(&session);
-	let clip = session
-		.blueprint()
-		.copy_parts(&[], &[ConduitPart::Line(run)])
-		.expect("copies the free run");
-
-	session
-		.call(
-			Origin::User,
-			Op::Paste {
-				sheet: SHEET,
-				dx: 6,
-				dy: 5,
-				clip,
-			},
-		)
-		.expect("pastes");
-	let sheet = session.blueprint().sheet(SHEET).expect("sheet");
-	let pasted = sheet.conduits.values().nth(1).expect("the pasted run");
-	assert_eq!(pasted.from, None);
-	assert_eq!(pasted.to, None);
-}
-
-#[test]
-fn selecting_a_run_into_a_building_left_behind_keeps_the_copied_end_wired() {
-	let BeltPair {
-		mut session,
-		source,
-		source_bus,
-		run,
-		..
-	} = belt_pair();
-	let clip = session
-		.blueprint()
-		.copy_parts(&[source, source_bus], &[ConduitPart::Line(run)])
-		.expect("copies the facility and the explicitly selected run");
-	assert_eq!(clip.conduits.len(), 1);
-	assert_eq!(
-		(clip.conduits[0].from, clip.conduits[0].to),
-		(Some(protogrid_core::ClipPort { facility: 0, port: 0 }), None)
-	);
-
-	let pasted = session
-		.call(
-			Origin::User,
-			Op::Paste {
-				sheet: SHEET,
-				dx: 10,
-				dy: 0,
-				clip,
-			},
-		)
-		.expect("pastes");
-	let sheet = session.blueprint().sheet(SHEET).expect("sheet");
-	let conduit = &sheet.conduits[&pasted.conduits[0]];
-	assert_eq!(
-		(conduit.from, conduit.to),
-		(
-			Some(PortRef {
-				facility: pasted.facilities[0],
-				port: 0
+				port: 0,
 			}),
-			None
-		)
-	);
+		),
+		(6, 5, tiles(&[(8, 14), (9, 14), (10, 14)]), None),
+	];
+	for (dx, dy, path, to) in cases {
+		let mut session = support::session("paste-run-by-splitter");
+		let run = only_run(&session);
+		let clip = session
+			.blueprint()
+			.copy_parts(&[], &[ConduitPart::Line(run)])
+			.expect("copies the free run");
+
+		session
+			.call(
+				Origin::User,
+				Op::Paste {
+					sheet: SHEET,
+					dx,
+					dy,
+					clip,
+				},
+			)
+			.expect("pastes");
+		let sheet = session.blueprint().sheet(SHEET).expect("sheet");
+		let pasted = sheet.conduits.values().nth(1).expect("the pasted run");
+		assert_eq!(
+			(pasted.path.tiles().to_vec(), pasted.from, pasted.to),
+			(path, None, to),
+			"paste offset ({dx}, {dy})"
+		);
+	}
 }
 
 #[test]
