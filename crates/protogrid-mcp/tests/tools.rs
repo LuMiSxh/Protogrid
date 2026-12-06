@@ -877,6 +877,49 @@ fn route_lists_the_bridges_a_crossing_needs() {
 }
 
 #[test]
+fn route_passes_the_waypoints_and_honours_max_length() {
+	let fx = with_a_crossing();
+	let port = |facility: u64| json!({"facility": facility, "port": 0});
+	let ends = json!({"sheet": 1, "from": port(2), "to": port(3)});
+	let with = |extra: Value| {
+		let mut args = ends.clone();
+		args.as_object_mut()
+			.expect("object")
+			.extend(extra.as_object().expect("object").clone());
+		args
+	};
+	let direct = fx.tools.call("route", ends.clone()).expect("route");
+	assert_eq!(direct["path"].as_array().expect("path").len(), 3);
+
+	let around = fx
+		.tools
+		.call("route", with(json!({"waypoints": [{"x": 16, "y": 3}]})))
+		.expect("route via a waypoint");
+	assert!(
+		around["path"]
+			.as_array()
+			.expect("path")
+			.contains(&json!({"x": 16, "y": 3}))
+	);
+
+	let refused = fx
+		.tools
+		.call("route", with(json!({"max_length": 2})))
+		.expect_err("too long");
+	assert_eq!(refused.kind, "RouteTooLong");
+	fx.tools
+		.call("route", with(json!({"max_length": 3})))
+		.expect("exactly max_length");
+
+	let op = json!({"op": "auto_connect", "from": port(2), "to": port(3), "max_length": 2});
+	let refused = fx
+		.tools
+		.call("apply_ops", json!({"ops": [op]}))
+		.expect_err("too long");
+	assert_eq!(refused.kind, "RouteTooLong");
+}
+
+#[test]
 fn plan_production_gives_the_steps_names_and_totals() {
 	let fx = fixture();
 	let plan = fx
@@ -1254,6 +1297,99 @@ fn tick_run_takes_seconds_and_a_facility_summary() {
 	assert!(played.get("conduits").is_none(), "a summary drops the conduits");
 	assert!(played["facilities"].get("2").is_some());
 	assert!(played["facilities"].get("3").is_none());
+}
+
+/// The fed belt on sheet 1 plus a second sheet 7 holding one furnace, facility 8.
+fn with_a_second_sheet() -> Fixture {
+	let fx = with_a_fed_belt();
+	let more = json!({"ops": [{"op": "add_sheet", "name": "side", "w": 10, "h": 10}, place(7, 0, 0)]});
+	fx.tools.call("apply_ops", more).expect("second sheet");
+	fx
+}
+
+#[test]
+fn tick_reset_and_run_scope_the_report_to_one_sheet() {
+	let fx = with_a_second_sheet();
+	let start = fx.tools.call("tick_reset", json!({"sheet": 7})).expect("reset");
+	assert_eq!(start["facilities"], json!({"8": {"status": "unpowered"}}));
+	assert_eq!(start["depots"], json!({"7": {}}));
+	assert_eq!(start.get("conduits"), Some(&json!({})));
+
+	let played = fx
+		.tools
+		.call("tick_run", json!({"ticks": 1500, "sheet": 1}))
+		.expect("run");
+	let ids = |key: &str| {
+		played[key]
+			.as_object()
+			.map(|map| map.keys().cloned().collect::<Vec<_>>())
+	};
+	assert_eq!(
+		ids("facilities"),
+		Some(vec!["2".into(), "3".into(), "4".into(), "5".into()])
+	);
+	assert_eq!(ids("conduits"), Some(vec!["6".into()]));
+	assert_eq!(ids("depots"), Some(vec!["1".into()]));
+
+	let unknown = fx
+		.tools
+		.call("tick_run", json!({"ticks": 1, "sheet": 99}))
+		.expect_err("unknown sheet");
+	assert_eq!(unknown.kind, "UnknownSheet");
+}
+
+#[test]
+fn a_summary_adds_a_compact_summary_per_sheet() {
+	let fx = with_a_second_sheet();
+	fx.tools.call("tick_reset", json!({})).expect("reset");
+	let played = fx
+		.tools
+		.call("tick_run", json!({"ticks": 1500, "summary_only": true}))
+		.expect("run");
+	assert_eq!(
+		played["sheets"],
+		json!({
+			"1": {
+				"statuses": {"clogged": 1, "idle": 2, "running": 1},
+				"stock": {"item_copper_ore": 500, "item_iron_ore": 500, "item_originium_ore": 500, "item_quartz_sand": 500, "item_iron_powder": 5},
+			},
+			"7": {
+				"statuses": {"unpowered": 1},
+				"stock": {"item_copper_ore": 500, "item_iron_ore": 500, "item_originium_ore": 500, "item_quartz_sand": 500, "item_iron_powder": 8},
+			},
+		})
+	);
+}
+
+#[test]
+fn apply_ops_duplicates_a_sheet_copies_an_area_and_moves_a_facility() {
+	let fx = with_one_facility();
+	let ops = json!({"ops": [
+		{"op": "duplicate_sheet", "sheet": 1, "name": "copy"},
+		{"op": "copy_area", "from_sheet": 1, "area": {"min": {"x": 0, "y": 0}, "w": 5, "h": 5}, "to_sheet": 3, "dx": 10, "dy": 3},
+		{"op": "move_to", "facility": 2, "at": {"x": 6, "y": 6}, "rotation": 90},
+	]});
+	let applied = fx.tools.call("apply_ops", ops).expect("apply");
+	assert_eq!(applied["created"]["sheets"], json!([3]));
+	assert_eq!(applied["created"]["facilities"], json!([4, 5]));
+	assert_eq!(applied["refs"], json!({}));
+
+	let sheets = sheets_of(&fx.tools);
+	let facility =
+		|at: Value, rotation: u32| json!({"building": "furnance_1", "at": at, "rotation": rotation});
+	assert_eq!(
+		sheets["1"]["facilities"]["2"],
+		facility(json!({"x": 6, "y": 6}), 90)
+	);
+	assert_eq!(sheets["3"]["name"], "copy");
+	assert_eq!(
+		sheets["3"]["facilities"]["4"],
+		facility(json!({"x": 0, "y": 0}), 0)
+	);
+	assert_eq!(
+		sheets["3"]["facilities"]["5"],
+		facility(json!({"x": 10, "y": 3}), 0)
+	);
 }
 
 #[test]

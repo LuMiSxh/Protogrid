@@ -22,7 +22,7 @@ pub use error::ToolError;
 pub use specs::ToolSpec;
 
 use self::catalog::{catalog_json, search_json};
-use self::tick::{TickRunArgs, TickSlot, TickStateArgs};
+use self::tick::{TickResetArgs, TickRunArgs, TickSlot, TickStateArgs};
 use crate::shared::{Change, SharedSession, Step};
 
 /// How much of a result a tool keeps.
@@ -73,7 +73,7 @@ impl AgentTools {
 			"route" => self.route(parse(args)?),
 			"undo" => self.step_history(Session::undo, Step::Undone, Change::Undone),
 			"redo" => self.step_history(Session::redo, Step::Redone, Change::Redone),
-			"tick_reset" => self.tick_reset(),
+			"tick_reset" => self.tick_reset(parse::<TickResetArgs>(args)?),
 			"tick_run" => self.tick_run(parse::<TickRunArgs>(args)?),
 			"tick_state" => self.tick_state(parse::<TickStateArgs>(args)?),
 			"get_connections" => self.get_connections(parse::<sheet::FacilityArgs>(args)?.facility),

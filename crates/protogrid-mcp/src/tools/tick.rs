@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 //! The tick simulation tools: `tick_reset`, `tick_run` and `tick_state`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
-use protogrid_core::catalog::Catalog;
+use protogrid_core::catalog::{Catalog, ItemId};
 use protogrid_core::sim::{self, TickSim, TickState};
-use protogrid_core::{Blueprint, FacilityId};
+use protogrid_core::{Blueprint, ConduitId, Error, FacilityId, SheetId};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -43,7 +43,11 @@ pub(super) struct TickRunArgs {
 	/// Limits the facility map to these ids.
 	#[serde(default)]
 	facilities: Option<Vec<FacilityId>>,
-	/// Drops the conduit list and a facility's buffers, keeping its status and counters.
+	/// Limits the answer to this sheet's facilities, conduits and depot.
+	#[serde(default)]
+	sheet: Option<SheetId>,
+	/// Drops the conduit list and a facility's buffers, keeping its status and counters, and adds
+	/// the per-sheet `sheets` summary.
 	#[serde(default)]
 	summary_only: bool,
 }
@@ -84,7 +88,34 @@ pub(super) struct TickStateArgs {
 	#[serde(default)]
 	facilities: Option<Vec<FacilityId>>,
 	#[serde(default)]
+	sheet: Option<SheetId>,
+	#[serde(default)]
 	summary_only: bool,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub(super) struct TickResetArgs {
+	#[serde(default)]
+	sheet: Option<SheetId>,
+	#[serde(default)]
+	summary_only: bool,
+}
+
+/// What one sheet holds, copied out of the blueprint so the session lock can be released.
+struct SheetScope {
+	id: SheetId,
+	facilities: BTreeSet<FacilityId>,
+	conduits: BTreeSet<ConduitId>,
+}
+
+/// How a tick state is reported: which sheets and facilities it keeps, and how much of each.
+struct View {
+	facilities: Option<BTreeSet<FacilityId>>,
+	/// The sheets kept, empty when the answer is neither limited to a sheet nor a summary.
+	sheets: Vec<SheetScope>,
+	limited: bool,
+	detail: Detail,
 }
 
 impl TickStateArgs {
@@ -94,7 +125,8 @@ impl TickStateArgs {
 }
 
 impl AgentTools {
-	pub(super) fn tick_reset(&self) -> Result<Value, ToolError> {
+	pub(super) fn tick_reset(&self, args: TickResetArgs) -> Result<Value, ToolError> {
+		let view = self.view(None, args.sheet, args.summary_only)?;
 		let (sim, revision) = {
 			let session = self.shared.lock();
 			let blueprint = session.blueprint();
@@ -103,21 +135,54 @@ impl AgentTools {
 		};
 		let state = sim.state();
 		*lock_unpoisoned(&self.ticks) = Some(TickRun { revision, sim });
-		Ok(tick_json(&state, None, Detail::Full))
+		Ok(tick_json(&state, &view))
 	}
 
 	pub(super) fn tick_run(&self, args: TickRunArgs) -> Result<Value, ToolError> {
 		let ticks = args.ticks()?;
-		let filter = args.facility_filter();
-		self.with_ticks(filter.as_ref(), Detail::of(args.summary_only), |sim| {
+		let view = self.view(args.facility_filter(), args.sheet, args.summary_only)?;
+		self.with_ticks(&view, |sim| {
 			sim.run(ticks);
 			sim.state()
 		})
 	}
 
 	pub(super) fn tick_state(&self, args: TickStateArgs) -> Result<Value, ToolError> {
-		let filter = args.facility_filter();
-		self.with_ticks(filter.as_ref(), Detail::of(args.summary_only), |sim| sim.state())
+		let view = self.view(args.facility_filter(), args.sheet, args.summary_only)?;
+		self.with_ticks(&view, |sim| sim.state())
+	}
+
+	/// The sheets a report covers: `sheet` alone, or every sheet when only a summary is asked for.
+	fn view(
+		&self,
+		facilities: Option<BTreeSet<FacilityId>>,
+		sheet: Option<SheetId>,
+		summary_only: bool,
+	) -> Result<View, ToolError> {
+		let detail = Detail::of(summary_only);
+		let mut sheets = Vec::new();
+		if sheet.is_some() || summary_only {
+			let session = self.shared.lock();
+			let blueprint = session.blueprint();
+			let scope = |(&id, found): (&SheetId, &protogrid_core::Sheet)| SheetScope {
+				id,
+				facilities: found.facilities.keys().copied().collect(),
+				conduits: found.conduits.keys().copied().collect(),
+			};
+			match sheet {
+				Some(id) => {
+					let found = blueprint.sheet(id).ok_or(Error::UnknownSheet(id))?;
+					sheets.push(scope((&id, found)));
+				}
+				None => sheets.extend(blueprint.sheets().iter().map(scope)),
+			}
+		}
+		Ok(View {
+			facilities,
+			sheets,
+			limited: sheet.is_some(),
+			detail,
+		})
 	}
 
 	/// Runs `play` on the tick simulation, applying a blueprint that changed since the last call first.
@@ -126,8 +191,7 @@ impl AgentTools {
 	/// session's revision says whether anything changed, so the blueprint is only copied when it did.
 	fn with_ticks(
 		&self,
-		facilities: Option<&BTreeSet<FacilityId>>,
-		detail: Detail,
+		view: &View,
 		play: impl FnOnce(&mut TickSim) -> TickState,
 	) -> Result<Value, ToolError> {
 		let seen = lock_unpoisoned(&self.ticks)
@@ -154,7 +218,7 @@ impl AgentTools {
 			run.sim.update(&blueprint, &catalog, blueprint.scenario());
 			run.revision = revision;
 		}
-		Ok(tick_json(&play(&mut run.sim), facilities, detail))
+		Ok(tick_json(&play(&mut run.sim), view))
 	}
 }
 
@@ -163,14 +227,16 @@ fn no_simulation() -> ToolError {
 }
 
 /// The tick state without what is empty or zero, which is most of it on a large blueprint.
-/// `facilities` limits the facility map to those ids, and `detail` says whether the conduit list and
-/// each facility's buffers are kept.
-fn tick_json(state: &TickState, facilities: Option<&BTreeSet<FacilityId>>, detail: Detail) -> Value {
-	let summary = detail == Detail::Summary;
+/// `view` limits the facility map to its facilities and, when `limited`, its sheet, and says whether the
+/// conduit list and each facility's buffers are kept; a summary adds [`sheets_json`].
+fn tick_json(state: &TickState, view: &View) -> Value {
+	let summary = view.detail == Detail::Summary;
+	let in_sheet =
+		|id: &FacilityId| !view.limited || view.sheets.iter().any(|sheet| sheet.facilities.contains(id));
 	let kept: serde_json::Map<String, Value> = state
 		.facilities
 		.iter()
-		.filter(|(id, _)| facilities.is_none_or(|ids| ids.contains(id)))
+		.filter(|(id, _)| in_sheet(id) && view.facilities.as_ref().is_none_or(|ids| ids.contains(id)))
 		.map(|(id, facility)| {
 			let mut entry = json!({ "status": facility.status });
 			let fields = if summary {
@@ -214,6 +280,7 @@ fn tick_json(state: &TickState, facilities: Option<&BTreeSet<FacilityId>>, detai
 		let conduits: serde_json::Map<String, Value> = state
 			.conduits
 			.iter()
+			.filter(|(id, _)| !view.limited || view.sheets.iter().any(|sheet| sheet.conduits.contains(id)))
 			.map(|(id, conduit)| {
 				let mut entry = json!({ "items": conduit.items.len() });
 				if !conduit.entered.is_empty() {
@@ -224,6 +291,59 @@ fn tick_json(state: &TickState, facilities: Option<&BTreeSet<FacilityId>>, detai
 			.collect();
 		answer["conduits"] = json!(conduits);
 	}
-	answer["depots"] = json!(state.depots);
+	let depots: BTreeMap<_, _> = state
+		.depots
+		.iter()
+		.filter(|(id, _)| !view.limited || view.sheets.iter().any(|sheet| sheet.id == **id))
+		.collect();
+	answer["depots"] = json!(depots);
+	if summary {
+		answer["sheets"] = sheets_json(state, &view.sheets);
+	}
 	answer
+}
+
+/// Per sheet: how many facilities are in each status, a Protocol Stash's summed `storage`, and the
+/// depot's `stock` in whole items. Empty parts are left out.
+fn sheets_json(state: &TickState, sheets: &[SheetScope]) -> Value {
+	let entries: serde_json::Map<String, Value> = sheets
+		.iter()
+		.map(|sheet| {
+			let mut statuses: BTreeMap<String, u64> = BTreeMap::new();
+			let mut storage: BTreeMap<&ItemId, u64> = BTreeMap::new();
+			for facility in sheet.facilities.iter().filter_map(|id| state.facilities.get(id)) {
+				*statuses.entry(status_name(&facility.status)).or_default() += 1;
+				for (item, count) in &facility.storage {
+					*storage.entry(item).or_default() += u64::from(*count);
+				}
+			}
+			let mut entry = json!({ "statuses": statuses });
+			if !storage.is_empty() {
+				entry["storage"] = json!(storage);
+			}
+			let stock: BTreeMap<&ItemId, u64> = state
+				.depots
+				.get(&sheet.id)
+				.into_iter()
+				.flat_map(|depot| &depot.stock)
+				// The pool hands out whole items within 1e-9, so a stock a rounding error short counts.
+				.map(|(item, stock)| (item, (stock + 1e-9).floor() as u64))
+				.filter(|(_, whole)| *whole > 0)
+				.collect();
+			if !stock.is_empty() {
+				entry["stock"] = json!(stock);
+			}
+			(sheet.id.0.to_string(), entry)
+		})
+		.collect();
+	Value::Object(entries)
+}
+
+/// The status without its detail: `starved`, not `starved` with the missing items.
+fn status_name(status: &sim::Status) -> String {
+	match json!(status) {
+		Value::String(name) => name,
+		Value::Object(fields) => fields.keys().next().cloned().unwrap_or_default(),
+		_ => String::new(),
+	}
 }
