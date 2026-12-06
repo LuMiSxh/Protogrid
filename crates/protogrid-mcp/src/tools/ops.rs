@@ -55,7 +55,7 @@ impl RefKind {
 			Op::Place { .. } | Op::Insert { .. } => Some(Self::Facility),
 			Op::Draw { .. } | Op::Connect { .. } | Op::AutoConnect { .. } => Some(Self::Conduit),
 			Op::AddComment { .. } => Some(Self::Comment),
-			Op::AddSheet { .. } => Some(Self::Sheet),
+			Op::AddSheet { .. } | Op::DuplicateSheet { .. } => Some(Self::Sheet),
 			_ => None,
 		}
 	}

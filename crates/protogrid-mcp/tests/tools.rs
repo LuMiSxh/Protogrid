@@ -1393,6 +1393,19 @@ fn apply_ops_duplicates_a_sheet_copies_an_area_and_moves_a_facility() {
 }
 
 #[test]
+fn a_duplicated_sheet_can_be_named_by_ref_in_the_same_batch() {
+	let fx = with_one_facility();
+	let ops = json!({"ops": [
+		{"op": "duplicate_sheet", "sheet": 1, "name": "copy", "ref": "copy"},
+		{"op": "rename_sheet", "sheet": "copy", "name": "renamed"},
+	]});
+	let applied = fx.tools.call("apply_ops", ops).expect("apply");
+	assert_eq!(applied["created"]["sheets"], json!([3]));
+	assert_eq!(applied["refs"], json!({"copy": 3}));
+	assert_eq!(sheets_of(&fx.tools)["3"]["name"], "renamed");
+}
+
+#[test]
 fn get_connections_lists_the_paths_attached_to_a_facility() {
 	let fx = with_a_fed_belt();
 	let connections = fx
