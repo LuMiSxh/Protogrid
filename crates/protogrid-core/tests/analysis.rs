@@ -7,6 +7,7 @@ use std::sync::Arc;
 use protogrid_core::analysis::{Analysis, Bounds, Layout, Warning, analyze};
 use protogrid_core::catalog::{BuildingId, Catalog, Flow, ItemId, RecipeId};
 use protogrid_core::{FacilityId, Op, Origin, PortRef, Rotation, Session, SheetId, Tile};
+use protogrid_core::{Settings, Sheet};
 
 const SHEET: SheetId = SheetId(1);
 const NORTH_BELT_IN: usize = 0;
@@ -132,10 +133,13 @@ fn offset_furnaces_may_touch_when_each_keeps_a_usable_output_and_input() {
 }
 
 #[test]
-fn layout_counts_the_tiles_of_two_facilities_and_one_belt() {
+fn layout_counts_the_tiles_of_two_facilities_three_bridges_and_one_belt() {
 	let mut session = session();
-	let upper = place(&mut session, "furnance_1", 0, 0, None);
-	let lower = place(&mut session, "furnance_1", 0, 8, None);
+	let upper = place(&mut session, "furnance_1", 5, 7, None);
+	let lower = place(&mut session, "furnance_1", 5, 15, None);
+	place(&mut session, "log_connector", 9, 12, None);
+	place(&mut session, "log_connector", 9, 13, None);
+	place(&mut session, "log_connector", 9, 14, None);
 	connect(
 		&mut session,
 		PortRef {
@@ -150,18 +154,18 @@ fn layout_counts_the_tiles_of_two_facilities_and_one_belt() {
 	assert_eq!(
 		review(&session).layout,
 		Layout {
-			facilities: 2,
-			bridges: 0,
+			facilities: 5,
+			bridges: 3,
 			belt_tiles: 5,
 			pipe_tiles: 0,
 			bounds: Some(Bounds {
-				min: Tile::new(0, 0),
-				width: 3,
+				min: Tile::new(5, 7),
+				width: 5,
 				height: 11,
 			}),
-			area: 33,
-			occupied_tiles: 23,
-			empty_tiles: 10,
+			area: 55,
+			occupied_tiles: 26,
+			empty_tiles: 29,
 		}
 	);
 }
@@ -205,5 +209,188 @@ fn a_forge_of_luminance_needs_no_recipe() {
 		review(&session).warnings,
 		[],
 		"the forge runs arrays, so an unset recipe is no warning"
+	);
+}
+
+fn power_the_sheet(session: &mut Session) {
+	place(session, "power_station_1", 40, 40, None);
+	place(session, "power_diffuser_1", 24, 24, None);
+}
+
+fn set_gas(session: &mut Session, provider: FacilityId, gas: &str) {
+	let settings = Settings {
+		environment: Some(ItemId(gas.to_owned())),
+		..Settings::default()
+	};
+	let op = Op::Configure {
+		facility: provider,
+		settings,
+	};
+	session.call(Origin::User, op).expect("configure");
+}
+
+fn outside_environment(session: &Session) -> Vec<FacilityId> {
+	review(session)
+		.warnings
+		.into_iter()
+		.filter_map(|warning| match warning {
+			Warning::OutsideEnvironment { facility, .. } => Some(facility),
+			_ => None,
+		})
+		.collect()
+}
+
+#[test]
+fn a_lone_gas_provider_is_unfed_and_overlaps_nothing() {
+	let mut session = session();
+	let vaporizer = place(&mut session, "vaporizer_1", 30, 30, None);
+	assert_eq!(
+		review(&session).warnings,
+		[Warning::EnvironmentUnfed { facility: vaporizer }]
+	);
+}
+
+#[test]
+fn a_recipe_needing_gas_is_covered_only_inside_the_chosen_gas_area() {
+	let mut session = session();
+	power_the_sheet(&mut session);
+	let vaporizer = place(&mut session, "vaporizer_1", 30, 30, None);
+	let inside = place(
+		&mut session,
+		"liquid_purifier_1",
+		33,
+		30,
+		Some("liquid_purifier_gas_copper_enr_2"),
+	);
+	let outside = place(
+		&mut session,
+		"liquid_purifier_1",
+		45,
+		30,
+		Some("liquid_purifier_gas_copper_enr_2"),
+	);
+	assert_eq!(
+		outside_environment(&session),
+		[outside],
+		"a gas area covers only what lies inside it"
+	);
+
+	set_gas(&mut session, vaporizer, "item_gas_acid");
+	assert_eq!(
+		outside_environment(&session),
+		[inside, outside],
+		"the provider's chosen gas must be the recipe's gas"
+	);
+}
+
+#[test]
+fn a_recipe_facility_with_ports_on_one_side_only_misses_that_flow() {
+	let mut session = session();
+	power_the_sheet(&mut session);
+	let forge = place(
+		&mut session,
+		"magic_spawner_1",
+		10,
+		10,
+		Some("formation_magic_heng_item_copper_enr_heng_1"),
+	);
+	let missing: Vec<_> = review(&session)
+		.warnings
+		.into_iter()
+		.filter(|warning| matches!(warning, Warning::MissingFlow { .. }))
+		.collect();
+	assert_eq!(
+		missing,
+		[Warning::MissingFlow {
+			facility: forge,
+			flow: Flow::Input
+		}]
+	);
+}
+
+#[test]
+fn a_feed_is_unused_only_when_a_recipe_takes_nothing_it_carries() {
+	let mut session = session();
+	let upper = place(&mut session, "furnance_1", 0, 0, None);
+	let bare = place(&mut session, "furnance_1", 0, 8, None);
+	let upper_two = place(&mut session, "furnance_1", 10, 0, None);
+	let taking = place(
+		&mut session,
+		"furnance_1",
+		10,
+		8,
+		Some("furnance_activity_xiranite_nugget_1"),
+	);
+	for (from, to) in [(upper, bare), (upper_two, taking)] {
+		connect(
+			&mut session,
+			PortRef {
+				facility: from,
+				port: SOUTH_BELT_OUT,
+			},
+			PortRef {
+				facility: to,
+				port: NORTH_BELT_IN,
+			},
+		);
+	}
+	let unused: Vec<_> = review(&session)
+		.warnings
+		.into_iter()
+		.filter(|warning| matches!(warning, Warning::UnusedFeed { .. }))
+		.collect();
+	assert_eq!(unused, []);
+}
+
+#[test]
+fn a_pipe_into_a_furnace_touching_a_purifier_is_a_direct_contact() {
+	let mut session = session();
+	let furnace = place(&mut session, "furnance_1", 0, 0, None);
+	let purifier = place(&mut session, "liquid_purifier_1", 3, 5, None);
+	// Validation keeps such a contact out of a session, so move the purifier in the saved sheet.
+	let mut saved = serde_json::to_value(session.blueprint().sheet(SHEET).expect("sheet")).expect("save");
+	saved["facilities"][purifier.0.to_string()]["at"] = serde_json::to_value(Tile::new(3, 0)).expect("tile");
+	let sheet: Sheet = serde_json::from_value(saved).expect("load");
+
+	let direct: Vec<_> = analyze(&sheet, session.catalog())
+		.warnings
+		.into_iter()
+		.filter(|warning| matches!(warning, Warning::DirectContact { .. }))
+		.collect();
+	assert_eq!(
+		direct,
+		[Warning::DirectContact {
+			first: PortRef {
+				facility: furnace,
+				port: EAST_PIPE_OUT
+			},
+			second: PortRef {
+				facility: purifier,
+				port: 1
+			},
+		}]
+	);
+}
+
+#[test]
+fn a_forge_without_a_feed_is_flagged_beside_a_fed_one() {
+	let mut session = session();
+	let fed = place(&mut session, "magic_spawner_1", 10, 10, None);
+	let gas = place(&mut session, "protogrid_spawner", 8, 13, None);
+	connect(
+		&mut session,
+		PortRef {
+			facility: gas,
+			port: 1,
+		},
+		PortRef {
+			facility: fed,
+			port: 0,
+		},
+	);
+	let bare = place(&mut session, "magic_spawner_1", 30, 10, None);
+	assert_eq!(
+		review(&session).warnings,
+		[Warning::MissingActivation { facility: bare }]
 	);
 }

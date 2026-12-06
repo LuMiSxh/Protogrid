@@ -3,26 +3,31 @@
 
 use std::sync::Arc;
 
-use protogrid_core::catalog::{BuildingId, Catalog, ItemId, Layer};
-use protogrid_core::{Error, FacilityId, Op, Origin, Rotation, Session, Settings, SheetId, Tile};
+use protogrid_core::catalog::{BuildingId, Catalog, FormationKind, ItemId, Layer};
+use protogrid_core::sim::Prime;
+use protogrid_core::{Document, Error, FacilityId, Op, Origin, Rotation, Session, Settings, SheetId, Tile};
 
 const SHEET: SheetId = SheetId(1);
 const SOLID: &str = "item_iron_powder";
 const LIQUID: &str = "item_liquid_copper";
 
 fn session_with(building: &str) -> (Session, FacilityId) {
+	session_at(building, Tile::new(3, 3), 10)
+}
+
+fn session_at(building: &str, at: Tile, side: u16) -> (Session, FacilityId) {
 	let mut session = Session::new(Arc::new(Catalog::bundled().expect("bundled catalog")));
 	let sheet = Op::AddSheet {
 		name: "main".to_owned(),
-		w: 10,
-		h: 10,
+		w: side,
+		h: side,
 		margin: None,
 	};
 	session.call(Origin::User, sheet).expect("add sheet");
 	let place = Op::Place {
 		sheet: SHEET,
 		building: BuildingId(building.to_owned()),
-		at: Tile::new(3, 3),
+		at,
 		rotation: Rotation::Deg0,
 		recipe: None,
 	};
@@ -171,4 +176,128 @@ fn a_copy_carries_the_settings() {
 		settings_of(&session, outcome.facilities[0]),
 		settings(Some(SOLID), Some(12))
 	);
+}
+
+fn prime(item: &str, count: u32) -> Op {
+	Op::SetPrime {
+		facility: FacilityId(2),
+		prime: Some(Prime {
+			item: ItemId(item.to_owned()),
+			count,
+		}),
+	}
+}
+
+#[test]
+fn a_prime_holds_one_to_fifty_items() {
+	let (mut session, _) = session_with("log_conditioner");
+	for count in [0, 51] {
+		assert!(matches!(
+			session.call(Origin::User, prime(SOLID, count)),
+			Err(Error::InvalidPrime { facility: FacilityId(2), count: c, max: 50 }) if c == count
+		));
+	}
+	session
+		.call(Origin::User, prime(SOLID, 1))
+		.expect("one item is a prime");
+	session
+		.call(Origin::User, prime(SOLID, 50))
+		.expect("a whole stack is a prime");
+}
+
+#[test]
+fn a_supply_may_be_zero_but_not_negative() {
+	let (mut session, _) = session_with("log_conditioner");
+	let supply = |rate| Op::SetSupply {
+		item: ItemId(SOLID.to_owned()),
+		rate: Some(rate),
+	};
+	session
+		.call(Origin::User, supply(0.0))
+		.expect("zero turns it off");
+	assert!(matches!(
+		session.call(Origin::User, supply(-1.0)),
+		Err(Error::InvalidSupply { rate, .. }) if rate == -1.0
+	));
+}
+
+#[test]
+fn a_source_rate_is_positive_and_up_to_the_lane() {
+	let (mut session, spawner) = session_with("protogrid_spawner");
+	configure(&mut session, spawner, settings(Some(SOLID), None)).expect("item");
+	let rate = |rate| Op::SetSourceRate {
+		facility: spawner,
+		rate: Some(rate),
+	};
+	assert!(matches!(
+		session.call(Origin::User, rate(-5.0)),
+		Err(Error::InvalidRate { facility, rate }) if facility == spawner && rate == -5.0
+	));
+	assert!(matches!(
+		session.call(Origin::User, rate(31.0)),
+		Err(Error::RateAboveLane { facility, rate, max: 30 }) if facility == spawner && rate == 31.0
+	));
+	session
+		.call(Origin::User, rate(30.0))
+		.expect("a full lane is a rate");
+}
+
+#[test]
+fn a_forge_takes_no_more_formation_kinds_than_it_has_slots() {
+	let (mut session, forge) = session_at("magic_spawner_1", Tile::new(10, 20), 40);
+	let kinds = |kinds: &[FormationKind]| Settings {
+		formation: kinds.to_vec(),
+		..Settings::default()
+	};
+	assert!(matches!(
+		configure(&mut session, forge, kinds(&[FormationKind::Luminous, FormationKind::Turbid])),
+		Err(Error::UnknownFormationSlot { facility, slot: 1 }) if facility == forge
+	));
+	configure(&mut session, forge, kinds(&[FormationKind::Turbid])).expect("its one slot");
+}
+
+/// Validates the saved `session` after `edit` has changed its JSON, as a hand-edited file would be.
+fn validate_edited(session: &Session, edit: impl FnOnce(&mut serde_json::Value)) -> Result<(), Error> {
+	let mut saved: serde_json::Value =
+		serde_json::from_str(&session.document().to_json().expect("save")).expect("json");
+	edit(&mut saved);
+	let document = Document::from_json(&saved.to_string()).expect("load");
+	let reopened =
+		Session::open(Arc::new(session.catalog().clone()), document).expect("a hand-edited file still opens");
+	reopened.blueprint().validate(reopened.catalog())
+}
+
+#[test]
+fn a_saved_negative_supply_does_not_open() {
+	let (mut session, _) = session_with("log_conditioner");
+	let supply = Op::SetSupply {
+		item: ItemId(SOLID.to_owned()),
+		rate: Some(2.0),
+	};
+	session.call(Origin::User, supply).expect("supply");
+	let verdict = validate_edited(&session, |saved| {
+		saved["blueprint"]["scenario"]["supplies"]["rates"][SOLID] = (-1.0).into();
+	});
+	assert!(matches!(
+		verdict,
+		Err(Error::InvalidSupply { item, rate }) if item == ItemId(SOLID.to_owned()) && rate == -1.0
+	));
+}
+
+#[test]
+fn a_saved_source_rate_of_zero_does_not_open() {
+	let (mut session, spawner) = session_with("protogrid_spawner");
+	configure(&mut session, spawner, settings(Some(SOLID), None)).expect("item");
+	let rate = Op::SetSourceRate {
+		facility: spawner,
+		rate: Some(6.0),
+	};
+	session.call(Origin::User, rate).expect("rate");
+	let verdict = validate_edited(&session, |saved| {
+		saved["blueprint"]["scenario"]["sources"][spawner.0.to_string()] = 0.0.into();
+	});
+	assert!(matches!(
+		verdict,
+		Err(Error::InvalidRate { facility, rate }) if facility == spawner && rate == 0.0
+	));
 }

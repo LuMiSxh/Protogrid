@@ -2,7 +2,7 @@
 
 use super::*;
 
-use protogrid_core::{ConduitId, PathError};
+use protogrid_core::{ConduitEnd, ConduitId, PathError};
 use serde_json::json;
 
 #[test]
@@ -309,5 +309,262 @@ fn a_detour_outside_the_search_margin_is_no_route() {
 			from: Tile { x: 3, y: 50 },
 			to: Tile { x: 10, y: 50 }
 		})
+	);
+}
+
+fn draw(session: &mut Session, tiles: &[(i32, i32)]) -> ConduitId {
+	let op = Op::Draw {
+		sheet: SHEET,
+		layer: Layer::Belt,
+		from: None,
+		to: None,
+		path: path(tiles),
+	};
+	session.call(Origin::User, op).expect("draw").conduits[0]
+}
+
+#[test]
+fn an_open_end_is_found_by_layer_and_tile_and_never_on_a_port() {
+	let mut session = new_session();
+	connected_pair(&mut session);
+	let free = draw(&mut session, &[(3, 3), (4, 3)]);
+	let sheet = session.blueprint().sheet(SHEET).expect("sheet");
+
+	assert_eq!(
+		sheet.open_end_at(Layer::Belt, tile(3, 3)),
+		Some((free, ConduitEnd::From))
+	);
+	assert_eq!(
+		sheet.open_end_at(Layer::Belt, tile(4, 3)),
+		Some((free, ConduitEnd::To))
+	);
+	assert_eq!(sheet.open_end_at(Layer::Belt, tile(6, 6)), None);
+	assert_eq!(sheet.open_end_at(Layer::Pipe, tile(4, 3)), None);
+	assert_eq!(sheet.open_end_at(Layer::Belt, tile(3, 0)), None);
+}
+
+#[test]
+fn an_open_end_routes_onto_another_open_end() {
+	let mut session = new_session();
+	let run = draw(&mut session, &[(3, 1), (3, 2)]);
+	draw(&mut session, &[(8, 6), (8, 7)]);
+	assert_eq!(
+		session
+			.blueprint()
+			.route_open_end(session.catalog(), run, ConduitEnd::To, tile(8, 6))
+			.expect("onto the open end"),
+		[
+			tile(3, 3),
+			tile(3, 4),
+			tile(3, 5),
+			tile(3, 6),
+			tile(4, 6),
+			tile(5, 6),
+			tile(6, 6),
+			tile(7, 6),
+			tile(8, 6)
+		]
+	);
+}
+
+#[test]
+fn a_jump_over_a_bridge_costs_every_tile_it_covers() {
+	let mut session = new_session();
+	let run = draw(&mut session, &[(3, 1), (3, 2)]); // heads south
+	place(&mut session, "log_connector", 5, 2);
+	// Down then across has one bend; across the bridge then down has two.
+	assert_eq!(
+		session
+			.blueprint()
+			.route_open_end(session.catalog(), run, ConduitEnd::To, tile(7, 4))
+			.expect("down then across"),
+		[
+			tile(3, 3),
+			tile(3, 4),
+			tile(4, 4),
+			tile(5, 4),
+			tile(6, 4),
+			tile(7, 4)
+		]
+	);
+}
+
+#[test]
+fn only_the_straight_tiles_of_a_conduit_need_a_bridge() {
+	let mut session = new_session();
+	let tiles = [(3, 3), (4, 3), (4, 4), (5, 4), (6, 4), (6, 5)];
+	draw(&mut session, &tiles);
+	let ops = session
+		.blueprint()
+		.bridge_ops(
+			session.catalog(),
+			SHEET,
+			Layer::Belt,
+			&tiles.map(|(x, y)| tile(x, y)),
+		)
+		.expect("bridge ops");
+	assert_eq!(ops, [place_op("log_connector", 5, 4)]);
+}
+
+#[test]
+fn a_conduit_over_a_bridge_needs_no_second_bridge() {
+	let mut session = new_session();
+	place(&mut session, "log_connector", 4, 3);
+	draw(&mut session, &[(3, 3), (4, 3), (5, 3)]);
+	let ops = session
+		.blueprint()
+		.bridge_ops(session.catalog(), SHEET, Layer::Belt, &[tile(4, 3)])
+		.expect("bridge ops");
+	assert_eq!(ops, []);
+}
+
+#[test]
+fn a_run_starting_on_a_blocked_tile_is_no_route() {
+	let mut session = new_session();
+	let a = place(&mut session, "crusher", 0, 0); // belt out, outside (3, 0)
+	place(&mut session, "pump", 3, 0);
+	assert_matches!(
+		session
+			.blueprint()
+			.route_from(session.catalog(), out_port(a, 1), tile(6, 5)),
+		Err(Error::NoRoute {
+			from: Tile { x: 3, y: 0 },
+			to: Tile { x: 6, y: 5 }
+		})
+	);
+}
+
+#[test]
+fn a_detour_beyond_the_search_margin_sideways_is_no_route() {
+	let mut session = Session::new(catalog());
+	let sheet = Op::AddSheet {
+		name: "wide".to_owned(),
+		w: 100,
+		h: 100,
+		margin: None,
+	};
+	session.call(Origin::User, sheet).expect("add sheet");
+	// A wall at y = 13 over the whole search box, x 29..=77; going round it needs x 28 or 78.
+	let wall = Op::Batch {
+		ops: (29..=77).map(|x| place_op("bin", x, 13)).collect(),
+	};
+	session.call(Origin::User, wall).expect("wall");
+	assert_matches!(
+		session
+			.blueprint()
+			.route_ground(session.catalog(), SHEET, Layer::Belt, tile(53, 10), tile(53, 16)),
+		Err(Error::NoRoute {
+			from: Tile { x: 53, y: 10 },
+			to: Tile { x: 53, y: 16 }
+		})
+	);
+}
+
+#[test]
+fn a_route_may_use_the_last_row_and_column_but_not_leave_the_sheet() {
+	let ground = |wall: &[(i32, i32)], from: Tile, to: Tile| {
+		let mut session = new_session();
+		let ops = wall.iter().map(|&(x, y)| place_op("bin", x, y)).collect();
+		session.call(Origin::User, Op::Batch { ops }).expect("wall");
+		session
+			.blueprint()
+			.route_ground(session.catalog(), SHEET, Layer::Belt, from, to)
+	};
+	let column: Vec<_> = (0..9).map(|y| (5, y)).collect();
+	let row: Vec<_> = (0..9).map(|x| (x, 5)).collect();
+
+	assert_eq!(
+		ground(&column, tile(3, 0), tile(7, 0)).expect("through the last row"),
+		path(&[
+			(3, 0),
+			(3, 1),
+			(3, 2),
+			(3, 3),
+			(3, 4),
+			(3, 5),
+			(3, 6),
+			(3, 7),
+			(3, 8),
+			(3, 9),
+			(4, 9),
+			(5, 9),
+			(6, 9),
+			(7, 9),
+			(7, 8),
+			(7, 7),
+			(7, 6),
+			(7, 5),
+			(7, 4),
+			(7, 3),
+			(7, 2),
+			(7, 1),
+			(7, 0)
+		])
+	);
+	assert_eq!(
+		ground(&row, tile(0, 3), tile(0, 7)).expect("through the last column"),
+		path(&[
+			(0, 3),
+			(1, 3),
+			(2, 3),
+			(3, 3),
+			(4, 3),
+			(5, 3),
+			(6, 3),
+			(7, 3),
+			(8, 3),
+			(9, 3),
+			(9, 4),
+			(9, 5),
+			(9, 6),
+			(9, 7),
+			(8, 7),
+			(7, 7),
+			(6, 7),
+			(5, 7),
+			(4, 7),
+			(3, 7),
+			(2, 7),
+			(1, 7),
+			(0, 7)
+		])
+	);
+	let closed: Vec<_> = (0..10).map(|y| (5, y)).collect();
+	assert_matches!(
+		ground(&closed, tile(3, 0), tile(7, 0)),
+		Err(Error::NoRoute { .. })
+	);
+	let closed: Vec<_> = (0..10).map(|x| (x, 5)).collect();
+	assert_matches!(
+		ground(&closed, tile(0, 3), tile(0, 7)),
+		Err(Error::NoRoute { .. })
+	);
+}
+
+#[test]
+fn a_route_goes_round_the_near_end_of_a_wall() {
+	let mut session = new_session();
+	let wall = Op::Batch {
+		ops: (3..=6).map(|y| place_op("bin", 5, y)).collect(),
+	};
+	session.call(Origin::User, wall).expect("wall");
+	assert_eq!(
+		session
+			.blueprint()
+			.route_ground(session.catalog(), SHEET, Layer::Belt, tile(2, 4), tile(8, 4))
+			.expect("round the wall"),
+		path(&[
+			(2, 4),
+			(2, 3),
+			(2, 2),
+			(3, 2),
+			(4, 2),
+			(5, 2),
+			(6, 2),
+			(7, 2),
+			(8, 2),
+			(8, 3),
+			(8, 4)
+		])
 	);
 }
