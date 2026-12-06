@@ -953,3 +953,6 @@ fn sheet(s: &State) -> El {
 		.on_key_up(|s: &mut State, ev: &KeyEvent, tx| s.key(ev, false, tx))
 		.child(world)
 }
+
+#[cfg(test)]
+mod tests;

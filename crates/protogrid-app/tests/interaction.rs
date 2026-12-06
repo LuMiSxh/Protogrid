@@ -1361,10 +1361,16 @@ fn the_stats_facility_list_mounts_only_nearby_rows_and_scrolls_to_the_rest() {
 	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
 
 	let first = mounted_facility_rows(&rt);
-	assert!(
-		!first.is_empty() && first.len() < 12,
-		"mounted {} of 40 rows",
-		first.len()
+	assert_eq!(
+		first,
+		[
+			"stats-facility-2",
+			"stats-facility-3",
+			"stats-facility-4",
+			"stats-facility-5",
+			"stats-facility-6",
+			"stats-facility-7",
+		]
 	);
 
 	let [x, y, w, h] = rect_of(&rt, "stats-facility-list");
@@ -1377,9 +1383,22 @@ fn the_stats_facility_list_mounts_only_nearby_rows_and_scrolls_to_the_rest() {
 			rt.frame(DT);
 		}
 	}
-	let later = mounted_facility_rows(&rt);
-	assert!(later.len() < 12);
-	assert!(!later.contains(&first[0]));
+	assert_eq!(
+		mounted_facility_rows(&rt),
+		[
+			"stats-facility-31",
+			"stats-facility-32",
+			"stats-facility-33",
+			"stats-facility-34",
+			"stats-facility-35",
+			"stats-facility-36",
+			"stats-facility-37",
+			"stats-facility-38",
+			"stats-facility-39",
+			"stats-facility-40",
+			"stats-facility-41",
+		]
+	);
 	assert!(!has_element(&rt, &first[0]));
 }
 
