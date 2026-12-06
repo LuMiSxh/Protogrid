@@ -11,44 +11,17 @@ use protogrid_core::catalog::{BuildingId, ItemId};
 use protogrid_core::{Op, Rect, Rotation, SheetId, StorageMode, Tile};
 use rune::{Env, Key, KeyEvent, MagnifyEvent, Mods, PointerButton, PopupEntry, Runtime, WheelEvent};
 
-const DT: f64 = 1.0 / 60.0;
+mod support;
 
-/// A runtime with the full palette, pointer clear of the docks.
-fn plain_runtime() -> Runtime<State> {
-	let mut rt = Runtime::new(State::new(None), view, WINDOW, Env::new(true, 1.0));
-	rt.poll = Some(poll);
-	rt.frame(0.0);
-	rt.pointer_move(700.0, 400.0);
-	rt.frame(DT);
-	rt
-}
-
-/// A runtime whose palette search, typed after Cmd+K, narrows the list to the two refining units.
-fn runtime() -> Runtime<State> {
-	let mut rt = plain_runtime();
-	command_key(&mut rt, 'k', cmd(false));
-	rt.paste("furnance_nop");
-	rt.frame(DT);
-	// Leaving the window and re-entering the pane hands focus back from the search field.
-	rt.pointer_leave();
-	rt.frame(DT);
-	rt.pointer_move(700.0, 400.0);
-	rt.frame(DT);
-	rt
-}
-
-fn cmd(shift: bool) -> Mods {
-	Mods {
-		cmd: true,
-		shift,
-		..Mods::default()
-	}
-}
+use support::{
+	DT, arm_from_palette, at_tile, click_at, cmd, command_key, drag, facilities, has_element, palette_row,
+	place, plain_runtime, rect_of, runtime,
+};
 
 /// The modifier the keymap's `primary` resolves to on this platform.
 fn primary() -> Mods {
 	if cfg!(target_os = "macos") {
-		cmd(false)
+		cmd()
 	} else {
 		Mods {
 			ctrl: true,
@@ -61,68 +34,12 @@ fn primary_label() -> &'static str {
 	if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" }
 }
 
-fn command_key(rt: &mut Runtime<State>, c: char, mods: Mods) {
-	rt.key(KeyEvent {
-		key: Key::Command(c),
-		mods,
-	});
-	rt.frame(DT);
-}
-
 fn plain_key(rt: &mut Runtime<State>, key: Key) {
 	rt.key(KeyEvent {
 		key,
 		mods: Mods::default(),
 	});
 	rt.frame(DT);
-}
-
-/// The window point at the centre of a tile, under the current camera.
-fn at_tile(rt: &Runtime<State>, x: i32, y: i32) -> (f32, f32) {
-	let camera = rt.state.editor().camera();
-	let world = |tile: i32| tile as f32 * 16.0 + 8.0;
-	(
-		camera.pan[0] + world(x) * camera.scale,
-		camera.pan[1] + world(y) * camera.scale,
-	)
-}
-
-fn click_at(rt: &mut Runtime<State>, at: (f32, f32), button: PointerButton) {
-	rt.pointer_move(at.0, at.1);
-	rt.frame(DT);
-	rt.button_down(at.0, at.1, button);
-	rt.frame(DT);
-	rt.button_up(at.0, at.1, button);
-	rt.frame(DT);
-}
-
-fn drag(rt: &mut Runtime<State>, button: PointerButton, from: (f32, f32), to: (f32, f32)) {
-	rt.pointer_move(from.0, from.1);
-	rt.frame(DT);
-	rt.button_down(from.0, from.1, button);
-	rt.frame(DT);
-	rt.pointer_move((from.0 + to.0) / 2.0, (from.1 + to.1) / 2.0);
-	rt.frame(DT);
-	rt.pointer_move(to.0, to.1);
-	rt.frame(DT);
-	rt.button_up(to.0, to.1, button);
-	rt.frame(DT);
-}
-
-/// The drawn rect `[x, y, w, h]` of the element with `key`, as of the last frame.
-fn rect_of(rt: &Runtime<State>, key: &str) -> [f32; 4] {
-	rt.elements()
-		.into_iter()
-		.find(|element| element.key.as_deref() == Some(key))
-		.expect("the element is on screen")
-		.rect
-}
-
-/// Whether the element with `key` is on screen, as of the last frame.
-fn has_element(rt: &Runtime<State>, key: &str) -> bool {
-	rt.elements()
-		.into_iter()
-		.any(|element| element.key.as_deref() == Some(key) && !element.exiting)
 }
 
 /// The key of the focused element, as of the last frame.
@@ -133,22 +50,6 @@ fn focused_key(rt: &Runtime<State>) -> Option<String> {
 		.and_then(|element| element.key)
 }
 
-/// A point over the palette row of `building`, found by its key.
-fn palette_row(rt: &Runtime<State>, building: &str) -> (f32, f32) {
-	let key = format!("building-{building}");
-	(0..WINDOW.1 as i32)
-		.step_by(2)
-		.map(|y| (100.0, y as f32))
-		.find(|&(x, y)| rt.elements_at(x, y).iter().any(|e| e.key() == Some(key.as_str())))
-		.expect("palette row is on screen")
-}
-
-/// Clicks the palette row of `building` found by its key, as a user would.
-fn arm_from_palette(rt: &mut Runtime<State>, building: &str) {
-	let at = palette_row(rt, building);
-	click_at(rt, at, PointerButton::Primary);
-}
-
 /// The last op the editor's session journal recorded.
 fn last_op(rt: &Runtime<State>) -> Option<Op> {
 	rt.state
@@ -157,16 +58,6 @@ fn last_op(rt: &Runtime<State>) -> Option<Op> {
 		.journal()
 		.last()
 		.map(|entry| entry.op.clone())
-}
-
-fn place(rt: &mut Runtime<State>, building: &str, x: i32, y: i32) {
-	arm_from_palette(rt, building);
-	let at = at_tile(rt, x, y);
-	click_at(rt, at, PointerButton::Primary);
-}
-
-fn facilities(rt: &Runtime<State>) -> usize {
-	rt.state.editor().scene().facilities().len()
 }
 
 #[test]
@@ -246,9 +137,9 @@ fn place_from_the_palette_then_undo_and_redo() {
 	assert_eq!(facilities(&rt), 1);
 	assert_eq!(rt.state.editor().revision(), 1);
 
-	command_key(&mut rt, 'z', cmd(false));
+	command_key(&mut rt, 'z', cmd());
 	assert_eq!(facilities(&rt), 0);
-	command_key(&mut rt, 'z', cmd(true));
+	command_key(&mut rt, 'z', Mods { shift: true, ..cmd() });
 	assert_eq!(facilities(&rt), 1);
 }
 
@@ -379,7 +270,7 @@ fn the_undo_button_is_inert_until_a_placement_and_then_undoes_and_redoes_it() {
 #[test]
 fn opening_the_item_picker_focuses_its_search() {
 	let mut rt = plain_runtime();
-	command_key(&mut rt, 'k', cmd(false));
+	command_key(&mut rt, 'k', cmd());
 	rt.paste("log_conditioner");
 	rt.frame(DT);
 	rt.pointer_leave();
@@ -396,7 +287,7 @@ fn opening_the_item_picker_focuses_its_search() {
 #[test]
 fn a_pipe_ports_rate_buttons_stay_inside_their_card() {
 	let mut rt = plain_runtime();
-	command_key(&mut rt, 'k', cmd(false));
+	command_key(&mut rt, 'k', cmd());
 	rt.paste("log_pipe_conditioner");
 	rt.frame(DT);
 	rt.pointer_leave();
@@ -745,8 +636,8 @@ fn box_select_then_delete_removes_every_facility_in_the_box() {
 fn copy_and_paste_places_a_second_facility_where_the_ghost_was() {
 	let mut rt = runtime();
 	place(&mut rt, "furnance_nop_1", 10, 10);
-	command_key(&mut rt, 'c', cmd(false));
-	command_key(&mut rt, 'v', cmd(false));
+	command_key(&mut rt, 'c', cmd());
+	command_key(&mut rt, 'v', cmd());
 	// The ghost already follows the cursor, still over the original, so it is invalid.
 	assert_eq!(rt.state.editor().ghost().map(|ghost| ghost.valid), Some(false));
 	assert_eq!(facilities(&rt), 1);
@@ -842,7 +733,7 @@ fn wheel_and_pinch_zoom_about_the_cursor_and_a_precise_wheel_pans() {
 	rt.wheel_event(
 		WheelEvent::new(0.0, -100.0)
 			.at(pane_point.0, pane_point.1)
-			.mods(cmd(false))
+			.mods(cmd())
 			.precise(true),
 	);
 	settle(&mut rt);
@@ -872,7 +763,7 @@ fn the_status_zoom_follows_the_easing_zoom() {
 	rt.wheel_event(
 		WheelEvent::new(0.0, -100.0)
 			.at(400.0, 300.0)
-			.mods(cmd(false))
+			.mods(cmd())
 			.precise(true),
 	);
 	let mut scale = start;
@@ -907,7 +798,7 @@ fn digit_keys_arm_the_palette_slots_but_not_while_the_search_has_focus() {
 
 	plain_key(&mut rt, Key::Escape);
 	assert_eq!(ghost_size(&rt), None);
-	command_key(&mut rt, 'k', cmd(false));
+	command_key(&mut rt, 'k', cmd());
 	plain_key(&mut rt, Key::Text("2".to_owned()));
 	assert_eq!(ghost_size(&rt), None);
 }
@@ -1173,16 +1064,16 @@ fn a_starved_machine_counts_on_the_transport_chip_and_jumps_to_the_sheet() {
 	let mut rt = runtime();
 	// A refining unit with a recipe but no input is starved only once a pylon powers it, so the
 	// diffuser goes down first and the search returns to the furnaces.
-	command_key(&mut rt, 'k', cmd(false));
-	command_key(&mut rt, 'a', cmd(false));
+	command_key(&mut rt, 'k', cmd());
+	command_key(&mut rt, 'a', cmd());
 	rt.paste("power_diffuser");
 	rt.frame(DT);
 	arm_from_palette(&mut rt, "power_diffuser_1");
 	let at = at_tile(&rt, 20, 26);
 	click_at(&mut rt, at, PointerButton::Primary);
 
-	command_key(&mut rt, 'k', cmd(false));
-	command_key(&mut rt, 'a', cmd(false));
+	command_key(&mut rt, 'k', cmd());
+	command_key(&mut rt, 'a', cmd());
 	rt.paste("furnance_nop");
 	rt.frame(DT);
 	open_recipe_picker(&mut rt);
@@ -1257,8 +1148,8 @@ fn reveal_in_panel(rt: &mut Runtime<State>, key: &str) {
 
 /// Searches the palette for `query` and places `building` at a tile, as a user would.
 fn place_after_search(rt: &mut Runtime<State>, query: &str, building: &str, x: i32, y: i32) {
-	command_key(rt, 'k', cmd(false));
-	command_key(rt, 'a', cmd(false));
+	command_key(rt, 'k', cmd());
+	command_key(rt, 'a', cmd());
 	rt.paste(query);
 	rt.frame(DT);
 	arm_from_palette(rt, building);
@@ -1301,7 +1192,7 @@ fn the_supply_tab_edits_depot_rates_and_stashes() {
 	let [x, y, w, h] = rect_of(&rt, "supply-rate-input");
 	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
 	assert_eq!(focused_key(&rt).as_deref(), Some("supply-rate-input"));
-	command_key(&mut rt, 'a', cmd(false));
+	command_key(&mut rt, 'a', cmd());
 	rt.paste("1500");
 	rt.frame(DT);
 	let [x, y, w, h] = rect_of(&rt, "supply-rate-apply");

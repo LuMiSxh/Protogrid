@@ -42,7 +42,7 @@ fn matches_names_and_ids_case_insensitively() {
 #[test]
 fn an_empty_query_lists_every_building_and_a_miss_none() {
 	assert_eq!(ids("").len(), 58);
-	assert!(ids("zzz").is_empty());
+	assert_eq!(ids("zzz"), Vec::<String>::new());
 }
 
 #[test]

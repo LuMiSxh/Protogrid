@@ -125,5 +125,9 @@ fn a_refused_resize_keeps_the_dialog_open_with_the_core_message() {
 	state.save_area();
 
 	let draft = state.area.as_ref().expect("the dialog stays open");
-	assert!(draft.error.is_some(), "the core message is shown");
+	assert_eq!(
+		draft.error.as_deref(),
+		Some("tile Tile { x: -14, y: -14 } is outside sheet SheetId(1)"),
+		"the core message is shown"
+	);
 }

@@ -11,8 +11,8 @@ const COPPER: &str = "component_activity_copper_poly_cmpt";
 #[test]
 fn finds_a_recipe_by_id_and_by_the_name_of_an_item_it_takes() {
 	let catalog = Catalog::bundled().expect("bundled catalog parses");
-	assert!(ids("copper_poly_cmpt").iter().any(|id| id == COPPER));
-	assert!(ids("zzz").is_empty());
+	assert_eq!(ids("copper_poly_cmpt"), [COPPER]);
+	assert_eq!(ids("zzz"), Vec::<String>::new());
 	let recipe = &catalog.recipes[&RecipeId(COPPER.to_owned())];
 	assert_eq!(
 		title(&catalog, recipe),

@@ -25,7 +25,7 @@ fn the_toolbar_lists_the_selected_facility_and_the_rates_of_its_recipe() {
 		]
 		.map(|id| RecipeId(id.to_owned()))
 	);
-	assert!(panel.inputs.is_empty());
+	assert_eq!(panel.inputs, Vec::new());
 
 	command(&mut ed, Command::OpenRecipePicker);
 	assert!(toolbar::toolbar(&ed).is_some_and(|panel| panel.recipe_picker_open));
@@ -100,7 +100,7 @@ fn the_toolbar_floats_over_the_selected_facility_and_configures_a_control_port()
 		(bar.kind.as_str(), bar.rect),
 		("Item Control Port", [160.0, 160.0, 16.0, 16.0])
 	);
-	assert!(bar.recipes.is_empty());
+	assert_eq!(bar.recipes, Vec::new());
 	let control = bar.control.expect("a control port is configurable");
 	assert_eq!(control.limits, [6, 12, 18, 24, 30]);
 	assert!(control.items.iter().any(|(id, _)| id.0 == "item_iron_powder"));
@@ -249,7 +249,7 @@ fn the_protocol_stash_card_switches_storage_mode_without_a_variant_switch() {
 	place_building(&mut ed, "storager_1", 10, 10);
 	click(&mut ed, 10, 10, NONE);
 	let panel = toolbar::toolbar(&ed).expect("the stash is selected");
-	assert!(panel.variants.is_empty(), "only the powered stash is listed");
+	assert_eq!(panel.variants, Vec::new(), "only the powered stash is listed");
 	assert_eq!(
 		panel.storage,
 		Some(toolbar::StorageCard {

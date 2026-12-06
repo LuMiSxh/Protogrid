@@ -79,8 +79,24 @@ fn the_tree_puts_feeders_one_level_down_and_shows_a_shared_step_once() {
 fn item_search_leaves_out_items_the_sprite_set_cannot_draw() {
 	let catalog = Catalog::bundled().expect("bundled catalog parses");
 	let sprites = Sprites::silent(&catalog);
-	assert!(matching_items(&catalog, &sprites, "fertilize").is_empty());
-	assert!(!matching_items(&catalog, &sprites, "xiranite").is_empty());
+	let ids = |query: &str| -> Vec<String> {
+		matching_items(&catalog, &sprites, query)
+			.iter()
+			.map(|def| def.id.0.clone())
+			.collect()
+	};
+	assert_eq!(ids("fertilize"), Vec::<String>::new());
+	assert_eq!(
+		ids("xiranite"),
+		[
+			"item_fbottle_glass_xiranite_lowpoly",
+			"item_fbottle_glass_xiranite_enr",
+			"item_fbottle_glass_xiranite",
+			"item_fbottle_glass_xiranite_poly",
+			"item_muck_xiranite_1",
+			"item_fbottle_glassenr_xiranite_lowpoly",
+		]
+	);
 }
 
 #[test]
