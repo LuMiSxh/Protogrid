@@ -85,6 +85,9 @@ impl Error {
 			| Self::SameFlow { .. }
 			| Self::LayerMismatch { .. } => Some("Connect an output to an input on the same layer."),
 			Self::NoRoute { .. } => Some("Add a bridge at the crossing or choose another path."),
+			Self::RouteTooLong { .. } => {
+				Some("Raise max_length, drop a waypoint, or move the ports closer together.")
+			}
 			Self::UnknownUnderground { .. }
 			| Self::PortPaired { .. }
 			| Self::FacilityPaired { .. }

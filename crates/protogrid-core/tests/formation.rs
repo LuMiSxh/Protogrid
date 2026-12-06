@@ -286,6 +286,8 @@ fn auto_connect_bridges_a_belt_outside_an_active_array() {
 			facility: supply,
 			port: 1,
 		},
+		waypoints: Vec::new(),
+		max_length: None,
 	};
 	let outcome = session.call(Origin::User, connect).expect("auto connect");
 

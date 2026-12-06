@@ -58,13 +58,22 @@ impl From<Connection> for Op {
 
 impl Blueprint {
 	/// Links two ports, given in either order, with the shortest route; a crossing of a same-layer
-	/// conduit gets a bridge. The ports must share a
-	/// layer, have opposite flow and be unused.
+	/// conduit gets a bridge. The ports must share a layer, have opposite flow and be unused.
 	pub fn connection(&self, catalog: &Catalog, a: PortRef, b: PortRef) -> Result<Connection> {
-		self.connection_over(catalog, a, b)
+		self.connection_via(catalog, a, b, &[], None)
 	}
 
-	fn connection_over(&self, catalog: &Catalog, a: PortRef, b: PortRef) -> Result<Connection> {
+	/// Like [`Self::connection`], but the route passes through `waypoints` in flow order, each leg the
+	/// shortest that reuses no tile of an earlier one. A route of more than `max_length` tiles is
+	/// refused with [`Error::RouteTooLong`].
+	pub fn connection_via(
+		&self,
+		catalog: &Catalog,
+		a: PortRef,
+		b: PortRef,
+		waypoints: &[Tile],
+		max_length: Option<u32>,
+	) -> Result<Connection> {
 		let sheet_id = self.sheet_of(a.facility)?;
 		if self.sheet_of(b.facility)? != sheet_id {
 			return Err(Error::MixedSheets);
@@ -81,14 +90,23 @@ impl Blueprint {
 		};
 		sheet.require_unused(from)?;
 		sheet.require_unused(to)?;
-		let path = sheet.route(
+		let path = sheet.route_via(
 			catalog,
 			out.layer,
 			out.outside(),
 			Some(out.side),
+			waypoints,
 			inp.outside(),
-			Leg { exempt: None },
 		)?;
+		let length = u32::try_from(path.tiles().len()).unwrap_or(u32::MAX);
+		if let Some(max) = max_length.filter(|&max| length > max) {
+			return Err(Error::RouteTooLong {
+				from: path.first(),
+				to: path.last(),
+				length,
+				max,
+			});
+		}
 		let bridges = self.bridge_ops(catalog, sheet_id, out.layer, path.tiles())?;
 		Ok(Connection {
 			layer: out.layer,
@@ -223,6 +241,34 @@ impl Sheet {
 		}
 	}
 
+	/// The route from `start` through each of `waypoints` to `goal`, found leg by leg. A leg may use
+	/// neither a tile of the legs before it nor a stop still to come.
+	fn route_via(
+		&self,
+		catalog: &Catalog,
+		layer: Layer,
+		start: Tile,
+		heading: Option<Side>,
+		waypoints: &[Tile],
+		goal: Tile,
+	) -> Result<TilePath> {
+		let stops: Vec<Tile> = waypoints.iter().copied().chain([goal]).collect();
+		let mut tiles = vec![start];
+		let mut heading = heading;
+		for (index, &stop) in stops.iter().enumerate() {
+			let from = tiles[tiles.len() - 1];
+			let mut avoid: HashSet<Tile> = tiles[..tiles.len() - 1].iter().copied().collect();
+			avoid.extend(stops[index + 1..].iter().copied().filter(|&later| later != stop));
+			let leg = Leg { exempt: None, avoid };
+			let route = self.route(catalog, layer, from, heading, stop, leg)?;
+			tiles.extend_from_slice(&route.tiles()[1..]);
+			if let [.., before, last] = tiles[..] {
+				heading = Some(self::heading(before, last));
+			}
+		}
+		Ok(TilePath::new(tiles)?)
+	}
+
 	fn route(
 		&self,
 		catalog: &Catalog,
@@ -238,6 +284,11 @@ impl Sheet {
 		};
 		let bounds = self.search_bounds(start, goal);
 		let mut terrain = self.terrain(catalog, layer, bounds)?;
+		for tile in &leg.avoid {
+			terrain.bridges.remove(tile);
+			terrain.crossable.remove(tile);
+			terrain.blocked.insert(*tile);
+		}
 		if let Some(tile) = leg.exempt {
 			terrain.blocked.remove(&tile);
 		}
@@ -333,15 +384,20 @@ impl Sheet {
 }
 
 /// How a search treats the tiles it starts from and meets.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 struct Leg {
 	/// A tile of the start's own conduit that stays usable.
 	exempt: Option<Tile>,
+	/// Tiles the leg may neither stop on nor jump over: those an earlier leg of the route uses.
+	avoid: HashSet<Tile>,
 }
 
 impl Leg {
 	fn bridging(exempt: Option<Tile>) -> Self {
-		Self { exempt }
+		Self {
+			exempt,
+			avoid: HashSet::new(),
+		}
 	}
 }
 

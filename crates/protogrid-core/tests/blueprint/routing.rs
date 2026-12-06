@@ -267,6 +267,8 @@ fn auto_connect_places_the_bridges_and_the_run_in_one_step() {
 			Op::AutoConnect {
 				from: out_port(a, 1),
 				to: out_port(bin, 0),
+				waypoints: Vec::new(),
+				max_length: None,
 			},
 		)
 		.expect("auto connect");
@@ -283,6 +285,86 @@ fn auto_connect_places_the_bridges_and_the_run_in_one_step() {
 		"the bridge lies on the crossing belt: {}",
 		bridge.at.x
 	);
+}
+
+fn auto_connect_op(from: PortRef, to: PortRef, waypoints: &[(i32, i32)], max_length: Option<u32>) -> Op {
+	Op::AutoConnect {
+		from,
+		to,
+		waypoints: waypoints.iter().map(|&(x, y)| tile(x, y)).collect(),
+		max_length,
+	}
+}
+
+#[test]
+fn auto_connect_passes_the_waypoints_without_reusing_a_tile() {
+	let mut session = new_session();
+	let a = place(&mut session, "crusher", 0, 0); // output outside (3, 0)
+	let bin = place(&mut session, "bin", 5, 0); // input outside (4, 0)
+
+	session
+		.call(
+			Origin::User,
+			auto_connect_op(out_port(a, 1), out_port(bin, 0), &[(3, 3)], None),
+		)
+		.expect("auto connect via a waypoint");
+
+	let conduit = session
+		.blueprint()
+		.sheet(SHEET)
+		.expect("sheet")
+		.conduits
+		.values()
+		.next();
+	assert_eq!(
+		conduit.expect("conduit").path,
+		path(&[(3, 0), (3, 1), (3, 2), (3, 3), (4, 3), (4, 2), (4, 1), (4, 0)])
+	);
+}
+
+#[test]
+fn auto_connect_refuses_a_route_longer_than_max_length() {
+	let mut session = new_session();
+	let a = place(&mut session, "crusher", 0, 0);
+	let bin = place(&mut session, "bin", 5, 0);
+
+	assert_matches!(
+		session.call(
+			Origin::User,
+			auto_connect_op(out_port(a, 1), out_port(bin, 0), &[], Some(1))
+		),
+		Err(Error::RouteTooLong {
+			from: Tile { x: 3, y: 0 },
+			to: Tile { x: 4, y: 0 },
+			length: 2,
+			max: 1,
+		})
+	);
+	assert_matches!(
+		session.call(
+			Origin::User,
+			auto_connect_op(out_port(a, 1), out_port(bin, 0), &[(3, 3)], Some(7))
+		),
+		Err(Error::RouteTooLong {
+			length: 8,
+			max: 7,
+			..
+		})
+	);
+	assert!(
+		session
+			.blueprint()
+			.sheet(SHEET)
+			.expect("sheet")
+			.conduits
+			.is_empty()
+	);
+	session
+		.call(
+			Origin::User,
+			auto_connect_op(out_port(a, 1), out_port(bin, 0), &[], Some(2)),
+		)
+		.expect("a route of exactly max_length tiles");
 }
 
 #[test]

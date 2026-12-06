@@ -22,6 +22,9 @@ pub(super) struct RouteArgs {
 	from: PortRef,
 	to: PortRef,
 	layer: Option<Layer>,
+	#[serde(default)]
+	waypoints: Vec<Tile>,
+	max_length: Option<u32>,
 }
 
 impl AgentTools {
@@ -52,7 +55,13 @@ impl AgentTools {
 				format!("both ports must be on sheet {}", args.sheet.0),
 			));
 		}
-		let connection = blueprint.connection(session.catalog(), args.from, args.to)?;
+		let connection = blueprint.connection_via(
+			session.catalog(),
+			args.from,
+			args.to,
+			&args.waypoints,
+			args.max_length,
+		)?;
 		if let Some(layer) = args.layer.filter(|&layer| layer != connection.layer) {
 			return Err(ToolError::new(
 				"InvalidArguments",

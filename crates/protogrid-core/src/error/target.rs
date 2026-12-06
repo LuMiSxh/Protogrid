@@ -181,7 +181,7 @@ impl Error {
 				targets.push(DiagnosticTarget::Port(*first));
 				targets.push(DiagnosticTarget::Port(*second));
 			}
-			Self::NoRoute { from, to } => {
+			Self::NoRoute { from, to } | Self::RouteTooLong { from, to, .. } => {
 				targets.push(DiagnosticTarget::Tile(*from));
 				targets.push(DiagnosticTarget::Tile(*to));
 			}

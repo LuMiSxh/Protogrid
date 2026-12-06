@@ -181,10 +181,16 @@ pub enum Op {
 		path: TilePath,
 	},
 	/// Routes a connection between two ports and commits it with the bridges its path needs, in one
-	/// op. The ports decide the layer, like [`Blueprint::connection`].
+	/// op. The ports decide the layer, like [`Blueprint::connection`]. The route passes through
+	/// `waypoints` in order without reusing a tile, and is refused when it has more than `max_length`
+	/// tiles.
 	AutoConnect {
 		from: PortRef,
 		to: PortRef,
+		#[serde(default, skip_serializing_if = "Vec::is_empty")]
+		waypoints: Vec<Tile>,
+		#[serde(default, skip_serializing_if = "Option::is_none")]
+		max_length: Option<u32>,
 	},
 	/// Lays a conduit tile by tile. An end without a port starts or ends the run on bare ground or onto
 	/// another conduit; validation flags it as dangling when nothing continues there.
@@ -468,8 +474,13 @@ impl Op {
 				bp.scenario.set_prime(*facility, prime.clone());
 			}
 			Self::Delete { facilities, conduits } => delete(bp, &id_set(facilities), &id_set(conduits))?,
-			Self::AutoConnect { from, to } => {
-				let connection = bp.connection(catalog, *from, *to)?;
+			Self::AutoConnect {
+				from,
+				to,
+				waypoints,
+				max_length,
+			} => {
+				let connection = bp.connection_via(catalog, *from, *to, waypoints, *max_length)?;
 				for op in &connection.bridges {
 					outcome.absorb(op.apply(catalog, bp)?);
 				}

@@ -301,6 +301,13 @@ pub enum Error {
 	LayerMismatch { first: PortRef, second: PortRef },
 	#[error("no free route from {from:?} to {to:?}")]
 	NoRoute { from: Tile, to: Tile },
+	#[error("the route from {from:?} to {to:?} takes {length} tiles, more than the {max} allowed")]
+	RouteTooLong {
+		from: Tile,
+		to: Tile,
+		length: u32,
+		max: u32,
+	},
 	#[error("facility {facility:?} is not in an underground link")]
 	UnknownUnderground { facility: FacilityId },
 	#[error("port {port:?} is already in an underground link")]
@@ -427,6 +434,7 @@ impl Error {
 			Self::SameFlow { .. } => "SameFlow",
 			Self::LayerMismatch { .. } => "LayerMismatch",
 			Self::NoRoute { .. } => "NoRoute",
+			Self::RouteTooLong { .. } => "RouteTooLong",
 			Self::UnknownUnderground { .. } => "UnknownUnderground",
 			Self::PortPaired { .. } => "PortPaired",
 			Self::FacilityPaired { .. } => "FacilityPaired",
