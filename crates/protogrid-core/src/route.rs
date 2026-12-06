@@ -242,7 +242,8 @@ impl Sheet {
 	}
 
 	/// The route from `start` through each of `waypoints` to `goal`, found leg by leg. A leg may use
-	/// neither a tile of the legs before it nor a stop still to come.
+	/// neither a tile of the legs before it nor a stop still to come; a waypoint on `start`, on `goal`
+	/// or on an earlier waypoint is [`Error::RepeatedWaypoint`].
 	fn route_via(
 		&self,
 		catalog: &Catalog,
@@ -252,6 +253,10 @@ impl Sheet {
 		waypoints: &[Tile],
 		goal: Tile,
 	) -> Result<TilePath> {
+		let mut seen = HashSet::from([start, goal]);
+		if let Some(&repeat) = waypoints.iter().find(|&&waypoint| !seen.insert(waypoint)) {
+			return Err(Error::RepeatedWaypoint { tile: repeat });
+		}
 		let stops: Vec<Tile> = waypoints.iter().copied().chain([goal]).collect();
 		let mut tiles = vec![start];
 		let mut heading = heading;

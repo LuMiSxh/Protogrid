@@ -650,3 +650,54 @@ fn a_route_goes_round_the_near_end_of_a_wall() {
 		])
 	);
 }
+
+#[test]
+fn auto_connect_refuses_a_repeated_waypoint() {
+	let mut session = new_session();
+	let a = place(&mut session, "crusher", 0, 0);
+	let bin = place(&mut session, "bin", 5, 0);
+
+	assert_matches!(
+		session.call(
+			Origin::User,
+			auto_connect_op(out_port(a, 1), out_port(bin, 0), &[(3, 3), (3, 3)], None)
+		),
+		Err(Error::RepeatedWaypoint {
+			tile: Tile { x: 3, y: 3 }
+		})
+	);
+}
+
+#[test]
+fn auto_connect_refuses_a_waypoint_on_the_start_tile() {
+	let mut session = new_session();
+	let a = place(&mut session, "crusher", 0, 0); // output outside (3, 0)
+	let bin = place(&mut session, "bin", 5, 0);
+
+	assert_matches!(
+		session.call(
+			Origin::User,
+			auto_connect_op(out_port(a, 1), out_port(bin, 0), &[(3, 0)], None)
+		),
+		Err(Error::RepeatedWaypoint {
+			tile: Tile { x: 3, y: 0 }
+		})
+	);
+}
+
+#[test]
+fn auto_connect_refuses_a_waypoint_on_the_end_tile() {
+	let mut session = new_session();
+	let a = place(&mut session, "crusher", 0, 0);
+	let bin = place(&mut session, "bin", 5, 0); // input outside (4, 0)
+
+	assert_matches!(
+		session.call(
+			Origin::User,
+			auto_connect_op(out_port(a, 1), out_port(bin, 0), &[(4, 0)], None)
+		),
+		Err(Error::RepeatedWaypoint {
+			tile: Tile { x: 4, y: 0 }
+		})
+	);
+}

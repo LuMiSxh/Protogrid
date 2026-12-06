@@ -185,6 +185,7 @@ impl Error {
 				targets.push(DiagnosticTarget::Tile(*from));
 				targets.push(DiagnosticTarget::Tile(*to));
 			}
+			Self::RepeatedWaypoint { tile } => targets.push(DiagnosticTarget::Tile(*tile)),
 			Self::PortPaired { port } => targets.push(DiagnosticTarget::Port(*port)),
 			Self::NotUndergroundRole { facility, .. } => targets.push(DiagnosticTarget::Facility(*facility)),
 			Self::UndergroundTier { inlet, outlet } | Self::UndergroundLanes { inlet, outlet } => {
