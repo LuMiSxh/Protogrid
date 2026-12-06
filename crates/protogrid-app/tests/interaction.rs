@@ -1319,6 +1319,70 @@ fn stats_chart_with_a_spawner() -> Runtime<State> {
 	rt
 }
 
+/// The mounted facility rows of the Stats tab, keys in on-screen order.
+fn mounted_facility_rows(rt: &Runtime<State>) -> Vec<String> {
+	let mut rows: Vec<([f32; 4], String)> = rt
+		.elements()
+		.into_iter()
+		.filter_map(|e| Some((e.rect, e.key?)))
+		.filter(|(_, key)| {
+			key.strip_prefix("stats-facility-")
+				.is_some_and(|id| id.parse::<u64>().is_ok())
+		})
+		.collect();
+	rows.sort_by(|a, b| a.0[1].total_cmp(&b.0[1]));
+	rows.into_iter().map(|(_, key)| key).collect()
+}
+
+#[test]
+fn the_stats_facility_list_mounts_only_nearby_rows_and_scrolls_to_the_rest() {
+	let mut rt = plain_runtime();
+	for n in 0..40 {
+		let mut session = rt.state.editor().session();
+		session
+			.call(
+				protogrid_core::Origin::User,
+				Op::Place {
+					sheet: SheetId(1),
+					building: BuildingId("protogrid_spawner".to_owned()),
+					at: Tile::new(5 * (n % 8), 5 * (n / 8)),
+					rotation: Rotation::Deg0,
+					recipe: None,
+				},
+			)
+			.expect("a spawner fits on the free sheet");
+	}
+	rt.frame(DT);
+	let [x, y, w, h] = rect_of(&rt, "simulate-toggle");
+	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+	let [x, y, w, h] = rect_of(&rt, "sim-1s");
+	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+	let [x, y, w, h] = rect_of(&rt, "tab-stats");
+	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+
+	let first = mounted_facility_rows(&rt);
+	assert!(
+		!first.is_empty() && first.len() < 12,
+		"mounted {} of 40 rows",
+		first.len()
+	);
+
+	let [x, y, w, h] = rect_of(&rt, "stats-facility-list");
+	let at = (x + w / 2.0, y + h / 2.0);
+	rt.pointer_move(at.0, at.1);
+	rt.frame(DT);
+	for _ in 0..8 {
+		rt.wheel_event(WheelEvent::new(0.0, -300.0).at(at.0, at.1));
+		for _ in 0..30 {
+			rt.frame(DT);
+		}
+	}
+	let later = mounted_facility_rows(&rt);
+	assert!(later.len() < 12);
+	assert!(!later.contains(&first[0]));
+	assert!(!has_element(&rt, &first[0]));
+}
+
 #[test]
 fn the_stats_tab_charts_items_and_clears_on_reset() {
 	let mut rt = stats_chart_with_a_spawner();

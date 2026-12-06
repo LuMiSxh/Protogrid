@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Table rows: the facility and item tables with their metric columns.
 
+use std::rc::Rc;
+
 use protogrid_core::FacilityId;
 use protogrid_core::catalog::{Catalog, ItemId};
 use protogrid_core::sim::{Status, per_minute};
-use rune::{Color, El, col, row};
+use rune::{Color, El, GrowthSpec, col, row};
 
 use crate::app::State;
 use crate::recipes::building_name;
@@ -15,6 +17,9 @@ use super::{green, matches_words, signed, stock_text, words};
 
 /// The height of the facility table before it scrolls, in screen points.
 const FACILITY_TABLE_H: f32 = 140.0;
+
+/// One facility row with the 1 pt gap under it, in screen points: a virtual list takes padding, not gaps.
+const FACILITY_ROW_H: f32 = 35.0;
 
 /// The height of the item table before it scrolls, in screen points.
 const ITEM_TABLE_H: f32 = 160.0;
@@ -44,7 +49,7 @@ pub(super) struct FacilityRow {
 	peak_consumed: f64,
 }
 
-pub(super) fn facility_rows(s: &State, catalog: &Catalog) -> Vec<FacilityRow> {
+pub(super) fn facility_rows(s: &State, catalog: &Catalog) -> Rc<[FacilityRow]> {
 	let session = s.editor.session();
 	let blueprint = session.blueprint();
 	let mut rows: Vec<FacilityRow> = s
@@ -65,7 +70,7 @@ pub(super) fn facility_rows(s: &State, catalog: &Catalog) -> Vec<FacilityRow> {
 		})
 		.collect();
 	rows.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
-	rows
+	rows.into()
 }
 
 pub(super) fn item_rows(s: &State, catalog: &Catalog) -> Vec<ItemRow> {
@@ -96,7 +101,7 @@ pub(super) fn item_rows(s: &State, catalog: &Catalog) -> Vec<ItemRow> {
 	rows
 }
 
-pub(super) fn facility_section(s: &State, rows: &[FacilityRow], ticks: u64) -> El {
+pub(super) fn facility_section(rows: Rc<[FacilityRow]>, ticks: u64) -> El {
 	let mut table = col().key("stats-facility-list").gap(1.0);
 	table = table.child(
 		row()
@@ -114,15 +119,26 @@ pub(super) fn facility_section(s: &State, rows: &[FacilityRow], ticks: u64) -> E
 	if rows.is_empty() {
 		table = table.child(ui::dim("No facilities in the simulation."));
 	}
-	for row_data in rows {
-		table = table.child(facility_row(s, row_data, ticks));
-	}
+	let count = rows.len();
+	let keys = Rc::clone(&rows);
+	table = table.child(
+		col()
+			.key("stats-facility-rows")
+			.growth(GrowthSpec::default())
+			.virtual_overscan(0.5, 0.25)
+			.virtual_rows(
+				count,
+				FACILITY_ROW_H,
+				move |_: &State, i| format!("stats-facility-{}", keys[i].id.0).into(),
+				move |s: &State, i| facility_row(s, &rows[i], ticks),
+			),
+	);
 	let mut section = col()
 		.key("stats-facilities")
 		.gap(4.0)
 		.child(ui::heading("Facilities"))
 		.child(ui::scroll_list(table, FACILITY_TABLE_H));
-	if rows.is_empty() {
+	if count == 0 {
 		section = section.child(ui::dim("Nothing has run yet."));
 	}
 	section
@@ -148,7 +164,8 @@ fn facility_row(s: &State, data: &FacilityRow, ticks: u64) -> El {
 	let out_avg = per_minute(data.produced, ticks);
 	row()
 		.key(format!("stats-facility-{}", data.id.0))
-		.h(34.0)
+		.h(FACILITY_ROW_H)
+		.pb(1.0)
 		.px(6.0)
 		.gap(6.0)
 		.center_y()

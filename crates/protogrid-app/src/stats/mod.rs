@@ -78,7 +78,7 @@ pub fn view(s: &State) -> El {
 		.min_h(0.0)
 		.child(header(ticks, s.stats.sample_count()))
 		.child(filter_row(s))
-		.child(facility_section(s, &facilities, ticks))
+		.child(facility_section(facilities, ticks))
 		.child(item_section(s, &items))
 		.child(graph(s))
 		.scroll(ScrollSpec::default())
