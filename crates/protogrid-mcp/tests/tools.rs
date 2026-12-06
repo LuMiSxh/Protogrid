@@ -1362,6 +1362,25 @@ fn a_summary_adds_a_compact_summary_per_sheet() {
 }
 
 #[test]
+fn tick_reset_with_a_summary_reports_only_the_chosen_sheet() {
+	let fx = with_a_second_sheet();
+	let start = fx
+		.tools
+		.call("tick_reset", json!({"sheet": 7, "summary_only": true}))
+		.expect("reset");
+	assert_eq!(
+		start,
+		json!({
+			"tick": 0,
+			"seconds": 0.0,
+			"facilities": {"8": {"status": "unpowered"}},
+			"depots": {"7": {}},
+			"sheets": {"7": {"statuses": {"unpowered": 1}}},
+		})
+	);
+}
+
+#[test]
 fn apply_ops_duplicates_a_sheet_copies_an_area_and_moves_a_facility() {
 	let fx = with_one_facility();
 	let ops = json!({"ops": [
