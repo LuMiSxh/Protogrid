@@ -3,7 +3,7 @@
 
 use protogrid_core::FacilityId;
 use protogrid_core::catalog::{Catalog, ItemId};
-use protogrid_core::sim::Status;
+use protogrid_core::sim::{Status, per_minute};
 use rune::{Color, El, col, row};
 
 use crate::app::State;
@@ -11,7 +11,6 @@ use crate::recipes::building_name;
 use crate::sim;
 use crate::ui::{self, Icon, colors};
 
-use super::history::average;
 use super::{green, matches_words, signed, stock_text, words};
 
 /// The height of the facility table before it scrolls, in screen points.
@@ -145,8 +144,8 @@ fn facility_row(s: &State, data: &FacilityRow, ticks: u64) -> El {
 		.as_ref()
 		.and_then(|status| ui::tone_color(sim::tone(status)))
 		.unwrap_or(c.dim);
-	let in_avg = average(data.consumed, ticks);
-	let out_avg = average(data.produced, ticks);
+	let in_avg = per_minute(data.consumed, ticks);
+	let out_avg = per_minute(data.produced, ticks);
 	row()
 		.key(format!("stats-facility-{}", data.id.0))
 		.h(34.0)

@@ -3,6 +3,20 @@
 
 use super::TICKS_PER_SECOND;
 
+/// Items per minute that `count` items make over `ticks` of game time; zero when no time has passed.
+pub fn per_minute(count: u64, ticks: u64) -> f64 {
+	if ticks == 0 {
+		0.0
+	} else {
+		count as f64 * f64::from(TICKS_PER_SECOND) * 60.0 / ticks as f64
+	}
+}
+
+/// Items per tick of a rate in items per minute.
+pub(super) fn per_tick(per_minute: f64) -> f64 {
+	per_minute / (60.0 * f64::from(TICKS_PER_SECOND))
+}
+
 /// A credit never holds more than one item, so a unit that was held up does not catch up in a burst.
 #[derive(Debug, Clone)]
 pub(super) struct Pace {
@@ -15,7 +29,7 @@ impl Pace {
 	pub(super) fn new(per_minute: f64) -> Self {
 		Self {
 			credit: 1.0,
-			per_tick: per_minute / (60.0 * f64::from(TICKS_PER_SECOND)),
+			per_tick: per_tick(per_minute),
 		}
 	}
 

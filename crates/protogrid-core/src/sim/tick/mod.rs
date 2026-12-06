@@ -41,6 +41,7 @@
 mod formation;
 mod machine;
 mod pace;
+pub use pace::per_minute;
 mod track;
 mod unit;
 
@@ -136,7 +137,7 @@ impl DepotPool {
 	/// Adds one tick of each external supply rate to its stock, whether or not anything uses it.
 	fn supply(&mut self, rates: &BTreeMap<ItemId, f64>) {
 		for (item, rate) in rates {
-			let added = rate / (60.0 * f64::from(TICKS_PER_SECOND));
+			let added = pace::per_tick(*rate);
 			*self.stock.entry(item.clone()).or_default() += added;
 			*self.supplied.entry(item.clone()).or_default() += added;
 		}

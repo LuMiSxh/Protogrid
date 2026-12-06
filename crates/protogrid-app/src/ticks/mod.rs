@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 
 use protogrid_core::catalog::{Catalog, ItemId};
-use protogrid_core::sim::{TICKS_PER_SECOND, TickSim, TickState};
+use protogrid_core::sim::{TICKS_PER_SECOND, TickSim, TickState, per_minute};
 use protogrid_core::{Blueprint, ConduitId, FacilityId, Scenario};
 
 /// The most ticks one frame plays; a frame that owes more drops the rest instead of spiralling.
@@ -299,13 +299,13 @@ impl TickRun {
 		if span == 0 {
 			return Measured::default();
 		}
-		let per_minute = |delta: u64| delta as f64 * f64::from(TICKS_PER_SECOND) * 60.0 / span as f64;
+		let rate_of = |delta: u64| per_minute(delta, span);
 		let rates = |now: &BTreeMap<ItemId, u64>, then: &BTreeMap<ItemId, u64>| {
 			now.iter()
 				.map(|(item, &count)| {
 					(
 						item.clone(),
-						per_minute(count.saturating_sub(then.get(item).copied().unwrap_or(0))),
+						rate_of(count.saturating_sub(then.get(item).copied().unwrap_or(0))),
 					)
 				})
 				.filter(|&(_, rate)| rate > 0.0)
@@ -314,7 +314,7 @@ impl TickRun {
 		Measured {
 			produced: rates(&now.produced, &then.produced),
 			consumed: rates(&now.consumed, &then.consumed),
-			passed: per_minute(now.passed.saturating_sub(then.passed)),
+			passed: rate_of(now.passed.saturating_sub(then.passed)),
 		}
 	}
 
@@ -330,12 +330,12 @@ impl TickRun {
 		if span == 0 {
 			return Vec::new();
 		}
-		let per_minute = |delta: u64| delta as f64 * f64::from(TICKS_PER_SECOND) * 60.0 / span as f64;
+		let rate_of = |delta: u64| per_minute(delta, span);
 		now.iter()
 			.map(|(item, &count)| {
 				(
 					item.clone(),
-					per_minute(count.saturating_sub(then.get(item).copied().unwrap_or(0))),
+					rate_of(count.saturating_sub(then.get(item).copied().unwrap_or(0))),
 				)
 			})
 			.filter(|&(_, rate)| rate > 0.0)

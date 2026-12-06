@@ -8,7 +8,7 @@ use protogrid_core::{FacilityId, SheetId};
 use super::*;
 
 use super::graph::{exponential_average, nearest_index, windowed_rate};
-use super::history::{Cache, ItemPoint, average};
+use super::history::{Cache, ItemPoint};
 
 const A: FacilityId = FacilityId(2);
 const B: FacilityId = FacilityId(3);
@@ -90,8 +90,14 @@ fn two_samples_give_exact_peaks_averages_and_surplus() {
 		.1;
 	assert_eq!((a.produced, a.consumed), (30, 15));
 	assert_eq!((a.peak_produced, a.peak_consumed), (1800.0, 900.0));
-	assert_eq!(average(a.produced, cache.latest_tick()), 1800.0);
-	assert_eq!(average(a.consumed, cache.latest_tick()), 900.0);
+	assert_eq!(
+		protogrid_core::sim::per_minute(a.produced, cache.latest_tick()),
+		1800.0
+	);
+	assert_eq!(
+		protogrid_core::sim::per_minute(a.consumed, cache.latest_tick()),
+		900.0
+	);
 
 	let iron = cache.item(&item("iron")).expect("iron");
 	assert_eq!((iron.produced, iron.consumed), (30, 0));

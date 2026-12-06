@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use protogrid_core::FacilityId;
 use protogrid_core::catalog::ItemId;
-use protogrid_core::sim::{Status, TICKS_PER_SECOND, TickState};
+use protogrid_core::sim::{Status, TICKS_PER_SECOND, TickState, per_minute};
 
 /// How many ticks make one history point.
 const SAMPLE_TICKS: u64 = TICKS_PER_SECOND as u64;
@@ -158,13 +158,7 @@ impl Cache {
 			.samples
 			.last()
 			.map_or(0, |previous| sample.tick - previous.tick);
-		let per_minute = |delta: u64| {
-			if ticks == 0 {
-				0.0
-			} else {
-				delta as f64 * f64::from(TICKS_PER_SECOND) * 60.0 / ticks as f64
-			}
-		};
+		let rate_of = |delta: u64| per_minute(delta, ticks);
 		let first = self.samples.is_empty();
 		for (&id, facility) in &state.facilities {
 			// The facility table shows every move in and out, storage included, so a depot loader
@@ -188,10 +182,10 @@ impl Cache {
 			if !first && ticks > 0 {
 				stat.peak_produced = stat
 					.peak_produced
-					.max(per_minute(produced.saturating_sub(old_produced)));
+					.max(rate_of(produced.saturating_sub(old_produced)));
 				stat.peak_consumed = stat
 					.peak_consumed
-					.max(per_minute(consumed.saturating_sub(old_consumed)));
+					.max(rate_of(consumed.saturating_sub(old_consumed)));
 			}
 		}
 
@@ -206,8 +200,8 @@ impl Cache {
 				.and_then(|sample| sample.items.get(&item))
 				.copied()
 				.unwrap_or_default();
-			let produced_rate = per_minute(produced.saturating_sub(old_produced));
-			let consumed_rate = per_minute(consumed.saturating_sub(old_consumed));
+			let produced_rate = rate_of(produced.saturating_sub(old_produced));
+			let consumed_rate = rate_of(consumed.saturating_sub(old_consumed));
 			let stock = depot_stock(state).get(&item).copied().unwrap_or(0.0);
 			let stat = self.items.entry(item).or_default();
 			stat.produced = produced;
@@ -252,14 +246,5 @@ impl Cache {
 
 	pub fn item(&self, item: &ItemId) -> Option<&ItemStat> {
 		self.items.get(item)
-	}
-}
-
-/// The total per minute a cumulative `total` makes over `ticks` of game time.
-pub(super) fn average(total: u64, ticks: u64) -> f64 {
-	if ticks == 0 {
-		0.0
-	} else {
-		total as f64 * f64::from(TICKS_PER_SECOND) * 60.0 / ticks as f64
 	}
 }
