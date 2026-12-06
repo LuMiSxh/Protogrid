@@ -50,6 +50,11 @@ pub enum Warning {
 	/// Two production ports that touch without a belt, pipe or support unit between them and leave a
 	/// body without a usable port of that flow and layer.
 	DirectContact { first: PortRef, second: PortRef },
+	/// A belt with a tile outside the AIC area. Pipes may lie outside it.
+	ConduitOutsideAic { conduit: ConduitId },
+	/// A building with a tile outside the AIC area, other than a pipe unit, an underground end or a
+	/// sim-only Spawner.
+	FacilityOutsideAic { facility: FacilityId },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -97,6 +102,7 @@ pub fn analyze(sheet: &Sheet, catalog: &Catalog) -> Analysis {
 		direct_contact_warnings(sheet, catalog),
 		feed_warnings(sheet, catalog),
 		dangling_warnings(sheet),
+		outside_aic_warnings(sheet, catalog),
 	]
 	.into_iter()
 	.flatten()
@@ -388,6 +394,38 @@ fn dangling_warnings(sheet: &Sheet) -> Vec<Warning> {
 		}
 	}
 	warnings
+}
+
+/// Belts and buildings with a tile outside the AIC area. Pipes, pipe units, underground ends and
+/// sim-only buildings are exempt.
+fn outside_aic_warnings(sheet: &Sheet, catalog: &Catalog) -> Vec<Warning> {
+	let aic = sheet.aic();
+	let facilities = sheet.facilities.iter().filter_map(|(&facility, placed)| {
+		let def = catalog.building(&placed.building)?;
+		let footprint = Placement {
+			def,
+			at: placed.at,
+			rotation: placed.rotation,
+		}
+		.footprint();
+		let outside = footprint.tiles().any(|tile| !aic.contains(tile));
+		(outside && !is_exempt_from_aic(def)).then_some(Warning::FacilityOutsideAic { facility })
+	});
+	let conduits = sheet.conduits.iter().filter_map(|(&conduit, run)| {
+		let outside = run.path.tiles().iter().any(|&tile| !aic.contains(tile));
+		(outside && run.layer == Layer::Belt).then_some(Warning::ConduitOutsideAic { conduit })
+	});
+	facilities.chain(conduits).collect()
+}
+
+/// Whether a building may stand outside the AIC area without a warning.
+fn is_exempt_from_aic(def: &BuildingDef) -> bool {
+	def.sim_only
+		|| matches!(
+			def.logistics,
+			Some(Logistics::UndergroundInlet | Logistics::UndergroundOutlet)
+		)
+		|| (def.is_conduit_unit() && def.ports.iter().all(|port| port.layer == Layer::Pipe))
 }
 
 /// The end tile of a conduit and the tiles another conduit could join it on.

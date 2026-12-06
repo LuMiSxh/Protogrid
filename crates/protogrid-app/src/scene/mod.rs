@@ -605,18 +605,21 @@ pub(crate) fn facilities_named(warning: &Warning) -> Vec<FacilityId> {
 		| Warning::UnusedFeed { facility, .. }
 		| Warning::OutsideEnvironment { facility, .. }
 		| Warning::EnvironmentUnfed { facility }
-		| Warning::MissingActivation { facility } => {
+		| Warning::MissingActivation { facility }
+		| Warning::FacilityOutsideAic { facility } => {
 			vec![*facility]
 		}
 		Warning::EnvironmentOverlap { first, second } => vec![*first, *second],
 		Warning::DirectContact { first, second } => vec![first.facility, second.facility],
-		Warning::DanglingEnd { .. } => Vec::new(),
+		Warning::DanglingEnd { .. } | Warning::ConduitOutsideAic { .. } => Vec::new(),
 	}
 }
 
 fn conduit_named(warning: &Warning) -> Option<ConduitId> {
 	match warning {
-		Warning::UnusedFeed { conduit, .. } | Warning::DanglingEnd { conduit, .. } => Some(*conduit),
+		Warning::UnusedFeed { conduit, .. }
+		| Warning::DanglingEnd { conduit, .. }
+		| Warning::ConduitOutsideAic { conduit } => Some(*conduit),
 		_ => None,
 	}
 }

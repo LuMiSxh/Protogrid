@@ -5,8 +5,10 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use protogrid_core::analysis::{Analysis, Bounds, Layout, Warning, analyze};
-use protogrid_core::catalog::{BuildingId, Catalog, Flow, ItemId, RecipeId};
-use protogrid_core::{FacilityId, Op, Origin, PortRef, Rotation, Session, SheetId, Tile};
+use protogrid_core::catalog::{BuildingId, Catalog, Flow, ItemId, Layer, RecipeId};
+use protogrid_core::{
+	ConduitId, FacilityId, Op, Origin, PortRef, Rotation, Session, SheetId, Tile, TilePath,
+};
 use protogrid_core::{Settings, Sheet};
 
 const SHEET: SheetId = SheetId(1);
@@ -392,5 +394,60 @@ fn a_forge_without_a_feed_is_flagged_beside_a_fed_one() {
 	assert_eq!(
 		review(&session).warnings,
 		[Warning::MissingActivation { facility: bare }]
+	);
+}
+
+fn draw_free(session: &mut Session, layer: Layer, tiles: Vec<Tile>) -> ConduitId {
+	let op = Op::Draw {
+		sheet: SHEET,
+		layer,
+		from: None,
+		to: None,
+		path: TilePath::new(tiles).expect("path"),
+	};
+	session.call(Origin::User, op).expect("draw").conduits[0]
+}
+
+#[test]
+fn only_belts_and_buildings_outside_the_aic_area_are_flagged() {
+	let mut session = Session::new(Arc::new(Catalog::bundled().expect("bundled catalog")));
+	let op = Op::AddSheet {
+		name: "main".to_owned(),
+		w: 20,
+		h: 20,
+		margin: Some(5),
+	};
+	session.call(Origin::User, op).expect("add sheet");
+	draw_free(&mut session, Layer::Pipe, vec![Tile::new(4, 8), Tile::new(5, 8)]);
+	let belt = draw_free(
+		&mut session,
+		Layer::Belt,
+		vec![Tile::new(4, 10), Tile::new(5, 10), Tile::new(6, 10)],
+	);
+	draw_free(
+		&mut session,
+		Layer::Belt,
+		vec![Tile::new(8, 12), Tile::new(9, 12)],
+	);
+	place(&mut session, "log_pipe_splitter", 17, 17, None);
+	place(&mut session, "udpipe_loader_1", 0, 17, None);
+	place(&mut session, "protogrid_spawner", 17, 0, None);
+	let furnace = place(&mut session, "furnance_1", 0, 0, None);
+	let outside: Vec<Warning> = review(&session)
+		.warnings
+		.into_iter()
+		.filter(|warning| {
+			matches!(
+				warning,
+				Warning::ConduitOutsideAic { .. } | Warning::FacilityOutsideAic { .. }
+			)
+		})
+		.collect();
+	assert_eq!(
+		outside,
+		[
+			Warning::FacilityOutsideAic { facility: furnace },
+			Warning::ConduitOutsideAic { conduit: belt },
+		]
 	);
 }
