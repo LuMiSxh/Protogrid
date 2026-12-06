@@ -272,6 +272,7 @@ impl Sheet {
 
 	/// What a conduit of `layer` can use inside `bounds`: footprints and same-layer conduits block,
 	/// bridges can be crossed straight, and the other layer's conduits and support units do not matter.
+	/// A conduit tile inside an array area is no crossing, as the area must stay free of facilities.
 	fn terrain(&self, catalog: &Catalog, layer: Layer, bounds: Rect) -> Result<Terrain> {
 		let mut terrain = Terrain {
 			bounds,
@@ -295,12 +296,14 @@ impl Sheet {
 				Overlap::Bridge => terrain.bridges.extend(footprint.tiles()),
 			}
 		}
+		let arrays = crate::formation::areas(self, catalog);
 		for conduit in self.conduits.values().filter(|conduit| conduit.layer == layer) {
 			for (index, &tile) in conduit.path.tiles().iter().enumerate() {
 				if terrain.bridges.contains(&tile) || terrain.blocked.contains(&tile) {
 					continue;
 				}
-				match straight_axis(&conduit.path, index) {
+				let in_array = arrays.iter().any(|area| contains(area.rect, tile));
+				match straight_axis(&conduit.path, index).filter(|_| !in_array) {
 					Some(axis) => {
 						terrain.crossable.insert(tile, axis);
 					}

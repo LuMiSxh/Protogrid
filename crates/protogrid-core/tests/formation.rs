@@ -5,8 +5,8 @@
 use std::sync::Arc;
 
 use protogrid_core::analysis::Warning;
-use protogrid_core::catalog::{BuildingId, Catalog, FormationKind, RecipeDef, Side};
-use protogrid_core::{Error, FacilityId, Op, Origin, Rotation, Session, SheetId, Tile};
+use protogrid_core::catalog::{BuildingId, Catalog, FormationKind, Layer, RecipeDef, Side};
+use protogrid_core::{Error, FacilityId, Op, Origin, PortRef, Rotation, Session, SheetId, Tile, TilePath};
 
 const SHEET: SheetId = SheetId(1);
 
@@ -249,4 +249,47 @@ fn the_bundled_catalog_chains_six_formation_recipes_through_the_forge() {
 		.building(&BuildingId("magic_spawner_2".to_owned()))
 		.expect("bipolar");
 	assert_eq!(catalog.recipes_for(bipolar).count(), 0);
+}
+
+#[test]
+fn auto_connect_bridges_a_belt_outside_an_active_array() {
+	let mut session = sheet_with_margin(0);
+	// The forge's array covers x 10..=14, y 6..=10.
+	place(&mut session, "magic_spawner_1", (10, 15), Rotation::Deg0).expect("forge");
+	let source = place(&mut session, "protogrid_spawner", (2, 8), Rotation::Deg0).expect("spawner");
+	let sink = place(&mut session, "wonder_supply_port_1", (22, 9), Rotation::Deg0).expect("port");
+	let across = TilePath::new((3..=22).map(|x| Tile::new(x, 8)).collect()).expect("path");
+	let crossing = Op::Connect {
+		layer: Layer::Belt,
+		from: PortRef {
+			facility: source,
+			port: 0,
+		},
+		to: PortRef {
+			facility: sink,
+			port: 0,
+		},
+		path: across,
+	};
+	session
+		.call(Origin::User, crossing)
+		.expect("belt through the array");
+	let miner = place(&mut session, "miner_1", (11, 2), Rotation::Deg0).expect("miner");
+	let supply = place(&mut session, "wonder_supply_port_1", (11, 12), Rotation::Deg0).expect("port");
+
+	let connect = Op::AutoConnect {
+		from: PortRef {
+			facility: miner,
+			port: 1,
+		},
+		to: PortRef {
+			facility: supply,
+			port: 1,
+		},
+	};
+	let outcome = session.call(Origin::User, connect).expect("auto connect");
+
+	let bridge = outcome.facilities[0];
+	let (_, placed) = session.blueprint().facility(bridge).expect("bridge");
+	assert_eq!(placed.at, Tile::new(9, 8));
 }
