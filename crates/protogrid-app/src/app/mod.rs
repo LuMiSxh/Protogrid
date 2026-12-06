@@ -4,6 +4,7 @@
 
 mod files;
 
+pub(crate) use files::discard_and_quit;
 use files::restore_autosave;
 pub use files::{close_request, quit_request};
 
@@ -26,7 +27,7 @@ use crate::camera::WORLD;
 use crate::editor::{CommentTarget, Editor, Pointer, bundled_session};
 use crate::flash::Flash;
 use crate::input::{Button, Command, Effect, Event, Key, Mods, Panel};
-use crate::persist::{self, Filing};
+use crate::persist::{self, Autosaver, Filing};
 use crate::recent::{self, Recent};
 use crate::share::{self, Dialog};
 use crate::shell::Shell;
@@ -168,8 +169,8 @@ pub struct State {
 	mcp: Option<mcp::Server>,
 	/// The file behind the blueprint: its path, and whether the session differs from what was saved.
 	file: Filing,
-	/// Where the autosave is written and read; `None` keeps the blueprint in memory only.
-	autosave: Option<PathBuf>,
+	/// Writes the autosave off the frame thread; `None` keeps the blueprint in memory only.
+	autosave: Option<Autosaver>,
 	/// The revision the autosave last caught up with.
 	persisted: u64,
 	/// The files opened or saved lately; with a file to keep them in, they outlive the session.
@@ -215,7 +216,7 @@ impl State {
 	pub fn new(config_dir: Option<&Path>) -> State {
 		let config_dir = config_dir.map(Path::to_path_buf);
 		let (keymap, notices) = settings::load(config_dir.as_deref());
-		let autosave = config_dir.as_deref().map(persist::autosave_path);
+		let autosave_path = config_dir.as_deref().map(persist::autosave_path);
 		let recent_file = config_dir.as_deref().map(recent::file);
 		let recent = recent::load(recent_file.as_deref());
 		let waker: Arc<OnceLock<Waker>> = Arc::default();
@@ -237,7 +238,7 @@ impl State {
 		};
 		let mut file = Filing::untitled(session.document());
 		let (session, sheet) = match failure {
-			None => restore_autosave(session, sheet, autosave.as_deref()),
+			None => restore_autosave(session, sheet, autosave_path.as_deref()),
 			Some(_) => (session, sheet),
 		};
 		file.observe(&session.document());
@@ -249,6 +250,12 @@ impl State {
 			None => Editor::new(shared, sheet, PANE_SIZE),
 			Some(error) => Editor::failed(&error, shared, PANE_SIZE),
 		};
+		let autosave = autosave_path.map(|path| {
+			Autosaver::open(path, {
+				let wake = Arc::clone(&wake);
+				move || wake()
+			})
+		});
 		let shown_title = file.title();
 		State {
 			waker,
@@ -430,7 +437,7 @@ impl State {
 
 	/// Where the autosave is written, for the settings page; `None` keeps the blueprint in memory.
 	pub(crate) fn autosave_path(&self) -> Option<&Path> {
-		self.autosave.as_deref()
+		self.autosave.as_ref().map(Autosaver::path)
 	}
 
 	/// Feeds events to the editor; unless the view must be rebuilt, the handler goes live-only.

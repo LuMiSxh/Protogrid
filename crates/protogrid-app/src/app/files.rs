@@ -21,6 +21,7 @@ impl State {
 	/// Autosaves a change made since the last frame, then reports whether the title the view shows moved.
 	pub(super) fn sync_file(&mut self) -> bool {
 		self.autosave();
+		self.report_autosave_failure();
 		self.persist_recent();
 		let title = self.file.title();
 		let moved = title != self.shown_title;
@@ -28,7 +29,8 @@ impl State {
 		moved
 	}
 
-	/// Writes the blueprint to the autosave once a frame, when a change landed since the last write.
+	/// Queues the blueprint for the autosave writer once a frame, when a change landed since the last
+	/// one, and reports a write that failed.
 	fn autosave(&mut self) {
 		let revision = self.editor.revision();
 		if revision == self.persisted {
@@ -37,8 +39,29 @@ impl State {
 		self.persisted = revision;
 		let document = self.editor.session().document();
 		self.file.observe(&document);
-		if let Some(path) = &self.autosave {
-			persist::autosave(path, &document);
+		if let Some(autosave) = &self.autosave {
+			autosave.submit(document);
+		}
+	}
+
+	/// Reports an autosave write that failed since the last frame.
+	fn report_autosave_failure(&mut self) {
+		let Some(autosave) = &self.autosave else {
+			return;
+		};
+		if let Some(error) = autosave.take_failure() {
+			self.notice = Some(
+				Notice::error(format!("cannot autosave {}: {error}", autosave.path().display()))
+					.with_hint("Save the blueprint to a file of your own."),
+			);
+		}
+	}
+
+	/// Queues the latest change and waits for the autosave to reach the disk, before the app ends.
+	fn flush_autosave(&mut self) {
+		self.autosave();
+		if let Some(autosave) = &self.autosave {
+			autosave.flush();
 		}
 	}
 
@@ -337,8 +360,15 @@ fn recent_title(path: &Path) -> String {
 	}
 }
 
+/// Quits without saving the file, after the autosave has caught up with the session.
+pub(crate) fn discard_and_quit(s: &mut State, tx: &mut Tx) {
+	s.flush_autosave();
+	tx.quit();
+}
+
 fn quit_when_saved(s: &mut State, tx: &mut Tx) {
 	if !s.file.is_dirty() {
+		s.flush_autosave();
 		tx.quit();
 	}
 }
@@ -346,6 +376,7 @@ fn quit_when_saved(s: &mut State, tx: &mut Tx) {
 /// Rune's hook for the window's close button: unsaved changes keep it open behind a dialog.
 pub fn close_request(s: &mut State, _: &mut Tx) -> CloseResponse {
 	if s.may_leave() {
+		s.flush_autosave();
 		CloseResponse::Close
 	} else {
 		CloseResponse::Defer
@@ -355,6 +386,7 @@ pub fn close_request(s: &mut State, _: &mut Tx) -> CloseResponse {
 /// Rune's hook for the application's Quit (macOS), asked like [`close_request`].
 pub fn quit_request(s: &mut State, _: &mut Tx) -> QuitResponse {
 	if s.may_leave() {
+		s.flush_autosave();
 		QuitResponse::Quit
 	} else {
 		QuitResponse::Defer

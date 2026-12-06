@@ -10,6 +10,9 @@ use protogrid_core::catalog::Catalog;
 use protogrid_core::codec::CodecError;
 use protogrid_core::{Document, Session, SheetId};
 
+mod autosave;
+pub use autosave::Autosaver;
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
 	#[error("cannot read or write it: {0}")]
@@ -58,14 +61,6 @@ pub fn open(document: Document, catalog: Arc<Catalog>) -> Result<(Session, Sheet
 /// The autosave file in `config_dir`, next to the settings file.
 pub fn autosave_path(config_dir: &Path) -> PathBuf {
 	config_dir.join("autosave.json")
-}
-
-/// Writes the autosave at `path`. A failure is logged and otherwise ignored, so a write that fails
-/// cannot stop editing.
-pub fn autosave(path: &Path, document: &Document) {
-	if let Err(error) = save(path, document) {
-		eprintln!("protogrid: autosave not written: {error}");
-	}
 }
 
 /// The autosaved session, or `None` when there is no autosave or it does not read back. A broken

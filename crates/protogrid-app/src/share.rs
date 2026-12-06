@@ -228,11 +228,10 @@ fn unsaved_card() -> El {
 								s.save_and_quit(tx);
 							},
 						))
-						.child(ui::button_danger("unsaved-discard", "Discard").on_press_tx(
-							|_: &mut State, tx: &mut Tx| {
-								tx.quit();
-							},
-						))
+						.child(
+							ui::button_danger("unsaved-discard", "Discard")
+								.on_press_tx(crate::app::discard_and_quit),
+						)
 						.child(
 							ui::button("unsaved-cancel", "Cancel").on_press(|s: &mut State| s.dialog = None),
 						),
