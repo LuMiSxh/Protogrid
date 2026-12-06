@@ -4,8 +4,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use protogrid_core::analysis;
 use protogrid_core::catalog::{BuildingDef, Catalog, Layer};
+use protogrid_core::topology::Topology;
 use protogrid_core::{
 	Facility, FacilityId, PortPlacement, PortRef, Rect, Scenario, Sheet, SheetId, Tile, Underground,
 };
@@ -90,7 +90,7 @@ pub fn json(
 	if verbosity == Verbosity::Full {
 		let visible_ids: BTreeSet<FacilityId> = visible.iter().map(|&index| placed[index].id).collect();
 		let port_at = ports_by_ref(&placed);
-		let touching = analysis::touching_links(sheet, catalog);
+		let touching = Topology::new(sheet, catalog).touching_links();
 		let touching_by_port: BTreeMap<PortRef, PortRef> = touching
 			.iter()
 			.flat_map(|&(from, to)| [(from, to), (to, from)])

@@ -11,10 +11,11 @@ use serde::Serialize;
 use crate::calc::{Rates, sheet_throughput};
 use crate::catalog::{BuildingDef, Catalog, Flow, ItemId, Layer, Logistics, RecipeDef, Side};
 use crate::formation::ArrayArea;
-use crate::geometry::{Placement, PortPlacement, Rect, Tile};
+use crate::geometry::{Placement, Rect, Tile};
 use crate::model::{Conduit, ConduitEnd, ConduitId, Facility, FacilityId, PortRef, Sheet};
 use crate::power::{PowerReport, power_report};
 use crate::support::heading;
+use crate::topology::Topology;
 
 /// A problem or a doubt about a sheet, named by the facilities or conduits it concerns.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -294,49 +295,11 @@ fn has_input_conduit(
 /// Ports that face each other across a tile boundary with the same layer, so the simulation wires
 /// them without a conduit: a splitter or control port dropped right in front of a port.
 pub fn touching_ports(sheet: &Sheet, catalog: &Catalog) -> BTreeSet<PortRef> {
-	touching_links(sheet, catalog)
+	Topology::new(sheet, catalog)
+		.touching_links()
 		.into_iter()
 		.flat_map(|(from, to)| [from, to])
 		.collect()
-}
-
-/// Every pair of ports that would wire without a conduit: an output and an input facing each other
-/// across a shared edge on one layer, with no conduit between them. Sorted by the two ports. Only a
-/// support unit or underground end may stand on that shared tile; validation rejects the rest.
-pub fn touching_links(sheet: &Sheet, catalog: &Catalog) -> Vec<(PortRef, PortRef)> {
-	let mut by_tile: HashMap<Tile, Vec<(PortRef, PortPlacement)>> = HashMap::new();
-	for (&facility, placed) in &sheet.facilities {
-		let Some(def) = catalog.building(&placed.building) else {
-			continue;
-		};
-		let placement = Placement {
-			def,
-			at: placed.at,
-			rotation: placed.rotation,
-		};
-		for (port, at) in placement.ports().enumerate() {
-			by_tile
-				.entry(at.tile)
-				.or_default()
-				.push((PortRef { facility, port }, at));
-		}
-	}
-	let mut links = Vec::new();
-	for (port, at) in by_tile.values().flatten() {
-		if at.flow != Flow::Output {
-			continue;
-		}
-		let Some(facing) = by_tile.get(&at.outside()) else {
-			continue;
-		};
-		for (other, other_at) in facing {
-			if at.faces(other_at) {
-				links.push((*port, *other));
-			}
-		}
-	}
-	links.sort_unstable();
-	links
 }
 
 /// Direct touches between production ports that cost a facility its last usable port on that flow
@@ -376,7 +339,8 @@ pub fn invalid_direct_contacts(sheet: &Sheet, catalog: &Catalog) -> Vec<(PortRef
 			.and_then(|facility| catalog.building(&facility.building))
 			.is_some_and(|def| !def.joins_directly())
 	};
-	touching_links(sheet, catalog)
+	Topology::new(sheet, catalog)
+		.touching_links()
 		.into_iter()
 		.filter(|(output, input)| {
 			production(*output)

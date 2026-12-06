@@ -22,6 +22,7 @@ mod route;
 mod session;
 pub mod sim;
 mod support;
+pub mod topology;
 mod validate;
 
 pub use clip::{Clip, ClipConduit, ClipPort, ClipUnderground, ConduitPart, PasteConnection};
