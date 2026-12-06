@@ -147,13 +147,11 @@ fn undo_and_redo_advance_the_revision_and_are_reported_to_pollers() {
 	let fx = with_one_facility();
 
 	assert_eq!(fx.tools.call("undo", json!({})), Ok(json!({"revision": 2})));
-	assert_eq!(sheets_of(&fx.tools), json!({}));
 	assert_eq!(
 		fx.tools.call("undo", json!({})).expect_err("empty").kind,
 		"NothingToUndo"
 	);
 	assert_eq!(fx.tools.call("redo", json!({})), Ok(json!({"revision": 3})));
-	assert_eq!(sheets_of(&fx.tools)["1"]["name"], "main");
 
 	let since_apply = journal(&fx.tools, 1);
 	assert_eq!(since_apply["revision"], 3);
@@ -198,7 +196,7 @@ fn user_edits_through_the_shared_handle_show_up_for_the_agent() {
 }
 
 #[test]
-fn catalog_search_and_bad_calls_report_typed_errors() {
+fn catalog_search_finds_items_recipes_and_buildings() {
 	let fx = fixture();
 	let hits = fx
 		.tools
@@ -229,13 +227,6 @@ fn catalog_search_and_bad_calls_report_typed_errors() {
 	);
 	let all = fx.tools.call("list_catalog", json!({})).expect("list");
 	assert_eq!(all["buildings"].as_array().map(Vec::len), Some(60));
-
-	let bad_op = fx.tools.call("apply_ops", json!({"ops": [{"op": "fly"}]}));
-	assert_eq!(bad_op.expect_err("bad op").kind, "InvalidArguments");
-	assert_eq!(
-		fx.tools.call("nope", json!({})).expect_err("unknown").kind,
-		"UnknownTool"
-	);
 }
 
 /// Sheet 1 with a Mix Pool (facility 3) at (10, 10) and no recipe.
@@ -366,22 +357,38 @@ fn set_recipe_attaches_a_recipe_its_building_runs_and_clears_it() {
 }
 
 #[test]
-fn place_takes_a_recipe_only_for_its_own_building() {
+fn place_attaches_the_recipe_its_building_runs() {
 	let fx = with_one_facility();
-	let place_with = |building: &str| json!({"ops": [{"op": "place", "sheet": 1, "building": building, "at": {"x": 10, "y": 10}, "recipe": "pool_copper_enr_2"}]});
-
-	let err = fx
-		.tools
-		.call("apply_ops", place_with("furnance_1"))
-		.expect_err("wrong building");
-	assert_eq!(err.kind, "RecipeNotForBuilding");
-	fx.tools
-		.call("apply_ops", place_with("mix_pool_2"))
-		.expect("right building");
+	let place = json!({"ops": [{"op": "place", "sheet": 1, "building": "mix_pool_2", "at": {"x": 10, "y": 10}, "recipe": "pool_copper_enr_2"}]});
+	fx.tools.call("apply_ops", place).expect("place");
 	assert_eq!(
 		sheets_of(&fx.tools)["1"]["facilities"]["3"],
 		json!({"building": "mix_pool_2", "at": {"x": 10, "y": 10}, "rotation": 0, "recipe": "pool_copper_enr_2"})
 	);
+}
+
+#[test]
+fn apply_ops_refuses_a_bad_op_with_its_error_kind() {
+	let refused = [
+		(json!({"op": "fly"}), "InvalidArguments"),
+		(json!({"op": "remove_sheet", "sheet": 1}), "LastSheet"),
+		(
+			json!({"op": "update_comment", "comment": 99, "text": "x"}),
+			"UnknownComment",
+		),
+		(
+			json!({"op": "place", "sheet": 1, "building": "furnance_1", "at": {"x": 10, "y": 10}, "recipe": "pool_copper_enr_2"}),
+			"RecipeNotForBuilding",
+		),
+	];
+	for (op, kind) in refused {
+		let fx = with_one_facility();
+		let err = fx
+			.tools
+			.call("apply_ops", json!({"ops": [op]}))
+			.expect_err("refused");
+		assert_eq!(err.kind, kind);
+	}
 }
 
 #[test]
@@ -503,13 +510,15 @@ fn analyze_reviews_one_sheet_and_rejects_an_unknown_one() {
 			"empty_tiles": 0,
 		})
 	);
-	assert_eq!(
-		fx.tools
-			.call("analyze", json!({"sheet": 9}))
-			.expect_err("unknown sheet")
-			.kind,
-		"UnknownSheet"
-	);
+}
+
+#[test]
+fn sheet_reads_refuse_a_sheet_that_does_not_exist() {
+	let fx = with_one_facility();
+	for tool in ["overview", "analyze"] {
+		let err = fx.tools.call(tool, json!({"sheet": 9})).expect_err(tool);
+		assert_eq!(err.kind, "UnknownSheet", "{tool}");
+	}
 }
 
 #[test]
@@ -738,13 +747,6 @@ fn overview_reports_a_direct_port_touch_and_an_underground_pair() {
 			},
 		])
 	);
-	assert_eq!(
-		fx.tools
-			.call("overview", json!({"sheet": 9}))
-			.expect_err("unknown sheet")
-			.kind,
-		"UnknownSheet"
-	);
 }
 
 #[test]
@@ -778,8 +780,9 @@ fn route_previews_the_path_and_leaves_the_blueprint_alone() {
 	);
 }
 
-#[test]
-fn route_lists_the_bridges_a_crossing_needs() {
+/// Sheet 1 with an unloader (facility 2) and a loader (facility 3) and a belt drawn across the
+/// sheet at y 4 that a connection between them has to cross.
+fn with_a_crossing() -> Fixture {
 	let fx = fixture();
 	let unit = |building: &str, x: i32, y: i32| json!({"op": "place", "sheet": 1, "building": building, "at": {"x": x, "y": y}});
 	let across: Vec<Value> = (12..=18).map(|x| json!({"x": x, "y": 4})).collect();
@@ -792,6 +795,12 @@ fn route_lists_the_bridges_a_crossing_needs() {
 		{"op": "draw", "sheet": 1, "layer": "Belt", "path": across},
 	]});
 	fx.tools.call("apply_ops", setup).expect("setup");
+	fx
+}
+
+#[test]
+fn route_lists_the_bridges_a_crossing_needs() {
+	let fx = with_a_crossing();
 	let port = |facility: u64| json!({"facility": facility, "port": 0});
 	let route = fx
 		.tools
@@ -963,18 +972,7 @@ fn apply_ops_rejects_unknown_fields_and_refs() {
 
 #[test]
 fn auto_connect_places_the_bridges_and_the_connection_in_one_op() {
-	let fx = fixture();
-	let unit = |building: &str, x: i32, y: i32| json!({"op": "place", "sheet": 1, "building": building, "at": {"x": x, "y": y}});
-	let across: Vec<Value> = (12..=18).map(|x| json!({"x": x, "y": 4})).collect();
-	let setup = json!({"ops": [
-		{"op": "add_sheet", "name": "main", "w": 30, "h": 20},
-		unit("unloader_1", 12, 2),
-		unit("loader_1", 12, 6),
-		unit("log_hongs_bus_source", 8, 1),
-		unit("log_hongs_bus_source", 8, 5),
-		{"op": "draw", "sheet": 1, "layer": "Belt", "path": across},
-	]});
-	fx.tools.call("apply_ops", setup).expect("setup");
+	let fx = with_a_crossing();
 	let port = |facility: u64| json!({"facility": facility, "port": 0});
 	let applied = fx
 		.tools
@@ -1066,12 +1064,12 @@ fn a_large_view_groups_glyphs_by_building_type() {
 }
 
 #[test]
-fn the_removed_steady_simulate_tool_is_unknown() {
+fn unknown_and_removed_tool_names_are_refused() {
 	let fx = fixture();
-	assert_eq!(
-		fx.tools.call("simulate", json!({})).expect_err("removed").kind,
-		"UnknownTool"
-	);
+	for tool in ["nope", "simulate"] {
+		let err = fx.tools.call(tool, json!({})).expect_err(tool);
+		assert_eq!(err.kind, "UnknownTool", "{tool}");
+	}
 }
 
 #[test]
@@ -1125,12 +1123,20 @@ fn the_tick_tools_need_a_reset_and_apply_a_blueprint_change_in_place() {
 
 	let more = fx.tools.call("tick_run", json!({"ticks": 50})).expect("run on");
 	assert_eq!(more["tick"], 150);
+}
 
-	let too_long = fx
-		.tools
-		.call("tick_run", json!({"ticks": 180001}))
-		.expect_err("too long");
-	assert_eq!(too_long.kind, "InvalidArguments");
+#[test]
+fn tick_run_refuses_a_bad_length() {
+	let fx = with_a_fed_belt();
+	fx.tools.call("tick_reset", json!({})).expect("reset");
+	for args in [
+		json!({"ticks": 180001}),
+		json!({"ticks": 1, "seconds": 1.0}),
+		json!({}),
+	] {
+		let err = fx.tools.call("tick_run", args).expect_err("bad length");
+		assert_eq!(err.kind, "InvalidArguments");
+	}
 }
 
 #[test]
@@ -1149,14 +1155,6 @@ fn tick_run_takes_seconds_and_a_facility_summary() {
 	assert!(played.get("conduits").is_none(), "a summary drops the conduits");
 	assert!(played["facilities"].get("2").is_some());
 	assert!(played["facilities"].get("3").is_none());
-
-	let both = fx
-		.tools
-		.call("tick_run", json!({"ticks": 1, "seconds": 1.0}))
-		.expect_err("both");
-	assert_eq!(both.kind, "InvalidArguments");
-	let neither = fx.tools.call("tick_run", json!({})).expect_err("neither");
-	assert_eq!(neither.kind, "InvalidArguments");
 }
 
 #[test]

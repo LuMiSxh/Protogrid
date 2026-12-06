@@ -118,7 +118,7 @@ async fn a_failed_close_is_reported_after_a_clean_relay() {
 	};
 	let err = bridge(client, app).await.expect_err("close failed");
 	assert!(
-		matches!(&err, Error::Bridge(message) if message.contains("close refused")),
+		matches!(&err, Error::Bridge(message) if message == "close refused"),
 		"{err:?}"
 	);
 }

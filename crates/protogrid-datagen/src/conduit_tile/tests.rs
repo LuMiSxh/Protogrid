@@ -44,15 +44,17 @@ fn the_two_corners_share_their_body_and_differ_in_the_arrow() {
 
 #[test]
 fn all_six_conduit_tiles_are_generated() {
-	for name in [
-		"icon_belt_grid.png",
-		"icon_belt_corner_1.png",
-		"icon_belt_corner_2.png",
-		"icon_pipe_grid.png",
-		"icon_pipe_corner_1.png",
-		"icon_pipe_corner_2.png",
+	for (name, (x, y), expected) in [
+		("icon_belt_grid.png", (16, 64), Rgba([246, 232, 94, 255])),
+		("icon_belt_corner_1.png", (64, 0), Rgba([246, 232, 94, 255])),
+		("icon_belt_corner_2.png", (64, 0), Rgba([246, 232, 94, 255])),
+		("icon_pipe_grid.png", (16, 64), Rgba([59, 66, 70, 255])),
+		("icon_pipe_corner_1.png", (64, 0), Rgba([59, 66, 70, 255])),
+		("icon_pipe_corner_2.png", (64, 0), Rgba([59, 66, 70, 255])),
 	] {
-		assert!(named(name).is_some(), "{name}");
+		let tile = named(name).expect(name);
+		assert_eq!(tile.dimensions(), (128, 128), "{name}");
+		assert_eq!(tile.get_pixel(x, y), &expected, "{name}");
 	}
 	assert!(named("icon_other.png").is_none());
 }
