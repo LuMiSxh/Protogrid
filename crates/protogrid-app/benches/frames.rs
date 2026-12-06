@@ -250,6 +250,40 @@ fn box_select(rt: &mut Rt) -> Vec<Frame> {
 	frames
 }
 
+/// The window point at the centre of the element with `key`, as of the last frame.
+fn centre_of(rt: &Rt, key: &str) -> BenchResult<(f32, f32)> {
+	let [x, y, w, h] = rt
+		.elements()
+		.into_iter()
+		.find(|element| element.key.as_deref() == Some(key))
+		.ok_or_else(|| format!("no element keyed {key}"))?
+		.rect;
+	Ok((x + w / 2.0, y + h / 2.0))
+}
+
+fn click(rt: &mut Rt, key: &str) -> BenchResult<()> {
+	let (x, y) = centre_of(rt, key)?;
+	rt.pointer_move(x, y);
+	rt.frame(DT);
+	rt.button_down(x, y, PointerButton::Primary);
+	rt.frame(DT);
+	rt.button_up(x, y, PointerButton::Primary);
+	rt.frame(DT);
+	Ok(())
+}
+
+/// Hovers back and forth over the canvas, so every frame rebuilds the view with a right tab open.
+fn tab_hover(rt: &mut Rt, tab: &str) -> BenchResult<Vec<Frame>> {
+	click(rt, tab)?;
+	Ok(hover(rt))
+}
+
+/// Simulate mode on and ten game seconds stepped, so the Stats tab has samples to draw.
+fn simulate(rt: &mut Rt) -> BenchResult<()> {
+	click(rt, "simulate-toggle")?;
+	click(rt, "sim-10s")
+}
+
 fn time_ns(iterations: usize, mut f: impl FnMut(usize)) -> f64 {
 	let start = Instant::now();
 	(0..iterations).for_each(&mut f);
@@ -316,6 +350,11 @@ fn main() -> BenchResult<()> {
 		report("pinch zoom", &zoom(&mut rt));
 		report("wheel zoom (eased)", &wheel_zoom(&mut rt));
 	}
+	let mut rt = new_runtime()?;
+	simulate(&mut rt)?;
+	println!("-- right tabs open, simulation stepped");
+	report("hover, supply tab", &tab_hover(&mut rt, "tab-supply")?);
+	report("hover, stats tab", &tab_hover(&mut rt, "tab-stats")?);
 	println!();
 	picking(rt.state.editor().scene());
 	Ok(())
