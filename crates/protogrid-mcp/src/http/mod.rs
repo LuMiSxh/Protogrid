@@ -61,8 +61,10 @@ impl HttpHandle {
 	/// Stops accepting requests, ends all sessions and removes the instance file.
 	pub async fn shutdown(mut self) {
 		self.stop();
-		if let Some(task) = self.task.take() {
-			let _ = task.await;
+		if let Some(task) = self.task.take()
+			&& let Err(err) = task.await
+		{
+			eprintln!("protogrid-mcp: the server task ended abnormally: {err}");
 		}
 	}
 
@@ -135,10 +137,13 @@ pub async fn serve_http(shared: SharedSession, addr: SocketAddr) -> Result<HttpH
 
 	let shutdown = cancel.clone();
 	let task = tokio::spawn(async move {
-		// A failed serve loop has no caller to report to; clients just see the port close.
-		let _ = axum::serve(listener, app)
+		// A failed serve loop has no caller to return to; report it and let clients see the port close.
+		let served = axum::serve(listener, app)
 			.with_graceful_shutdown(async move { shutdown.cancelled().await })
 			.await;
+		if let Err(err) = served {
+			eprintln!("protogrid-mcp: the server stopped: {err}");
+		}
 	});
 
 	Ok(HttpHandle {

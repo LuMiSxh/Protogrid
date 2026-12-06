@@ -35,6 +35,7 @@ impl InstanceFile {
 		file.sync_all()?;
 		drop(file);
 		std::fs::rename(&tmp, path).inspect_err(|_| {
+			// The rename error is the one to report; a leftover temp file is overwritten next time.
 			let _ = std::fs::remove_file(&tmp);
 		})?;
 		Ok(())
@@ -47,7 +48,13 @@ impl InstanceFile {
 	/// Removes the file at `path` if it still describes this instance.
 	pub fn remove_at(&self, path: &Path) {
 		if Self::read_at(path).is_ok_and(|on_disk| on_disk == *self) {
-			let _ = std::fs::remove_file(path);
+			match std::fs::remove_file(path) {
+				Err(err) if err.kind() != std::io::ErrorKind::NotFound => {
+					eprintln!("protogrid-mcp: could not remove {}: {err}", path.display());
+				}
+				// Already gone is the goal.
+				_ => {}
+			}
 		}
 	}
 }

@@ -7,6 +7,12 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use protogrid_core::{JOURNAL_CAP, Outcome, Session};
 
+/// Locks `mutex` even after a holder panicked: every guarded value here changes in whole steps, so
+/// what a poisoned lock holds is still consistent.
+pub(crate) fn lock_unpoisoned<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+	mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// What an agent did to the session, for the UI's follow mode.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Change {
@@ -60,7 +66,7 @@ impl SharedSession {
 
 	/// A session call is atomic, so the state behind a poisoned lock is still consistent.
 	pub fn lock(&self) -> MutexGuard<'_, Session> {
-		self.session.lock().unwrap_or_else(PoisonError::into_inner)
+		lock_unpoisoned(&self.session)
 	}
 
 	/// Installs a whole new session, as opening a file does. Steps before it cannot be replayed, so the
@@ -68,7 +74,7 @@ impl SharedSession {
 	pub fn replace(&self, session: Session) {
 		let mut current = self.lock();
 		*current = session;
-		let mut history = self.history.lock().unwrap_or_else(PoisonError::into_inner);
+		let mut history = lock_unpoisoned(&self.history);
 		history.revision += 1;
 		history.recent.clear();
 	}
@@ -77,7 +83,7 @@ impl SharedSession {
 	/// lock, so revisions follow commit order.
 	pub(crate) fn record(&self, step: Step, change: Change) -> u64 {
 		let revision = {
-			let mut history = self.history.lock().unwrap_or_else(PoisonError::into_inner);
+			let mut history = lock_unpoisoned(&self.history);
 			history.revision += 1;
 			let revision = history.revision;
 			history.recent.push_back((revision, step));
@@ -96,7 +102,7 @@ impl SharedSession {
 	/// The current revision and the steps after `since`, or `None` when `since` is not a revision
 	/// this history still covers, so the caller must re-read the whole journal.
 	pub(crate) fn steps_since(&self, since: u64) -> (u64, Option<Vec<(u64, Step)>>) {
-		let history = self.history.lock().unwrap_or_else(PoisonError::into_inner);
+		let history = lock_unpoisoned(&self.history);
 		let covered = since <= history.revision
 			&& history
 				.recent
