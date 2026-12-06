@@ -53,8 +53,9 @@ use super::graph::{self, Graph, Role};
 use super::{Status, Supplies};
 use crate::Scenario;
 use crate::catalog::{Catalog, FormationKind, ItemId, Layer};
-use crate::geometry::{Placement, Tile};
+use crate::geometry::Tile;
 use crate::model::{Blueprint, Conduit, ConduitId, FacilityId, SheetId};
+use crate::topology::{EnvironmentCover, Topology};
 use machine::Machine;
 use pace::Pace;
 use track::{Segment, Track, tiles};
@@ -251,7 +252,7 @@ pub struct TickSim {
 	/// The tick each array area last converted at, by its top-left tile.
 	pulses: BTreeMap<Tile, u64>,
 	/// For each facility, the providers that cover it completely, by gas.
-	environments: BTreeMap<FacilityId, BTreeMap<ItemId, BTreeSet<FacilityId>>>,
+	environments: EnvironmentCover,
 	/// Each sheet's pool, keyed by sheet; the pools outlive every blueprint edit.
 	depots: BTreeMap<SheetId, DepotPool>,
 	/// The sheets whose depot flag lets external supply reach their pool.
@@ -529,59 +530,13 @@ fn resolve_supplies(catalog: &Catalog, supplies: &Supplies) -> BTreeMap<ItemId, 
 	rates
 }
 
-/// Which providers cover each facility completely, by gas.
-fn environment_map(
-	blueprint: &Blueprint,
-	catalog: &Catalog,
-) -> BTreeMap<FacilityId, BTreeMap<ItemId, BTreeSet<FacilityId>>> {
-	let mut map: BTreeMap<FacilityId, BTreeMap<ItemId, BTreeSet<FacilityId>>> = BTreeMap::new();
-	for sheet in blueprint.sheets().values() {
-		let placed: Vec<(FacilityId, Placement<'_>)> = sheet
-			.facilities
-			.iter()
-			.filter_map(|(&id, facility)| {
-				let def = catalog.building(&facility.building)?;
-				Some((
-					id,
-					Placement {
-						def,
-						at: facility.at,
-						rotation: facility.rotation,
-					},
-				))
-			})
-			.collect();
-		let providers: Vec<(
-			FacilityId,
-			crate::geometry::Rect,
-			&crate::catalog::EnvironmentSpec,
-		)> = placed
-			.iter()
-			.filter_map(|(id, placement)| {
-				Some((
-					*id,
-					placement.environment_area()?,
-					placement.def.environment.as_ref()?,
-				))
-			})
-			.collect();
-		for (facility, placement) in &placed {
-			let footprint = placement.footprint();
-			for (provider, area, spec) in &providers {
-				if !area.contains_rect(footprint) {
-					continue;
-				}
-				for gas in &spec.gases {
-					map.entry(*facility)
-						.or_default()
-						.entry(gas.clone())
-						.or_default()
-						.insert(*provider);
-				}
-			}
-		}
-	}
-	map
+/// Which providers cover each facility completely, by gas, across every sheet.
+fn environment_map(blueprint: &Blueprint, catalog: &Catalog) -> EnvironmentCover {
+	blueprint
+		.sheets()
+		.values()
+		.flat_map(|sheet| Topology::new(sheet, catalog).environment_cover())
+		.collect()
 }
 
 fn facility_tick(unit: &Unit, now: u64) -> FacilityTick {

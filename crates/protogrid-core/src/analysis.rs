@@ -184,41 +184,16 @@ fn missing_flows(
 
 /// Environment areas, the gases they provide and the facilities whose recipes need them.
 fn environment_warnings(sheet: &Sheet, catalog: &Catalog, touching: &BTreeSet<PortRef>) -> Vec<Warning> {
-	let placed: Vec<(FacilityId, Placement<'_>, Rect)> = sheet
-		.facilities
+	let topology = Topology::new(sheet, catalog);
+	let placed: Vec<(FacilityId, Placement<'_>)> = topology.placements().collect();
+	let providers: Vec<(FacilityId, Rect)> = placed
 		.iter()
-		.filter_map(|(&id, facility)| {
-			let def = catalog.building(&facility.building)?;
-			let placement = Placement {
-				def,
-				at: facility.at,
-				rotation: facility.rotation,
-			};
-			Some((id, placement, placement.footprint()))
-		})
+		.filter_map(|(id, placement)| Some((*id, placement.environment_area()?)))
 		.collect();
-	let providers: Vec<(
-		FacilityId,
-		Rect,
-		&crate::catalog::EnvironmentSpec,
-		Option<&ItemId>,
-	)> = placed
-		.iter()
-		.filter_map(|(id, placement, _)| {
-			Some((
-				*id,
-				placement.environment_area()?,
-				placement.def.environment.as_ref()?,
-				sheet
-					.facilities
-					.get(id)
-					.and_then(|facility| facility.settings.environment.as_ref()),
-			))
-		})
-		.collect();
+	let cover = topology.environment_cover();
 	let mut warnings = Vec::new();
-	for (index, (first, area, _, _)) in providers.iter().enumerate() {
-		for (second, other, _, _) in providers.iter().skip(index + 1) {
+	for (index, (first, area)) in providers.iter().enumerate() {
+		for (second, other) in providers.iter().skip(index + 1) {
 			if area.overlaps(*other) {
 				warnings.push(Warning::EnvironmentOverlap {
 					first: *first,
@@ -228,13 +203,13 @@ fn environment_warnings(sheet: &Sheet, catalog: &Catalog, touching: &BTreeSet<Po
 		}
 		let def = placed
 			.iter()
-			.find(|(id, ..)| id == first)
-			.map(|(_, placement, _)| placement.def);
+			.find(|(id, _)| id == first)
+			.map(|(_, placement)| placement.def);
 		if def.is_some_and(|def| !has_input_conduit(sheet, *first, def, touching)) {
 			warnings.push(Warning::EnvironmentUnfed { facility: *first });
 		}
 	}
-	for (facility, placement, footprint) in &placed {
+	for (facility, placement) in &placed {
 		let Some(def) = catalog.building(&placement.def.id) else {
 			continue;
 		};
@@ -253,11 +228,10 @@ fn environment_warnings(sheet: &Sheet, catalog: &Catalog, touching: &BTreeSet<Po
 			let Some(gas) = &recipe.required_environment else {
 				continue;
 			};
-			let covered = providers.iter().any(|(_, area, spec, chosen)| {
-				spec.accepts(gas)
-					&& chosen.is_none_or(|chosen| chosen == gas)
-					&& area.contains_rect(*footprint)
-			});
+			let covered = cover
+				.get(facility)
+				.and_then(|by_gas| by_gas.get(gas))
+				.is_some_and(|providers| !providers.is_empty());
 			if !covered {
 				warnings.push(Warning::OutsideEnvironment {
 					facility: *facility,
