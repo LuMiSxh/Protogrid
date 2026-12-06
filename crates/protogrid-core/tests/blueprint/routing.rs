@@ -701,3 +701,41 @@ fn auto_connect_refuses_a_waypoint_on_the_end_tile() {
 		})
 	);
 }
+
+#[test]
+fn auto_connect_detours_round_a_later_waypoint_instead_of_crossing_it() {
+	let mut session = new_session();
+	let a = place(&mut session, "crusher", 0, 0); // output outside (3, 0)
+	let bin = place(&mut session, "bin", 5, 1); // input outside (4, 1)
+
+	session
+		.call(
+			Origin::User,
+			auto_connect_op(out_port(a, 1), out_port(bin, 0), &[(3, 2), (3, 1)], None),
+		)
+		.expect("auto connect via two waypoints");
+
+	let conduit = session
+		.blueprint()
+		.sheet(SHEET)
+		.expect("sheet")
+		.conduits
+		.values()
+		.next();
+	assert_eq!(
+		conduit.expect("conduit").path,
+		path(&[
+			(3, 0),
+			(4, 0),
+			(5, 0),
+			(6, 0),
+			(6, 1),
+			(6, 2),
+			(5, 2),
+			(4, 2),
+			(3, 2),
+			(3, 1),
+			(4, 1),
+		])
+	);
+}

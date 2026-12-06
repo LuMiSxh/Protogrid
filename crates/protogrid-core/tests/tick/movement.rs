@@ -2,6 +2,8 @@
 
 use super::*;
 
+use protogrid_core::TilePath;
+use protogrid_core::catalog::Layer;
 use protogrid_core::sim::{Status, TickState};
 
 fn positions(state: &TickState, conduit: ConduitId) -> Vec<f64> {
@@ -103,4 +105,45 @@ fn a_pipe_carries_a_hundred_and_twenty_a_minute() {
 	let pipe = rig.conduit_to(tank, 0);
 	let rates = rig.measured(&[(pump, "item_liquid_acid", 200.0)]);
 	assert_rate(&rates, pipe, "item_liquid_acid", 120.0);
+}
+
+#[test]
+fn a_belt_from_an_output_reaches_its_loader_and_not_the_bridge_it_touches() {
+	let mut rig = Rig::new();
+	let spawner = rig.place_at("protogrid_spawner", (0, 0));
+	rig.place_at("log_connector", (1, 0));
+	let loader = rig.place_at("loader_1", (4, 1));
+	rig.session
+		.call(
+			Origin::User,
+			Op::Connect {
+				layer: Layer::Belt,
+				from: PortRef {
+					facility: spawner,
+					port: UNLOADER_OUT,
+				},
+				to: PortRef {
+					facility: loader,
+					port: LOADER_IN,
+				},
+				path: TilePath::new(vec![
+					Tile::new(1, 0),
+					Tile::new(2, 0),
+					Tile::new(3, 0),
+					Tile::new(4, 0),
+					Tile::new(5, 0),
+				])
+				.expect("path"),
+			},
+		)
+		.expect("belt from the spawner to the loader");
+
+	let mut sim = rig.ticks(&[(spawner, POWDER, 30.0)]);
+	sim.run(600);
+	assert_eq!(
+		sim.state().facilities[&loader]
+			.stored
+			.get(&ItemId(POWDER.to_owned())),
+		Some(&1)
+	);
 }

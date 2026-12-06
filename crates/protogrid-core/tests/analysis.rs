@@ -451,3 +451,48 @@ fn only_belts_and_buildings_outside_the_aic_area_are_flagged() {
 		]
 	);
 }
+
+fn aic_sheet() -> Session {
+	let mut session = Session::new(Arc::new(Catalog::bundled().expect("bundled catalog")));
+	let op = Op::AddSheet {
+		name: "main".to_owned(),
+		w: 20,
+		h: 20,
+		margin: Some(5),
+	};
+	session.call(Origin::User, op).expect("add sheet");
+	session
+}
+
+fn outside_aic(session: &Session) -> Vec<Warning> {
+	review(session)
+		.warnings
+		.into_iter()
+		.filter(|warning| {
+			matches!(
+				warning,
+				Warning::ConduitOutsideAic { .. } | Warning::FacilityOutsideAic { .. }
+			)
+		})
+		.collect()
+}
+
+#[test]
+fn a_pump_outside_the_aic_area_is_flagged_though_its_ports_are_all_pipes() {
+	let mut session = aic_sheet();
+	let pump = place(&mut session, "pump_1", 17, 10, None);
+	assert_eq!(
+		outside_aic(&session),
+		[Warning::FacilityOutsideAic { facility: pump }]
+	);
+}
+
+#[test]
+fn a_belt_splitter_outside_the_aic_area_is_flagged_though_it_is_a_conduit_unit() {
+	let mut session = aic_sheet();
+	let splitter = place(&mut session, "log_splitter", 17, 10, None);
+	assert_eq!(
+		outside_aic(&session),
+		[Warning::FacilityOutsideAic { facility: splitter }]
+	);
+}
