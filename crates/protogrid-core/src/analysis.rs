@@ -4,7 +4,7 @@
 //! Warnings are advice and never block an edit. Item flow on belts is not modelled, so a feed is
 //! flagged only when its recipe takes no item of the conduit's kind at all.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use serde::Serialize;
 
@@ -315,60 +315,34 @@ fn direct_contact_warnings(sheet: &Sheet, catalog: &Catalog) -> Vec<Warning> {
 /// The direct contacts validation rejects: two production ports meet with no belt or pipe between them,
 /// and at least one side has no other port of that flow and layer whose outside tile it could use.
 pub fn invalid_direct_contacts(sheet: &Sheet, catalog: &Catalog) -> Vec<(PortRef, PortRef)> {
-	let mut occupied: HashMap<Tile, FacilityId> = HashMap::new();
-	for (&id, placed) in &sheet.facilities {
-		let Some(def) = catalog.building(&placed.building) else {
-			continue;
-		};
-		if def.joins_directly() {
-			continue;
-		}
-		let placement = Placement {
-			def,
-			at: placed.at,
-			rotation: placed.rotation,
-		};
-		for tile in placement.footprint().tiles() {
-			occupied.entry(tile).or_insert(id);
-		}
-	}
+	let topology = Topology::new(sheet, catalog);
+	let occupied: HashSet<Tile> = topology
+		.placements()
+		.filter(|(_, placement)| !placement.def.joins_directly())
+		.flat_map(|(_, placement)| placement.footprint().tiles())
+		.collect();
 	let production = |port: PortRef| {
-		sheet
-			.facilities
-			.get(&port.facility)
-			.and_then(|facility| catalog.building(&facility.building))
-			.is_some_and(|def| !def.joins_directly())
+		topology
+			.placement(port.facility)
+			.is_some_and(|placement| !placement.def.joins_directly())
 	};
-	Topology::new(sheet, catalog)
+	topology
 		.touching_links()
 		.into_iter()
 		.filter(|(output, input)| {
 			production(*output)
 				&& production(*input)
-				&& (!has_spare_port(sheet, catalog, *output, &occupied)
-					|| !has_spare_port(sheet, catalog, *input, &occupied))
+				&& (!has_spare_port(sheet, &topology, *output, &occupied)
+					|| !has_spare_port(sheet, &topology, *input, &occupied))
 		})
 		.collect()
 }
 
 /// Whether `port` can still hand its item on: another port of the same flow and layer opens onto a
 /// sheet tile that no production body covers, so a belt, pipe or support unit can use it.
-fn has_spare_port(
-	sheet: &Sheet,
-	catalog: &Catalog,
-	port: PortRef,
-	occupied: &HashMap<Tile, FacilityId>,
-) -> bool {
-	let Some(placed) = sheet.facilities.get(&port.facility) else {
+fn has_spare_port(sheet: &Sheet, topology: &Topology, port: PortRef, occupied: &HashSet<Tile>) -> bool {
+	let Some(placement) = topology.placement(port.facility) else {
 		return false;
-	};
-	let Some(def) = catalog.building(&placed.building) else {
-		return false;
-	};
-	let placement = Placement {
-		def,
-		at: placed.at,
-		rotation: placed.rotation,
 	};
 	let Some(contacted) = placement.port(port.port) else {
 		return false;
@@ -377,7 +351,7 @@ fn has_spare_port(
 		other.flow == contacted.flow
 			&& other.layer == contacted.layer
 			&& sheet.contains(other.outside())
-			&& !occupied.contains_key(&other.outside())
+			&& !occupied.contains(&other.outside())
 	})
 }
 

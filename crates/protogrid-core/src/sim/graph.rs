@@ -7,9 +7,9 @@ use crate::calc::{Rates, facility_rate};
 use crate::catalog::{
 	BuildingDef, Catalog, Depot, EnvironmentSpec, Flow, ItemId, ItemKind, Layer, Logistics, PortDef, Storage,
 };
-use crate::geometry::{Placement, PortPlacement, Tile};
 use crate::model::{ConduitId, Facility, FacilityId, PortRef, Sheet, SheetId, StorageMode};
 use crate::power::power_report;
+use crate::topology::Topology;
 use crate::{Blueprint, Scenario};
 
 /// An item a facility takes or makes per minute, with the layer that carries it.
@@ -412,7 +412,7 @@ fn sheet_wires(sheet: &Sheet, catalog: &Catalog) -> (Vec<Wire>, Vec<(FacilityId,
 	// A direct touch is a wire too, so an underground outlet touching a port still passes its lane on.
 	let conduit_wires: Vec<Wire> = wires.iter().flatten().cloned().collect();
 	wires.extend(
-		touching_wires(sheet, catalog, &conduit_wires)
+		touching_wires(&Topology::new(sheet, catalog), &conduit_wires)
 			.into_iter()
 			.map(Some),
 	);
@@ -467,42 +467,32 @@ fn sheet_wires(sheet: &Sheet, catalog: &Catalog) -> (Vec<Wire>, Vec<(FacilityId,
 }
 
 /// Wires between an unused output and an unused input that face each other across no conduit.
-fn touching_wires(sheet: &Sheet, catalog: &Catalog, wires: &[Wire]) -> Vec<Wire> {
+fn touching_wires(topology: &Topology, wires: &[Wire]) -> Vec<Wire> {
 	let used: BTreeSet<PortRef> = wires
 		.iter()
 		.flat_map(|wire| wire.from.into_iter().chain(wire.to))
 		.collect();
-	let mut inputs: HashMap<Tile, Vec<(PortRef, PortPlacement)>> = HashMap::new();
-	let mut outputs = Vec::new();
-	for (&facility, placed) in &sheet.facilities {
-		let Some(def) = catalog.building(&placed.building) else {
+	let mut touching: Vec<Wire> = Vec::new();
+	for (from, to) in topology.touching_links() {
+		// The links are sorted, so an output's links are adjacent and only the first one wires.
+		if used.contains(&from)
+			|| used.contains(&to)
+			|| touching.last().is_some_and(|wire| wire.from == Some(from))
+		{
+			continue;
+		}
+		let Some(out) = topology
+			.placement(from.facility)
+			.and_then(|placement| placement.port(from.port))
+		else {
 			continue;
 		};
-		let placement = Placement {
-			def,
-			at: placed.at,
-			rotation: placed.rotation,
-		};
-		for (port, at) in placement.ports().enumerate() {
-			let port = PortRef { facility, port };
-			match at.flow {
-				_ if used.contains(&port) => {}
-				Flow::Input => inputs.entry(at.tile).or_default().push((port, at)),
-				Flow::Output => outputs.push((port, at)),
-			}
-		}
+		touching.push(Wire {
+			from: Some(from),
+			to: Some(to),
+			layer: out.layer,
+			conduits: Vec::new(),
+		});
 	}
-	outputs
-		.into_iter()
-		.filter_map(|(from, out)| {
-			let facing = inputs.get(&out.outside())?;
-			let (to, _) = facing.iter().find(|(_, input)| out.faces(input))?;
-			Some(Wire {
-				from: Some(from),
-				to: Some(*to),
-				layer: out.layer,
-				conduits: Vec::new(),
-			})
-		})
-		.collect()
+	touching
 }

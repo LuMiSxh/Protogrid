@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: MPL-2.0
 //! Per-sheet index of where every port stands, built on demand from a sheet and its catalog.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use crate::catalog::{Catalog, Flow};
 use crate::geometry::{Placement, PortPlacement, Tile};
-use crate::model::{PortRef, Sheet};
+use crate::model::{FacilityId, PortRef, Sheet};
 
-/// The ports of one sheet by tile, a snapshot that is rebuilt after an edit.
-pub struct Topology {
+/// The placed facilities and ports of one sheet, a snapshot that is rebuilt after an edit.
+pub struct Topology<'a> {
+	placements: BTreeMap<FacilityId, Placement<'a>>,
 	ports: HashMap<Tile, Vec<(PortRef, PortPlacement)>>,
 }
 
-impl Topology {
+impl<'a> Topology<'a> {
 	/// Indexes the ports of every facility on `sheet` whose building `catalog` knows.
-	pub fn new(sheet: &Sheet, catalog: &Catalog) -> Self {
+	pub fn new(sheet: &Sheet, catalog: &'a Catalog) -> Self {
+		let mut placements = BTreeMap::new();
 		let mut ports: HashMap<Tile, Vec<(PortRef, PortPlacement)>> = HashMap::new();
 		for (&facility, placed) in &sheet.facilities {
 			let Some(def) = catalog.building(&placed.building) else {
@@ -31,8 +33,21 @@ impl Topology {
 					.or_default()
 					.push((PortRef { facility, port }, at));
 			}
+			placements.insert(facility, placement);
 		}
-		Self { ports }
+		Self { placements, ports }
+	}
+
+	/// Where `facility` stands, or `None` when it is not on the sheet or its building is unknown.
+	pub fn placement(&self, facility: FacilityId) -> Option<Placement<'a>> {
+		self.placements.get(&facility).copied()
+	}
+
+	/// Every indexed facility with its placement, by id.
+	pub fn placements(&self) -> impl Iterator<Item = (FacilityId, Placement<'a>)> {
+		self.placements
+			.iter()
+			.map(|(&facility, &placement)| (facility, placement))
 	}
 
 	/// The ports that stand on `tile`.
