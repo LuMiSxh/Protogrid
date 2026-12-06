@@ -462,6 +462,23 @@ fn update_comment_replaces_its_text_and_keeps_its_place() {
 }
 
 #[test]
+fn a_batch_can_refer_to_a_comment_its_earlier_op_added() {
+	let fx = fixture();
+	let batch = json!({"ops": [
+		{"op": "add_sheet", "name": "main", "w": 20, "h": 20},
+		{"op": "add_comment", "sheet": 1, "at": {"x": 2, "y": 3}, "text": "old", "ref": "note"},
+		{"op": "update_comment", "comment": "note", "text": "new"},
+	]});
+	let applied = fx.tools.call("apply_ops", batch).expect("apply");
+	assert_eq!(applied["created"]["comments"], json!([2]));
+	assert_eq!(applied["refs"], json!({"note": 2}));
+	assert_eq!(
+		sheets_of(&fx.tools)["1"]["comments"]["2"],
+		json!({"at": {"x": 2, "y": 3}, "text": "new"})
+	);
+}
+
+#[test]
 fn move_comment_changes_only_its_place() {
 	let fx = with_one_facility();
 	let comment = json!({"ops": [{"op": "add_comment", "sheet": 1, "at": {"x": 2, "y": 3}, "text": "note"}]});
@@ -1357,6 +1374,24 @@ fn a_summary_adds_a_compact_summary_per_sheet() {
 				"statuses": {"unpowered": 1},
 				"stock": {"item_copper_ore": 500, "item_iron_ore": 500, "item_originium_ore": 500, "item_quartz_sand": 500, "item_iron_powder": 8},
 			},
+		})
+	);
+}
+
+#[test]
+fn a_summary_counts_statuses_by_name_and_keeps_only_whole_stock() {
+	let fx = with_a_second_sheet();
+	fx.tools.call("tick_reset", json!({})).expect("reset");
+	// At tick 500 a facility on sheet 1 is starved (a status with fields); its iron powder is under one.
+	let played = fx
+		.tools
+		.call("tick_run", json!({"ticks": 500, "summary_only": true}))
+		.expect("run");
+	assert_eq!(
+		played["sheets"]["1"],
+		json!({
+			"statuses": {"idle": 2, "running": 1, "starved": 1},
+			"stock": {"item_copper_ore": 166, "item_iron_ore": 166, "item_originium_ore": 166, "item_quartz_sand": 166},
 		})
 	);
 }
