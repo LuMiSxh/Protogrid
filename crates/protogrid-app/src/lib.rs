@@ -7,10 +7,12 @@ pub mod area;
 pub mod camera;
 pub mod comments;
 pub mod editor;
+pub mod export;
 pub mod flash;
 pub mod input;
 pub mod keymap;
 pub mod layers;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod mcp;
 pub mod palette;
 pub mod persist;
@@ -34,3 +36,5 @@ pub mod ticks;
 pub mod toolbar;
 pub mod topbar;
 pub mod ui;
+#[cfg(target_arch = "wasm32")]
+pub mod web;

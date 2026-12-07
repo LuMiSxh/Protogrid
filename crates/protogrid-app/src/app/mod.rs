@@ -27,6 +27,8 @@ use crate::camera::WORLD;
 use crate::editor::{CommentTarget, Editor, Pointer, bundled_session};
 use crate::flash::Flash;
 use crate::input::{Button, Command, Effect, Event, Key, Mods, Panel};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::mcp;
 use crate::persist::{self, Autosaver, Filing};
 use crate::recent::{self, Recent};
 use crate::share::{self, Dialog};
@@ -35,7 +37,7 @@ use crate::sprites::Sprites;
 use crate::ticks::TickRun;
 use crate::ui::{self, colors};
 use crate::{
-	area, comments, layers, mcp, palette, recipes, review, settings, shell, sim_controls, stats, toolbar,
+	area, comments, export, layers, palette, recipes, review, settings, shell, sim_controls, stats, toolbar,
 	topbar,
 };
 
@@ -90,10 +92,15 @@ impl Notice {
 		Self::new(NoticeLevel::Error, message)
 	}
 
-	fn with_hint(mut self, hint: impl Into<String>) -> Self {
+	pub(crate) fn with_hint(mut self, hint: impl Into<String>) -> Self {
 		self.hint = Some(hint.into());
 		self
 	}
+}
+
+/// A notice about a command that failed, for the status bar.
+pub(crate) fn notice_error(message: impl Into<String>) -> Notice {
+	Notice::error(message)
 }
 
 /// What the status bar shows: an edit rejection takes precedence over a file notice.
@@ -166,6 +173,7 @@ pub struct State {
 	/// Filled by [`setup`]; the session's wake callback reads it from any thread.
 	waker: Arc<OnceLock<Waker>>,
 	/// Held for its drop, which stops the server; `None` when it could not start.
+	#[cfg(not(target_arch = "wasm32"))]
 	mcp: Option<mcp::Server>,
 	/// The file behind the blueprint: its path, and whether the session differs from what was saved.
 	file: Filing,
@@ -181,12 +189,16 @@ pub struct State {
 	/// The title the view was last built with, so a change to it rebuilds the view.
 	shown_title: String,
 	/// What the last file command could not do, until the next one that works.
-	notice: Option<Notice>,
+	pub(crate) notice: Option<Notice>,
 	/// The sheet whose tab is being renamed, and the field holding its new name.
 	pub(crate) renaming: Option<SheetId>,
 	pub(crate) sheet_name: TextEdit,
 	/// The share or import dialog open over the editor.
 	pub(crate) dialog: Option<Dialog>,
+	/// The export dialog's options while it is open.
+	pub(crate) export: Option<export::Options>,
+	/// The export capture in flight: the framed sheet is on screen until it is saved or cancelled.
+	pub(crate) exporting: Option<export::Run>,
 	/// The share code the import dialog holds.
 	pub(crate) code: TextEdit,
 	/// The sheet area dialog's draft, while it is open.
@@ -297,6 +309,8 @@ impl State {
 			renaming: None,
 			sheet_name: TextEdit::new(""),
 			dialog: None,
+			export: None,
+			exporting: None,
 			code: TextEdit::new(""),
 			area: None,
 			area_width: TextEdit::new(""),
@@ -316,6 +330,7 @@ impl State {
 			item_query: TextEdit::new(""),
 			changes,
 			waker: Arc::default(),
+			#[cfg(not(target_arch = "wasm32"))]
 			mcp: None,
 		}
 	}
@@ -347,7 +362,7 @@ impl State {
 	}
 
 	/// Points the world's live bindings at the editor's camera.
-	fn show_camera(&self) {
+	pub(crate) fn show_camera(&self) {
 		let camera = self.editor.camera();
 		self.pan_live.set(camera.pan);
 		self.scale_live.set(camera.scale);
@@ -470,6 +485,9 @@ impl State {
 	}
 
 	fn drag(&mut self, d: &Drag, tx: &mut Tx) {
+		if self.exporting.is_some() {
+			return;
+		}
 		let at = [d.x, d.y];
 		// A right-click pins the run being drawn; its release must not end the left-button drag.
 		if tx.button() == PointerButton::Secondary && d.phase == Phase::Up && self.editor.drawing() {
@@ -543,7 +561,7 @@ impl State {
 	/// Ctrl or Cmd + wheel and a notched wheel zoom; a precise (trackpad) wheel pans. Over an overlay it
 	/// declines, so a list in it scrolls.
 	fn wheel(&mut self, e: WheelEvent, tx: &mut Tx) -> bool {
-		if !self.over_canvas() {
+		if self.exporting.is_some() || !self.over_canvas() {
 			return false;
 		}
 		let event = Event::Wheel {
@@ -557,7 +575,7 @@ impl State {
 	}
 
 	fn magnify(&mut self, e: MagnifyEvent, tx: &mut Tx) -> bool {
-		if !self.over_canvas() {
+		if self.exporting.is_some() || !self.over_canvas() {
 			return false;
 		}
 		self.feed(
@@ -591,6 +609,12 @@ impl State {
 	}
 
 	fn key(&mut self, ev: &KeyEvent, down: bool, tx: &mut Tx) -> bool {
+		if self.exporting.is_some() {
+			if down && matches!(ev.key, RuneKey::Escape) {
+				self.end_export();
+			}
+			return true;
+		}
 		if self.settings.open {
 			if down && self.capture_key(ev) {
 				return true;
@@ -688,9 +712,12 @@ pub(crate) fn tile_text(tile: Option<Tile>) -> String {
 pub fn setup(s: &mut State, waker: Waker) {
 	// Setup runs once, so the cell is empty.
 	let _ = s.waker.set(waker);
-	s.mcp = mcp::Server::start(s.editor.shared().clone())
-		.inspect_err(|error| eprintln!("protogrid: MCP server not started: {error}"))
-		.ok();
+	#[cfg(not(target_arch = "wasm32"))]
+	{
+		s.mcp = mcp::Server::start(s.editor.shared().clone())
+			.inspect_err(|error| eprintln!("protogrid: MCP server not started: {error}"))
+			.ok();
+	}
 }
 
 /// Rune's per-frame hook: a wake from an agent edit lands here, and so does a change that needs
@@ -701,6 +728,8 @@ pub fn poll(s: &mut State, seconds: f64, tx: &mut Tx) -> bool {
 	let agents = s.follow_agents();
 	// Only the Sheet tab reads the report, so the heavy analysis waits until it opens.
 	let review = s.shell.is_open(Panel::Sheet) && s.review.refresh(&s.editor);
+	// The capture waits until the editor's chrome has faded out of the export frame.
+	let export = s.advance_export(seconds, tx);
 	// The cache tracks the run even while the Stats tab is closed, but only a visible Stats tab
 	// needs a view commit for a new sample.
 	let stats = match s.editor.ticks() {
@@ -708,11 +737,17 @@ pub fn poll(s: &mut State, seconds: f64, tx: &mut Tx) -> bool {
 		None => false,
 	};
 	let file = s.sync_file();
-	zoom || animated || agents || review || stats || file
+	zoom || animated || agents || review || stats || file || export
 }
 
 /// The app-wide key hook, for the keys that arrive while nothing has focus.
 pub fn global_key(s: &mut State, ev: &KeyEvent, tx: &mut Tx) -> bool {
+	if s.exporting.is_some() {
+		if matches!(ev.key, RuneKey::Escape) {
+			s.end_export();
+		}
+		return true;
+	}
 	if s.settings.open {
 		if s.capture_key(ev) {
 			return true;
@@ -793,13 +828,36 @@ pub(crate) fn key_of(ev: &KeyEvent) -> Option<(Key, Mods)> {
 	}
 }
 
+/// The app the desktop binary and the browser entrypoint both run.
+pub fn application() -> rune::App<State> {
+	let app = rune::App::new(rune::AppSpec {
+		on_key: Some(global_key),
+		setup: Some(setup),
+		poll: Some(poll),
+		// The config dir is resolved here, at the edge; State takes it as an input.
+		..rune::AppSpec::new(
+			"Protogrid",
+			WINDOW,
+			|| State::new(settings::dir().as_deref()),
+			view,
+		)
+	})
+	.on_close_request(close_request)
+	.on_quit_request(quit_request);
+	// Rune's web WebGPU frame pass rejects Metal's BGRA8 canvas against its RGBA8 pipeline in this
+	// rev, which draws a black page; the 2D CPU canvas renders the editor correctly until the
+	// upstream fix lands.
+	#[cfg(target_arch = "wasm32")]
+	let app = app.cpu_first(rune::CpuFirst::Only);
+	app
+}
+
 pub fn view(s: &State, _: &mut Cx<State>) -> El {
-	let root = el()
-		.key("root")
-		.w_full()
-		.h_full()
-		.fill(colors().bg)
-		.child(sheet(s));
+	let canvas = sheet(s);
+	if s.exporting.is_some() {
+		return export::frame(s, canvas);
+	}
+	let root = el().key("root").w_full().h_full().fill(colors().bg).child(canvas);
 	let root = root.children(sim_controls::view(s));
 	let root = root.children(shell::view(s));
 	let root = root.children(hover_card(s));
@@ -807,6 +865,7 @@ pub fn view(s: &State, _: &mut Cx<State>) -> El {
 		.child(recipes::pins(s))
 		.child(share::dialog(s))
 		.child(area::dialog(s))
+		.child(export::dialog(s))
 		.child(settings::view(s))
 }
 
@@ -879,23 +938,12 @@ fn sheet(s: &State) -> El {
 		.origin(0.0, 0.0)
 		.live_scale(&s.scale_live)
 		.live_offset(&s.pan_live);
-	let world = layers::stack(
-		editor.scene(),
-		&s.sprites,
-		revision,
-		layers::small_tiles(camera.scale),
-		editor.ticks().map(|run| run.state()),
-		|overlay| editor.shows(overlay),
-	)
-	.into_iter()
-	.fold(base, |world, layer| world.child(layer))
-	.children(layers::port_arrows(editor, &s.sprites))
-	.children(editor.ticks().map(|run| {
+	let tint = editor.ticks().filter(|_| s.exporting.is_none()).map(|run| {
 		layers::tick_tint(editor.scene(), &s.sprites, run.state(), |overlay| {
 			editor.shows(overlay)
 		})
-	}))
-	.children(editor.ticks().map(|run| {
+	});
+	let flow = editor.ticks().filter(|_| s.exporting.is_none()).map(|run| {
 		layers::tick_flow(
 			editor.scene(),
 			run.state(),
@@ -903,22 +951,54 @@ fn sheet(s: &State) -> El {
 			&s.sprites,
 			|overlay| editor.shows(overlay),
 		)
-	}))
+	});
+	let overlay = s.exporting.is_none().then(|| layers::overlay(editor, &s.sprites));
+	let flash = if s.exporting.is_some() {
+		None
+	} else {
+		layers::flash(editor.scene(), &s.flash)
+	};
+	let input = if s.exporting.is_some() {
+		None
+	} else {
+		comments::input(s)
+	};
+	let world = layers::stack(
+		editor.scene(),
+		&s.sprites,
+		revision,
+		layers::small_tiles(camera.scale),
+		if s.exporting.is_some() {
+			None
+		} else {
+			editor.ticks().map(|run| run.state())
+		},
+		|overlay| editor.shows(overlay),
+	)
+	.into_iter()
+	.fold(base, |world, layer| world.child(layer))
+	.children(layers::port_arrows(editor, &s.sprites))
+	.children(tint)
+	.children(flow)
 	.child(layers::notes(editor.scene(), comments::editing(editor)))
-	.child(layers::overlay(editor, &s.sprites))
-	.children(layers::flash(editor.scene(), &s.flash))
-	.children(comments::input(s));
-	let world = match toolbar::toolbar(editor) {
-		Some(bar) => world.child(toolbar::view(
-			&bar,
-			editor.catalog(),
-			&s.sprites,
-			camera,
-			s.expanded,
-			&s.item_query,
-			topbar::HEIGHT,
-		)),
-		None => world,
+	.children(overlay)
+	.children(flash)
+	.children(input);
+	let world = if s.exporting.is_some() {
+		world
+	} else {
+		match toolbar::toolbar(editor) {
+			Some(bar) => world.child(toolbar::view(
+				&bar,
+				editor.catalog(),
+				&s.sprites,
+				camera,
+				s.expanded,
+				&s.item_query,
+				topbar::HEIGHT,
+			)),
+			None => world,
+		}
 	};
 	el().key(PANE)
 		.role("group")

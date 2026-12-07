@@ -11,6 +11,37 @@ default:
 run *args='':
     cargo run -p protogrid-app -- {{ args }}
 
+# Build the browser app into target/web; needs the wasm target and the pinned wasm-bindgen CLI.
+[group('Development')]
+web *args='':
+    #!/usr/bin/env bash
+    set -euo pipefail
+    rev=$(sed -n 's/.*rev = "\([0-9a-f]*\)".*/\1/p' Cargo.toml | head -1)
+    short=${rev:0:7}
+    script=$(ls -d "$HOME"/.cargo/git/checkouts/rune-*/"$short"*/scripts/web-build.sh 2>/dev/null | head -1)
+    if [ -z "$script" ]; then
+        clone="${RUNES_DIR:-target/rune}"
+        if [ ! -d "$clone/.git" ]; then
+            git clone --filter=blob:none https://github.com/anomalyco/rune "$clone"
+        fi
+        git -C "$clone" fetch --depth 1 origin "$rev"
+        git -C "$clone" checkout --detach FETCH_HEAD
+        script="$PWD/$clone/scripts/web-build.sh"
+    fi
+    mkdir -p target/web
+    cp web/index.html target/web/index.html
+    "$script" protogrid-app --out target/web {{ args }}
+
+# Serve the last browser build at http://localhost:8000.
+[group('Development')]
+web-serve:
+    python3 -m http.server 8000 -d target/web
+
+# Check the browser app without producing a wasm bundle.
+[group('Development')]
+web-check:
+    cargo check -p protogrid-app --target wasm32-unknown-unknown
+
 # Regenerate data/catalog.json from the pinned AKEData tables.
 [group('Development')]
 datagen:

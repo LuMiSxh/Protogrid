@@ -93,6 +93,19 @@ fn text_of(rt: &Runtime<State>, key: &str) -> Option<String> {
 }
 
 #[test]
+fn the_export_button_opens_its_dialog_and_escape_closes_it() {
+	let mut rt = plain_runtime();
+	let [x, y, w, h] = rect_of(&rt, "export-open");
+	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+	assert!(has_element(&rt, "export-dialog"));
+	assert!(has_element(&rt, "export-stats"));
+	assert!(has_element(&rt, "export-save"));
+
+	plain_key(&mut rt, Key::Escape);
+	assert!(!has_element(&rt, "export-dialog"));
+}
+
+#[test]
 fn the_region_select_retargets_the_area_select_and_a_preset_fills_the_size() {
 	let mut rt = plain_runtime();
 	let [x, y, w, h] = rect_of(&rt, "sheet-area");

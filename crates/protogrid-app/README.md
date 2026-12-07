@@ -74,6 +74,14 @@ neutral while open, green over a port that accepts the link, red when it is refu
 on a port to connect (one undo step); Esc or releasing elsewhere cancels. Dragging from an input
 port works too: the link is stored output to input.
 
+## Export
+
+**Export** in the top bar frames everything on the current sheet, fades the editor chrome out, and
+saves a PNG. **Include statistics** adds a column with what the sheet needs and makes per minute,
+each flow's total over an hour (the per-minute rate times 60), power draw, facility count and area.
+The rates are steady-state estimates: belt fill and machine warm-up are not included. Esc during the
+framed view cancels the export.
+
 ## MCP
 
 While the app runs, it serves its live session to MCP agents on a free loopback port (bearer token

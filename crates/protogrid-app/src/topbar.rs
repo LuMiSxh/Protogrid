@@ -41,10 +41,24 @@ pub fn view(s: &State) -> El {
 		.child(ui::spacer())
 		.child(simulate(s))
 		.child(el().w(1.0).h(16.0).fill(colors().line))
-		.child(ui::button("open-menu", "Open").on_press_tx(|s: &mut State, tx: &mut Tx| s.open_menu(tx)))
+		.children(open(s))
 		.child(ui::button("share-open", "Share").on_press(|s: &mut State| s.open_share()))
+		.child(ui::button("export-open", "Export").on_press(|s: &mut State| s.open_export()))
 		.child(ui::button("import-open", "Import").on_press(|s: &mut State| s.open_import()))
-		.child(agent(s))
+		.children(agent(s))
+}
+
+/// The Open button, which the browser build leaves out: a tab has no files to open.
+fn open(s: &State) -> Option<El> {
+	let _ = s;
+	#[cfg(target_arch = "wasm32")]
+	{
+		None
+	}
+	#[cfg(not(target_arch = "wasm32"))]
+	{
+		Some(ui::button("open-menu", "Open").on_press_tx(|s: &mut State, tx: &mut Tx| s.open_menu(tx)))
+	}
 }
 
 /// The undo and redo buttons: dim and inert while the history has nothing for them.
@@ -85,7 +99,21 @@ fn simulate(s: &State) -> El {
 /// The agent line, the app's signature: a small instrument lamp and its state, pressed to switch
 /// follow mode. The lamp is red while the MCP server an agent connects to is not running, snow-white
 /// while one is connected, and the accent while the camera follows the agent's edits.
-fn agent(s: &State) -> El {
+/// The agent line; the browser build has no MCP server to show.
+fn agent(s: &State) -> Option<El> {
+	#[cfg(target_arch = "wasm32")]
+	{
+		let _ = s;
+		None
+	}
+	#[cfg(not(target_arch = "wasm32"))]
+	{
+		Some(agent_card(s))
+	}
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn agent_card(s: &State) -> El {
 	let c = colors();
 	let (lamp, caption) = match (s.agent_server(), s.editor.following()) {
 		(true, true) => (c.accent, "Follow"),

@@ -43,6 +43,11 @@ impl Tiles {
 	pub fn corner(&self, turn: Turn) -> &Pixels {
 		self.corners[turn as usize].pixels()
 	}
+
+	/// Whether every tile of this set has decoded, so a screenshot draws the real art.
+	fn ready(&self) -> bool {
+		self.straight.size().is_some() && self.corners.iter().all(|image| image.size().is_some())
+	}
 }
 
 pub struct Sprites {
@@ -193,6 +198,32 @@ impl Sprites {
 	/// The icon of an item, if the game has one.
 	pub fn item_icon(&self, id: &str) -> Option<&Pixels> {
 		self.item_icons.get(id).map(|image| image.pixels())
+	}
+
+	/// Whether every sprite has decoded. An export waits for this so the image never catches a
+	/// half-loaded set; the callback that wakes the app as each image lands brings the next check.
+	pub fn ready(&self) -> bool {
+		self.buildings.values().all(|image| image.size().is_some())
+			&& self.glyphs.values().all(|image| image.size().is_some())
+			&& self.building_icons.values().all(|image| image.size().is_some())
+			&& self.item_icons.values().all(|image| image.size().is_some())
+			&& self.status.values().all(|image| image.size().is_some())
+			&& [
+				&self.swap_mark,
+				&self.belt_port_in,
+				&self.belt_port_out,
+				&self.pipe_port_in,
+				&self.pipe_port_out,
+				&self.zone_luminous,
+				&self.zone_turbid,
+				&self.zone_equilibrium,
+			]
+			.iter()
+			.all(|image| image.size().is_some())
+			&& self.belt.ready()
+			&& self.pipe.ready()
+			&& self.belt_small.ready()
+			&& self.pipe_small.ready()
 	}
 
 	/// Whether the sprite set has an icon for `item`; pickers leave the rest out.

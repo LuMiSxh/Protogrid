@@ -540,6 +540,12 @@ impl Editor {
 		rect_world(self.sheet_bounds())
 	}
 
+	/// Shows `camera` at once, stopping any zoom still easing towards its own goal.
+	pub(crate) fn set_camera(&mut self, camera: Camera) {
+		self.zoom = None;
+		self.camera = camera;
+	}
+
 	/// Whether `tile` lies inside the current sheet's total buildable rectangle.
 	pub fn contains(&self, tile: Tile) -> bool {
 		self.shared

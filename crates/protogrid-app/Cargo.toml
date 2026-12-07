@@ -6,6 +6,10 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[lib]
+name = "protogrid_app"
+crate-type = ["cdylib", "rlib"]
+
 [[bin]]
 name = "protogrid"
 path = "src/main.rs"
@@ -42,11 +46,17 @@ info-plist-path = "../../assets/icon/Info.plist"
 dirs.workspace = true
 protogrid-core.workspace = true
 protogrid-mcp.workspace = true
-rune = { workspace = true, features = ["native-file-dialog"] }
+rune.workspace = true
 rune-kit.workspace = true
 thiserror.workspace = true
-tokio.workspace = true
 toml.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rune = { workspace = true, features = ["native-file-dialog"] }
+tokio.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2"
 
 [dev-dependencies]
 serde_json.workspace = true

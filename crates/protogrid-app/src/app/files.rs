@@ -4,9 +4,9 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use rune::{
-	CloseResponse, FileDialogOptions, FileDialogResult, KeyEvent, PopupItem, PopupMenu, QuitResponse, Tx,
-};
+use rune::{CloseResponse, KeyEvent, PopupItem, PopupMenu, QuitResponse, Tx};
+#[cfg(not(target_arch = "wasm32"))]
+use rune::{FileDialogOptions, FileDialogResult};
 
 use protogrid_core::{Session, SheetId};
 
@@ -38,6 +38,8 @@ impl State {
 		}
 		self.persisted = revision;
 		let document = self.editor.session().document();
+		#[cfg(target_arch = "wasm32")]
+		crate::web::save(&document);
 		self.file.observe(&document);
 		if let Some(autosave) = &self.autosave {
 			autosave.submit(document);
@@ -93,7 +95,14 @@ impl State {
 
 	/// Whether the MCP server an agent connects to is running.
 	pub(crate) fn agent_server(&self) -> bool {
-		self.mcp.is_some()
+		#[cfg(not(target_arch = "wasm32"))]
+		{
+			self.mcp.is_some()
+		}
+		#[cfg(target_arch = "wasm32")]
+		{
+			false
+		}
 	}
 
 	/// Runs a file or window command from the keymap; true when the chord was one.
@@ -148,25 +157,37 @@ impl State {
 	}
 
 	fn open_blueprint(&mut self, tx: &mut Tx) {
-		if !self.may_replace() {
-			return;
+		#[cfg(target_arch = "wasm32")]
+		{
+			let _ = tx;
+			self.notice = Some(
+				Notice::warning("The browser keeps the blueprint in this tab")
+					.with_hint("Reload the page to get it back, or paste a Share code to replace it."),
+			);
 		}
-		let options = FileDialogOptions {
-			title: "Open blueprint".into(),
-			..FileDialogOptions::default()
+		#[cfg(not(target_arch = "wasm32"))]
+		{
+			if !self.may_replace() {
+				return;
+			}
+			let options = FileDialogOptions {
+				title: "Open blueprint".into(),
+				..FileDialogOptions::default()
+			}
+			.filter("protogrid blueprint", &["json"]);
+			tx.open_file(
+				options,
+				|s: &mut State, result: FileDialogResult, _: &mut Tx| match result {
+					Ok(Some(path)) => s.load(path),
+					Ok(None) => {}
+					Err(error) => s.notice = Some(Notice::error(error.to_string())),
+				},
+			);
 		}
-		.filter("protogrid blueprint", &["json"]);
-		tx.open_file(
-			options,
-			|s: &mut State, result: FileDialogResult, _: &mut Tx| match result {
-				Ok(Some(path)) => s.load(path),
-				Ok(None) => {}
-				Err(error) => s.notice = Some(Notice::error(error.to_string())),
-			},
-		);
 	}
 
 	/// Opens a file from the recent list, as File > Open does.
+	#[cfg(not(target_arch = "wasm32"))]
 	fn open_recent(&mut self, path: PathBuf) {
 		if self.may_replace() {
 			self.load(path);
@@ -174,6 +195,7 @@ impl State {
 	}
 
 	/// The Open button's menu: the file dialog, then the recent files.
+	#[cfg(not(target_arch = "wasm32"))]
 	pub(crate) fn open_menu(&self, tx: &mut Tx) {
 		let recent = self
 			.recent
@@ -278,15 +300,24 @@ impl State {
 
 	/// Saves the blueprint, asking for a file when it has none, then quits; a failed save stays open.
 	pub(crate) fn save_and_quit(&mut self, tx: &mut Tx) {
-		match self.file.path().map(Path::to_path_buf) {
-			Some(path) => {
-				self.write(path);
-				quit_when_saved(self, tx);
+		#[cfg(target_arch = "wasm32")]
+		{
+			self.download_blueprint();
+			quit_when_saved(self, tx);
+		}
+		#[cfg(not(target_arch = "wasm32"))]
+		{
+			match self.file.path().map(Path::to_path_buf) {
+				Some(path) => {
+					self.write(path);
+					quit_when_saved(self, tx);
+				}
+				None => self.save_blueprint_as_then(tx, quit_when_saved),
 			}
-			None => self.save_blueprint_as_then(tx, quit_when_saved),
 		}
 	}
 
+	#[cfg(not(target_arch = "wasm32"))]
 	fn load(&mut self, path: PathBuf) {
 		let catalog = self.editor.session().shared_catalog();
 		match persist::load(&path, catalog) {
@@ -301,17 +332,50 @@ impl State {
 	}
 
 	fn save_blueprint(&mut self, tx: &mut Tx) {
-		match self.file.path().map(Path::to_path_buf) {
-			Some(path) => self.write(path),
-			None => self.save_blueprint_as(tx),
+		#[cfg(target_arch = "wasm32")]
+		{
+			let _ = tx;
+			self.download_blueprint();
+		}
+		#[cfg(not(target_arch = "wasm32"))]
+		{
+			match self.file.path().map(Path::to_path_buf) {
+				Some(path) => self.write(path),
+				None => self.save_blueprint_as(tx),
+			}
 		}
 	}
 
 	fn save_blueprint_as(&mut self, tx: &mut Tx) {
-		self.save_blueprint_as_then(tx, |_, _| {});
+		#[cfg(target_arch = "wasm32")]
+		{
+			let _ = tx;
+			self.download_blueprint();
+		}
+		#[cfg(not(target_arch = "wasm32"))]
+		{
+			self.save_blueprint_as_then(tx, |_, _| {});
+		}
+	}
+
+	/// Hands the blueprint to the browser as a JSON download, the closest a tab has to Save As.
+	#[cfg(target_arch = "wasm32")]
+	fn download_blueprint(&mut self) {
+		let document = self.editor.session().document();
+		match document.to_json() {
+			Ok(json) => {
+				crate::web::download("blueprint.json", "application/json", json.as_bytes());
+				self.notice = Some(
+					Notice::warning("Blueprint downloaded")
+						.with_hint("The browser also keeps a copy in this tab."),
+				);
+			}
+			Err(error) => self.notice = Some(Notice::error(format!("cannot write the blueprint: {error}"))),
+		}
 	}
 
 	/// Asks where to save, writes the blueprint there, and then runs `after`.
+	#[cfg(not(target_arch = "wasm32"))]
 	fn save_blueprint_as_then(&mut self, tx: &mut Tx, after: fn(&mut State, &mut Tx)) {
 		let options = FileDialogOptions {
 			title: "Save blueprint".into(),
@@ -332,6 +396,7 @@ impl State {
 		);
 	}
 
+	#[cfg(not(target_arch = "wasm32"))]
 	fn write(&mut self, path: PathBuf) {
 		let document = self.editor.session().document();
 		match persist::save(&path, &document) {
@@ -350,6 +415,7 @@ impl State {
 	}
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn recent_title(path: &Path) -> String {
 	let name = path
 		.file_name()

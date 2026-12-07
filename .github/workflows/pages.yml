@@ -1,0 +1,88 @@
+name: Pages
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "crates/**"
+      - "data/**"
+      - "assets/**"
+      - "web/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/pages.yml"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build web app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust 1.100 and the wasm target
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100"
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: pages
+
+      # Rune's web builder pins the wasm-bindgen CLI to the version in this workspace's lockfile.
+      - name: Install wasm-bindgen CLI
+        run: |
+          version=$(python3 - <<'PY'
+          import tomllib
+
+          packages = tomllib.load(open("Cargo.lock", "rb"))["package"]
+          print(next(p["version"] for p in packages if p["name"] == "wasm-bindgen"))
+          PY
+          )
+          cargo install wasm-bindgen-cli --version "$version" --locked
+
+      - name: Fetch the pinned Rune web builder
+        run: |
+          rev=$(sed -n 's/.*rev = "\([0-9a-f]*\)".*/\1/p' Cargo.toml | head -1)
+          mkdir -p "$RUNNER_TEMP/rune"
+          git -C "$RUNNER_TEMP/rune" init --quiet
+          git -C "$RUNNER_TEMP/rune" remote add origin https://github.com/anomalyco/rune
+          git -C "$RUNNER_TEMP/rune" fetch --depth 1 origin "$rev"
+          git -C "$RUNNER_TEMP/rune" checkout --detach FETCH_HEAD
+
+      - name: Build
+        run: |
+          mkdir -p dist
+          cp web/index.html dist/index.html
+          "$RUNNER_TEMP/rune/scripts/web-build.sh" protogrid-app --out dist
+          touch dist/.nojekyll
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

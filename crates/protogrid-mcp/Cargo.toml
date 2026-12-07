@@ -8,9 +8,11 @@ publish.workspace = true
 description = "MCP server that lets an agent edit the live protogrid blueprint"
 
 [dependencies]
+protogrid-core.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 axum.workspace = true
 dirs.workspace = true
-protogrid-core.workspace = true
 getrandom.workspace = true
 rmcp.workspace = true
 serde.workspace = true
