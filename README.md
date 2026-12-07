@@ -11,13 +11,13 @@
 [![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-477acc?style=flat-square&labelColor=23252a)](#packages)
 [![MPL-2.0 license](https://img.shields.io/badge/license-MPL--2.0-477acc?style=flat-square&labelColor=23252a)](LICENSE)
 
-**[Releases](https://github.com/LuMiSxh/protogrid/releases)** · **[Play in the browser](https://lumisxh.github.io/protogrid/)** · [Issues](https://github.com/LuMiSxh/protogrid/issues) · [Source](https://github.com/LuMiSxh/protogrid)
+**[Releases](https://github.com/LuMiSxh/Protogrid/releases)** · **[Play in the browser](https://lumisxh.github.io/Protogrid/)** · [Issues](https://github.com/LuMiSxh/Protogrid/issues) · [Source](https://github.com/LuMiSxh/Protogrid)
 
 </div>
 
 ## Get started
 
-1. Download the package for your platform from the [latest release](https://github.com/LuMiSxh/protogrid/releases/latest): a `.dmg` on macOS, the setup `.exe` on Windows, or `.deb`/`.AppImage` on Linux. Drag the app into Applications or install the package.
+1. Download the package for your platform from the [latest release](https://github.com/LuMiSxh/Protogrid/releases/latest): a `.dmg` on macOS, the setup `.exe` on Windows, or `.deb`/`.AppImage` on Linux. Drag the app into Applications or install the package.
 2. Open Protogrid. The macOS build is not notarized, so right-click the app and choose **Open** the first time; Windows SmartScreen needs **More info → Run anyway**.
 3. Choose a sheet and start placing machines, or open a blueprint saved to disk. The palette, planner and simulation are all in the one window.
 
@@ -83,7 +83,7 @@ The artifacts land in `target/release`. The `Package` GitHub workflow builds all
 You need Rust 1.100 and [`just`](https://github.com/casey/just).
 
 ```sh
-git clone https://github.com/LuMiSxh/protogrid.git
+git clone https://github.com/LuMiSxh/Protogrid.git
 cd protogrid
 just check
 ```
@@ -108,7 +108,7 @@ Run `just --list` for every command.
 
 ## Support
 
-Open an [issue](https://github.com/LuMiSxh/protogrid/issues) for bugs, blueprint problems or feature requests. Include the platform, the Protogrid version shown in the share dialog or release, and the steps that reproduce the problem.
+Open an [issue](https://github.com/LuMiSxh/Protogrid/issues) for bugs, blueprint problems or feature requests. Include the platform, the Protogrid version shown in the share dialog or release, and the steps that reproduce the problem.
 
 ## License
 
