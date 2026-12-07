@@ -562,16 +562,23 @@ impl State {
 			&& !(self.over_card && self.editor.single_facility().is_some())
 	}
 
-	/// Ctrl or Cmd + wheel and a notched wheel zoom; a precise (trackpad) wheel pans. Over an overlay it
-	/// declines, so a list in it scrolls.
+	/// Ctrl or Cmd + wheel and a notched wheel zoom; a precise (trackpad) wheel pans. A browser
+	/// cannot tell a wheel from a trackpad, so the web build zooms on every plain wheel. Over an
+	/// overlay it declines, so a list in it scrolls.
 	fn wheel(&mut self, e: WheelEvent, tx: &mut Tx) -> bool {
 		if self.exporting.is_some() || !self.over_canvas() {
 			return false;
 		}
+		// Browsers report every wheel as pixel-precise, so the web canvas gets no notched signal to
+		// pan on; keep the desktop gesture there and zoom on a plain wheel.
+		#[cfg(target_arch = "wasm32")]
+		let precise = false;
+		#[cfg(not(target_arch = "wasm32"))]
+		let precise = e.precise;
 		let event = Event::Wheel {
 			at: [e.x, e.y],
 			delta: [e.dx, e.dy],
-			precise: e.precise,
+			precise,
 			zoom: e.mods.cmd || e.mods.ctrl,
 		};
 		self.feed([event], tx);
