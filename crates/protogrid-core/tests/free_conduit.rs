@@ -378,7 +378,7 @@ fn copying_a_splitter_leaves_its_cut_stubs_behind() {
 	let run = draw(&mut session, Layer::Pipe, &[(1, 1), (2, 1), (3, 1)]);
 	let inserted = Op::Insert {
 		conduit: run,
-		building: BuildingId("log_pipe_splitter".to_owned()),
+		building: BuildingId("pipe_splitter".to_owned()),
 		at: Tile::new(2, 1),
 		rotation: Rotation::Deg0,
 	};
@@ -393,7 +393,7 @@ fn copying_a_splitter_leaves_its_cut_stubs_behind() {
 			.iter()
 			.map(|facility| facility.building.0.as_str())
 			.collect::<Vec<_>>(),
-		["log_pipe_splitter"]
+		["pipe_splitter"]
 	);
 	assert_eq!(clip.conduits, []);
 	assert!(clip.undergrounds.is_empty());

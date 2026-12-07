@@ -13,8 +13,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use protogrid_core::catalog::{
-	BuildingDef, BuildingId, Byproduct, Catalog, Depot, Extraction, Flow, ItemDef, ItemId, ItemKind,
-	ItemStack, Layer, Logistics, PortDef, Rarity, RecipeDef, RecipeId, Side, Size, Storage,
+	BuildingDef, BuildingId, Byproduct, Catalog, Category, Depot, Extraction, Flow, ItemDef, ItemId,
+	ItemKind, ItemStack, Layer, Logistics, PortDef, Rarity, RecipeDef, RecipeId, Side, Size, Storage,
 };
 use serde::de::DeserializeOwned;
 
@@ -90,7 +90,8 @@ enum UnitKind {
 pub fn convert(version: &str, texts: &TableTexts) -> Result<Catalog, ConvertError> {
 	let names: HashMap<String, String> = parse(texts, Table::I18nEn)?;
 	let placeable: BTreeMap<String, raw::BuildingItem> = parse(texts, Table::BuildingItem)?;
-	let raw_buildings: BTreeMap<String, raw::Building> = parse(texts, Table::Building)?;
+	let mut raw_buildings: BTreeMap<String, raw::Building> = parse(texts, Table::Building)?;
+	inherit_quick_bar(&mut raw_buildings);
 	let power = PowerTables {
 		poles: parse(texts, Table::PowerPole)?,
 		stations: parse(texts, Table::PowerStation)?,
@@ -165,6 +166,36 @@ fn depot_of(id: &str) -> Option<Depot> {
 		"unloader_1" => Some(Depot::Unloader),
 		"sp_hub_1" | "sp_sub_hub_1" => Some(Depot::Store),
 		_ => None,
+	}
+}
+
+/// A `_nop_` copy has no quick-bar group of its own; it takes its base's.
+fn inherit_quick_bar(buildings: &mut BTreeMap<String, raw::Building>) {
+	let groups: HashMap<String, String> = buildings
+		.iter()
+		.map(|(id, building)| (id.clone(), building.quick_bar_type.clone()))
+		.collect();
+	for (id, building) in buildings.iter_mut().filter(|(_, b)| b.quick_bar_type.is_empty()) {
+		if let Some(group) = groups.get(&id.replacen("_nop", "", 1)) {
+			building.quick_bar_type.clone_from(group);
+		}
+	}
+}
+
+/// The palette group of a building: the game's quick-bar group, except where that lumps unlike
+/// buildings (its `storage` group also holds the depot bus and loaders, the conduit ends and, with
+/// no group at all, the PAC stores).
+fn category_of(id: &str, quick_bar_type: &str) -> Category {
+	match id {
+		"log_hongs_bus" | "log_hongs_bus_source" | "sp_hub_1" | "sp_sub_hub_1" => Category::Infrastructure,
+		"loader_1" | "unloader_1" | "udpipe_loader_1" | "udpipe_loader_2" | "udpipe_unloader_1"
+		| "udpipe_unloader_2" => Category::Logistics,
+		_ => match quick_bar_type {
+			"source_machine" => Category::Extraction,
+			"electric_machine" => Category::Power,
+			"storage" => Category::Storage,
+			_ => Category::Production,
+		},
 	}
 }
 
@@ -462,6 +493,7 @@ fn building_def(
 	Ok(BuildingDef {
 		id: BuildingId(id.to_owned()),
 		name: required_name(names, id, &building.name)?,
+		category: category_of(id, &building.quick_bar_type),
 		item: Some(item),
 		size,
 		ports,
@@ -511,6 +543,7 @@ fn unit_def(
 	Ok(BuildingDef {
 		id: BuildingId(id.to_owned()),
 		name: required_name(names, id, &unit.grid_unit_data.name)?,
+		category: Category::Logistics,
 		item: None,
 		size,
 		ports,
@@ -544,6 +577,7 @@ fn spawner_def() -> BuildingDef {
 	BuildingDef {
 		id: BuildingId("protogrid_spawner".to_owned()),
 		name: "Spawner".to_owned(),
+		category: Category::Simulation,
 		item: None,
 		size: Size { w: 1, h: 1 },
 		ports: vec![output(Side::East, Layer::Belt), output(Side::South, Layer::Pipe)],

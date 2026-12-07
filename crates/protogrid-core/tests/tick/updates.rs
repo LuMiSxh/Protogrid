@@ -34,10 +34,10 @@ fn a_source_rate_change_mid_run_keeps_the_tick_and_takes_effect_from_the_next_on
 #[test]
 fn a_control_port_limit_change_applies_to_the_running_simulation() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("protogrid_spawner", (10, 2));
-	let port = rig.place("log_conditioner", (10, 5), Rotation::Deg270);
+	let source = rig.place_at("spawner", (10, 2));
+	let port = rig.place("item_control_port", (10, 5), Rotation::Deg270);
 	rig.limit(port, 18);
-	let sink = rig.place_at("loader_1", (10, 8));
+	let sink = rig.place_at("depot_loader", (10, 8));
 	rig.link((source, UNLOADER_OUT), (port, UNIT_IN));
 	rig.link((port, UNIT_OUT), (sink, LOADER_IN));
 	let after_port = rig.conduit_to(sink, LOADER_IN);
@@ -60,10 +60,10 @@ fn a_control_port_limit_change_applies_to_the_running_simulation() {
 #[test]
 fn a_recipe_change_keeps_the_buffers_it_still_uses_and_restarts_the_craft() {
 	let mut rig = Rig::new();
-	let source = rig.place("protogrid_spawner", (11, 2), Rotation::Deg90);
-	let furnace = rig.place_at("furnance_1", (10, 6));
+	let source = rig.place("spawner", (11, 2), Rotation::Deg90);
+	let furnace = rig.place_at("refining_unit", (10, 6));
 	rig.run(furnace, MOSS_RECIPE);
-	rig.place_at("power_pole_2", (14, 6));
+	rig.place_at("relay_tower", (14, 6));
 	rig.link((source, UNLOADER_OUT), (furnace, MACHINE_IN));
 	rig.configure(source, Some(MOSS));
 	let moss = ItemId(MOSS.to_owned());
@@ -122,7 +122,7 @@ fn a_recipe_change_keeps_the_buffers_it_still_uses_and_restarts_the_craft() {
 #[test]
 fn deleting_a_machine_mid_run_keeps_the_tick_and_drops_its_state() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("protogrid_spawner", (10, 2));
+	let source = rig.place_at("spawner", (10, 2));
 	let furnace = rig.furnace((10, 6), true);
 	rig.link((source, UNLOADER_OUT), (furnace, MACHINE_IN));
 	let belt = rig.conduit_to(furnace, MACHINE_IN);
@@ -208,8 +208,8 @@ fn a_facility_added_mid_run_starts_at_its_own_tick_zero_while_the_run_counts_on(
 	assert!(before.facilities[&sink].stored[&powder] > 0);
 	assert!(!before.conduits[&belt].items.is_empty());
 
-	let added = rig.place_at("protogrid_spawner", (30, 2));
-	let added_sink = rig.place_at("loader_1", (30, 5));
+	let added = rig.place_at("spawner", (30, 2));
+	let added_sink = rig.place_at("depot_loader", (30, 5));
 	rig.link((added, UNLOADER_OUT), (added_sink, LOADER_IN));
 	rig.configure(added, Some(POWDER));
 	let scenario = rig.scenario(&[(source, POWDER, 30.0), (added, POWDER, 30.0)]);

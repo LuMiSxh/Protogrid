@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 pub const SHEET: SheetId = SheetId(1);
 
 /// The 4x4 bus a depot loader or unloader attaches to.
-pub const BUS: &str = "log_hongs_bus_source";
+pub const BUS: &str = "depot_bus_port";
 
 static FIXTURE: LazyLock<Value> = LazyLock::new(|| {
 	serde_json::from_str(include_str!("../fixtures/blueprint.json")).expect("the fixture is JSON")

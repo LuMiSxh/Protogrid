@@ -83,11 +83,14 @@ fn formation_zones_are_the_three_kinds_and_the_projection_line() {
 #[test]
 fn a_fluid_variant_shares_the_icon_of_its_facility() {
 	let catalog = Catalog::bundled().expect("bundled catalog");
-	let ids: Vec<String> = building_icons(&catalog).into_iter().map(|icon| icon.id).collect();
+	let ids: Vec<String> = building_icons(&catalog, &SpriteKeys::default())
+		.into_iter()
+		.map(|icon| icon.id)
+		.collect();
 	let furnaces: Vec<&str> = ids
 		.iter()
 		.map(String::as_str)
-		.filter(|id| id.starts_with("furnance"))
+		.filter(|id| id.starts_with("refining_unit"))
 		.collect();
-	assert_eq!(furnaces, ["furnance_nop_1"]);
+	assert_eq!(furnaces, ["refining_unit_solid"]);
 }

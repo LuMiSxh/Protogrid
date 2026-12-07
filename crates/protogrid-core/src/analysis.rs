@@ -55,6 +55,9 @@ pub enum Warning {
 	/// A building with a tile outside the AIC area, other than a pipe unit, an underground end or a
 	/// sim-only Spawner.
 	FacilityOutsideAic { facility: FacilityId },
+	/// A Depot Bus Section with no chain of touching sections back to a Depot Bus Port, left behind
+	/// when the port or a section between them was deleted or moved.
+	DepotSectionOrphan { facility: FacilityId },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -103,6 +106,7 @@ pub fn analyze(sheet: &Sheet, catalog: &Catalog) -> Analysis {
 		feed_warnings(sheet, catalog),
 		dangling_warnings(sheet),
 		outside_aic_warnings(sheet, catalog),
+		depot_warnings(sheet, catalog),
 	]
 	.into_iter()
 	.flatten()
@@ -394,6 +398,14 @@ fn dangling_warnings(sheet: &Sheet) -> Vec<Warning> {
 		}
 	}
 	warnings
+}
+
+fn depot_warnings(sheet: &Sheet, catalog: &Catalog) -> Vec<Warning> {
+	sheet
+		.orphan_sections(catalog)
+		.into_iter()
+		.map(|facility| Warning::DepotSectionOrphan { facility })
+		.collect()
 }
 
 /// Belts and buildings with a tile outside the AIC area. Pipes, pipe units, underground ends and

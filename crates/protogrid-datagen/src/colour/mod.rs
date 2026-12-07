@@ -8,6 +8,7 @@ use anyhow::{Context, Result};
 use image::RgbaImage;
 use protogrid_core::catalog::Catalog;
 
+use crate::sprite_keys::SpriteKeys;
 use crate::sprite_plan;
 use crate::sprites::Cache;
 
@@ -33,10 +34,10 @@ pub struct Filled {
 
 /// Sets every item's colour from the icon the sprite stage downloads for it. Items without an icon,
 /// or whose icon has no opaque pixels, keep no colour and the app falls back to white.
-pub fn fill(catalog: &mut Catalog, cache: &mut Cache) -> Result<Filled> {
+pub fn fill(catalog: &mut Catalog, keys: &SpriteKeys, cache: &mut Cache) -> Result<Filled> {
 	let mut colours: BTreeMap<String, Option<String>> = BTreeMap::new();
 	let mut filled = Filled::default();
-	for wanted in sprite_plan::item_icons(catalog) {
+	for wanted in sprite_plan::item_icons(catalog, keys) {
 		let Some((path, bytes)) = cache.first(&wanted.candidates)? else {
 			filled.missing += 1;
 			continue;

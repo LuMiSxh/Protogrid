@@ -59,8 +59,8 @@ fn review(session: &Session) -> Analysis {
 #[test]
 fn a_facility_is_unpowered_until_a_pylon_covers_it() {
 	let mut session = session();
-	place(&mut session, "power_station_1", 40, 40, None);
-	let furnace = place(&mut session, "furnance_1", 0, 0, None);
+	place(&mut session, "thermal_bank", 40, 40, None);
+	let furnace = place(&mut session, "refining_unit", 0, 0, None);
 	assert_eq!(
 		review(&session).warnings,
 		[
@@ -69,7 +69,7 @@ fn a_facility_is_unpowered_until_a_pylon_covers_it() {
 		]
 	);
 
-	place(&mut session, "power_diffuser_1", 4, 0, None);
+	place(&mut session, "electric_pylon", 4, 0, None);
 	assert_eq!(
 		review(&session).warnings,
 		[Warning::NoRecipe { facility: furnace }]
@@ -79,16 +79,10 @@ fn a_facility_is_unpowered_until_a_pylon_covers_it() {
 #[test]
 fn open_ports_and_a_pipe_into_a_solid_recipe_are_flagged() {
 	let mut session = session();
-	place(&mut session, "power_station_1", 40, 40, None);
-	place(&mut session, "power_diffuser_1", 4, 4, None);
-	let source = place(&mut session, "furnance_1", 0, 0, None);
-	let sink = place(
-		&mut session,
-		"furnance_1",
-		8,
-		0,
-		Some("furnance_activity_xiranite_nugget_1"),
-	);
+	place(&mut session, "thermal_bank", 40, 40, None);
+	place(&mut session, "electric_pylon", 4, 4, None);
+	let source = place(&mut session, "refining_unit", 0, 0, None);
+	let sink = place(&mut session, "refining_unit", 8, 0, Some("proto_xiranite"));
 	connect(
 		&mut session,
 		PortRef {
@@ -124,8 +118,8 @@ fn open_ports_and_a_pipe_into_a_solid_recipe_are_flagged() {
 #[test]
 fn offset_furnaces_may_touch_when_each_keeps_a_usable_output_and_input() {
 	let mut session = session();
-	place(&mut session, "furnance_1", 18, 22, None);
-	place(&mut session, "furnance_1", 19, 25, None);
+	place(&mut session, "refining_unit", 18, 22, None);
+	place(&mut session, "refining_unit", 19, 25, None);
 	assert!(
 		!review(&session)
 			.warnings
@@ -137,11 +131,11 @@ fn offset_furnaces_may_touch_when_each_keeps_a_usable_output_and_input() {
 #[test]
 fn layout_counts_the_tiles_of_two_facilities_three_bridges_and_one_belt() {
 	let mut session = session();
-	let upper = place(&mut session, "furnance_1", 5, 7, None);
-	let lower = place(&mut session, "furnance_1", 5, 15, None);
-	place(&mut session, "log_connector", 9, 12, None);
-	place(&mut session, "log_connector", 9, 13, None);
-	place(&mut session, "log_connector", 9, 14, None);
+	let upper = place(&mut session, "refining_unit", 5, 7, None);
+	let lower = place(&mut session, "refining_unit", 5, 15, None);
+	place(&mut session, "belt_bridge", 9, 12, None);
+	place(&mut session, "belt_bridge", 9, 13, None);
+	place(&mut session, "belt_bridge", 9, 14, None);
 	connect(
 		&mut session,
 		PortRef {
@@ -175,18 +169,12 @@ fn layout_counts_the_tiles_of_two_facilities_three_bridges_and_one_belt() {
 #[test]
 fn net_throughput_is_the_recipe_rate_per_minute() {
 	let mut session = session();
-	place(
-		&mut session,
-		"furnance_1",
-		0,
-		0,
-		Some("furnance_activity_xiranite_nugget_1"),
-	);
+	place(&mut session, "refining_unit", 0, 0, Some("proto_xiranite"));
 	assert_eq!(
 		review(&session).net,
 		BTreeMap::from([
-			(ItemId("item_xiranite_powder".to_owned()), -30.0),
-			(ItemId("item_activity_xiranite_nugget".to_owned()), 30.0),
+			(ItemId("xiranite".to_owned()), -30.0),
+			(ItemId("proto_xiranite".to_owned()), 30.0),
 		])
 	);
 }
@@ -194,8 +182,8 @@ fn net_throughput_is_the_recipe_rate_per_minute() {
 #[test]
 fn a_forge_of_luminance_needs_no_recipe() {
 	let mut session = session();
-	let forge = place(&mut session, "magic_spawner_1", 10, 10, None);
-	let gas = place(&mut session, "protogrid_spawner", 8, 13, None);
+	let forge = place(&mut session, "forge_of_luminance", 10, 10, None);
+	let gas = place(&mut session, "spawner", 8, 13, None);
 	connect(
 		&mut session,
 		PortRef {
@@ -215,8 +203,8 @@ fn a_forge_of_luminance_needs_no_recipe() {
 }
 
 fn power_the_sheet(session: &mut Session) {
-	place(session, "power_station_1", 40, 40, None);
-	place(session, "power_diffuser_1", 24, 24, None);
+	place(session, "thermal_bank", 40, 40, None);
+	place(session, "electric_pylon", 24, 24, None);
 }
 
 fn set_gas(session: &mut Session, provider: FacilityId, gas: &str) {
@@ -245,7 +233,7 @@ fn outside_environment(session: &Session) -> Vec<FacilityId> {
 #[test]
 fn a_lone_gas_provider_is_unfed_and_overlaps_nothing() {
 	let mut session = session();
-	let vaporizer = place(&mut session, "vaporizer_1", 30, 30, None);
+	let vaporizer = place(&mut session, "gas_dispersing_unit", 30, 30, None);
 	assert_eq!(
 		review(&session).warnings,
 		[Warning::EnvironmentUnfed { facility: vaporizer }]
@@ -256,20 +244,20 @@ fn a_lone_gas_provider_is_unfed_and_overlaps_nothing() {
 fn a_recipe_needing_gas_is_covered_only_inside_the_chosen_gas_area() {
 	let mut session = session();
 	power_the_sheet(&mut session);
-	let vaporizer = place(&mut session, "vaporizer_1", 30, 30, None);
+	let vaporizer = place(&mut session, "gas_dispersing_unit", 30, 30, None);
 	let inside = place(
 		&mut session,
-		"liquid_purifier_1",
+		"purification_unit",
 		33,
 		30,
-		Some("liquid_purifier_gas_copper_enr_2"),
+		Some("hetonite_gas_from_cuprium_gas_and_separator_core_inergen"),
 	);
 	let outside = place(
 		&mut session,
-		"liquid_purifier_1",
+		"purification_unit",
 		45,
 		30,
-		Some("liquid_purifier_gas_copper_enr_2"),
+		Some("hetonite_gas_from_cuprium_gas_and_separator_core_inergen"),
 	);
 	assert_eq!(
 		outside_environment(&session),
@@ -277,7 +265,7 @@ fn a_recipe_needing_gas_is_covered_only_inside_the_chosen_gas_area() {
 		"a gas area covers only what lies inside it"
 	);
 
-	set_gas(&mut session, vaporizer, "item_gas_acid");
+	set_gas(&mut session, vaporizer, "acridgen");
 	assert_eq!(
 		outside_environment(&session),
 		[inside, outside],
@@ -291,10 +279,10 @@ fn a_recipe_facility_with_ports_on_one_side_only_misses_that_flow() {
 	power_the_sheet(&mut session);
 	let forge = place(
 		&mut session,
-		"magic_spawner_1",
+		"forge_of_luminance",
 		10,
 		10,
-		Some("formation_magic_heng_item_copper_enr_heng_1"),
+		Some("equprium_from_cuprium_and_xiragen"),
 	);
 	let missing: Vec<_> = review(&session)
 		.warnings
@@ -313,16 +301,10 @@ fn a_recipe_facility_with_ports_on_one_side_only_misses_that_flow() {
 #[test]
 fn a_feed_is_unused_only_when_a_recipe_takes_nothing_it_carries() {
 	let mut session = session();
-	let upper = place(&mut session, "furnance_1", 0, 0, None);
-	let bare = place(&mut session, "furnance_1", 0, 8, None);
-	let upper_two = place(&mut session, "furnance_1", 10, 0, None);
-	let taking = place(
-		&mut session,
-		"furnance_1",
-		10,
-		8,
-		Some("furnance_activity_xiranite_nugget_1"),
-	);
+	let upper = place(&mut session, "refining_unit", 0, 0, None);
+	let bare = place(&mut session, "refining_unit", 0, 8, None);
+	let upper_two = place(&mut session, "refining_unit", 10, 0, None);
+	let taking = place(&mut session, "refining_unit", 10, 8, Some("proto_xiranite"));
 	for (from, to) in [(upper, bare), (upper_two, taking)] {
 		connect(
 			&mut session,
@@ -347,8 +329,8 @@ fn a_feed_is_unused_only_when_a_recipe_takes_nothing_it_carries() {
 #[test]
 fn a_pipe_into_a_furnace_touching_a_purifier_is_a_direct_contact() {
 	let mut session = session();
-	let furnace = place(&mut session, "furnance_1", 0, 0, None);
-	let purifier = place(&mut session, "liquid_purifier_1", 3, 5, None);
+	let furnace = place(&mut session, "refining_unit", 0, 0, None);
+	let purifier = place(&mut session, "purification_unit", 3, 5, None);
 	// Validation keeps such a contact out of a session, so move the purifier in the saved sheet.
 	let mut saved = serde_json::to_value(session.blueprint().sheet(SHEET).expect("sheet")).expect("save");
 	saved["facilities"][purifier.0.to_string()]["at"] = serde_json::to_value(Tile::new(3, 0)).expect("tile");
@@ -377,8 +359,8 @@ fn a_pipe_into_a_furnace_touching_a_purifier_is_a_direct_contact() {
 #[test]
 fn a_forge_without_a_feed_is_flagged_beside_a_fed_one() {
 	let mut session = session();
-	let fed = place(&mut session, "magic_spawner_1", 10, 10, None);
-	let gas = place(&mut session, "protogrid_spawner", 8, 13, None);
+	let fed = place(&mut session, "forge_of_luminance", 10, 10, None);
+	let gas = place(&mut session, "spawner", 8, 13, None);
 	connect(
 		&mut session,
 		PortRef {
@@ -390,7 +372,7 @@ fn a_forge_without_a_feed_is_flagged_beside_a_fed_one() {
 			port: 0,
 		},
 	);
-	let bare = place(&mut session, "magic_spawner_1", 30, 10, None);
+	let bare = place(&mut session, "forge_of_luminance", 30, 10, None);
 	assert_eq!(
 		review(&session).warnings,
 		[Warning::MissingActivation { facility: bare }]
@@ -429,10 +411,10 @@ fn only_belts_and_buildings_outside_the_aic_area_are_flagged() {
 		Layer::Belt,
 		vec![Tile::new(8, 12), Tile::new(9, 12)],
 	);
-	place(&mut session, "log_pipe_splitter", 17, 17, None);
-	place(&mut session, "udpipe_loader_1", 0, 17, None);
-	place(&mut session, "protogrid_spawner", 17, 0, None);
-	let furnace = place(&mut session, "furnance_1", 0, 0, None);
+	place(&mut session, "pipe_splitter", 17, 17, None);
+	place(&mut session, "conduit_inlet", 0, 17, None);
+	place(&mut session, "spawner", 17, 0, None);
+	let furnace = place(&mut session, "refining_unit", 0, 0, None);
 	let outside: Vec<Warning> = review(&session)
 		.warnings
 		.into_iter()
@@ -480,7 +462,7 @@ fn outside_aic(session: &Session) -> Vec<Warning> {
 #[test]
 fn a_pump_outside_the_aic_area_is_flagged_though_its_ports_are_all_pipes() {
 	let mut session = aic_sheet();
-	let pump = place(&mut session, "pump_1", 17, 10, None);
+	let pump = place(&mut session, "fluid_pump", 17, 10, None);
 	assert_eq!(
 		outside_aic(&session),
 		[Warning::FacilityOutsideAic { facility: pump }]
@@ -490,7 +472,7 @@ fn a_pump_outside_the_aic_area_is_flagged_though_its_ports_are_all_pipes() {
 #[test]
 fn a_belt_splitter_outside_the_aic_area_is_flagged_though_it_is_a_conduit_unit() {
 	let mut session = aic_sheet();
-	let splitter = place(&mut session, "log_splitter", 17, 10, None);
+	let splitter = place(&mut session, "splitter", 17, 10, None);
 	assert_eq!(
 		outside_aic(&session),
 		[Warning::FacilityOutsideAic { facility: splitter }]

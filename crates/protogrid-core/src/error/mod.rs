@@ -233,7 +233,7 @@ pub enum Error {
 	DepotNeedsBus { facility: FacilityId },
 	#[error("depot {facility:?} has a belt port facing into the Depot Bus")]
 	DepotFacesBus { facility: FacilityId },
-	#[error("Depot Bus Section {facility:?} must touch a Depot Bus Port or another placed section")]
+	#[error("Depot Bus Section {facility:?} must chain to a Depot Bus Port through touching sections")]
 	DepotSectionNeedsLink { facility: FacilityId },
 	#[error("conduit {conduit:?} runs through facility {facility:?} at {tile:?}")]
 	BlockedByFacility {

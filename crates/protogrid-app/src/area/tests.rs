@@ -110,7 +110,7 @@ fn a_refused_resize_keeps_the_dialog_open_with_the_core_message() {
 			Origin::User,
 			Op::Place {
 				sheet: SheetId(1),
-				building: BuildingId("pump_1".to_owned()),
+				building: BuildingId("fluid_pump".to_owned()),
 				at: Tile::new(2, 2),
 				rotation: Rotation::Deg0,
 				recipe: None,

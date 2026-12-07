@@ -9,22 +9,20 @@ fn item(id: &str) -> ItemId {
 #[test]
 fn a_recipe_waits_for_its_gas_environment() {
 	let mut rig = Rig::new();
-	let forge = rig.place_at("xiranite_oven_1", (20, 20));
-	rig.place_at("power_pole_2", (25, 20));
-	rig.run(forge, "xiranite_oven_xiranite_powder_2");
+	let forge = rig.place_at("forge_of_the_sky", (20, 20));
+	rig.place_at("relay_tower", (25, 20));
+	rig.run(forge, "xiranite_from_carbon_and_clean_water");
 	let mut sim = rig.ticks(&[]);
 	sim.run(10);
 	assert_eq!(
 		sim.state().facilities[&forge].status,
-		Status::Environment {
-			gas: item("item_gas_inert")
-		}
+		Status::Environment { gas: item("inergen") }
 	);
 
-	let pump = rig.place_at("gas_pump_1", (25, 28));
-	let disperser = rig.place_at("vaporizer_1", (25, 24));
+	let pump = rig.place_at("gas_extractor", (25, 28));
+	let disperser = rig.place_at("gas_dispersing_unit", (25, 24));
 	rig.link((pump, 0), (disperser, 0));
-	let scenario = rig.scenario(&[(pump, "item_gas_inert", 20.0)]);
+	let scenario = rig.scenario(&[(pump, "inergen", 20.0)]);
 	sim.update(rig.session.blueprint(), rig.session.catalog(), &scenario);
 	sim.run(3000);
 
@@ -37,13 +35,13 @@ fn a_recipe_waits_for_its_gas_environment() {
 #[test]
 fn a_starved_machine_stays_starved_when_its_environment_starts() {
 	let mut rig = Rig::new();
-	let forge = rig.place_at("xiranite_oven_1", (20, 20));
-	rig.place_at("power_pole_2", (25, 20));
-	rig.run(forge, "xiranite_oven_xiranite_powder_2");
-	let pump = rig.place_at("gas_pump_1", (25, 28));
-	let disperser = rig.place_at("vaporizer_1", (25, 24));
+	let forge = rig.place_at("forge_of_the_sky", (20, 20));
+	rig.place_at("relay_tower", (25, 20));
+	rig.run(forge, "xiranite_from_carbon_and_clean_water");
+	let pump = rig.place_at("gas_extractor", (25, 28));
+	let disperser = rig.place_at("gas_dispersing_unit", (25, 24));
 	rig.link((pump, 0), (disperser, 0));
-	let mut sim = rig.ticks(&[(pump, "item_gas_inert", 20.0)]);
+	let mut sim = rig.ticks(&[(pump, "inergen", 20.0)]);
 
 	for _ in 0..3000 {
 		sim.step();
@@ -62,7 +60,7 @@ fn a_starved_machine_stays_starved_when_its_environment_starts() {
 	assert_eq!(
 		sim.state().facilities[&forge].status,
 		Status::Starved {
-			missing: vec![item("item_carbon_mtl"), item("item_liquid_water")]
+			missing: vec![item("carbon"), item("clean_water")]
 		}
 	);
 }
@@ -70,14 +68,14 @@ fn a_starved_machine_stays_starved_when_its_environment_starts() {
 #[test]
 fn a_pipe_filter_at_the_minimum_does_not_warn_facilities_inside_the_globe() {
 	let mut rig = Rig::new();
-	let forge = rig.place_at("xiranite_oven_1", (15, 25));
-	rig.place_at("power_pole_2", (20, 30));
-	rig.run(forge, "xiranite_oven_xiranite_powder_2");
-	let spawner = rig.place_at("protogrid_spawner", (21, 20));
-	let filter = rig.place_at("log_pipe_conditioner", (21, 21));
-	let _disperser = rig.place("vaporizer_1", (20, 22), Rotation::Deg90);
+	let forge = rig.place_at("forge_of_the_sky", (15, 25));
+	rig.place_at("relay_tower", (20, 30));
+	rig.run(forge, "xiranite_from_carbon_and_clean_water");
+	let spawner = rig.place_at("spawner", (21, 20));
+	let filter = rig.place_at("pipe_control_port", (21, 21));
+	let _disperser = rig.place("gas_dispersing_unit", (20, 22), Rotation::Deg90);
 	let settings = Settings {
-		item: Some(item("item_gas_inert")),
+		item: Some(item("inergen")),
 		limit: Some(6),
 		environment: None,
 		..Settings::default()
@@ -91,7 +89,7 @@ fn a_pipe_filter_at_the_minimum_does_not_warn_facilities_inside_the_globe() {
 			},
 		)
 		.expect("the filter takes the minimum");
-	let mut sim = rig.ticks(&[(spawner, "item_gas_inert", 20.0)]);
+	let mut sim = rig.ticks(&[(spawner, "inergen", 20.0)]);
 	for _ in 0..12000 {
 		sim.step();
 		if !matches!(sim.state().facilities[&forge].status, Status::Environment { .. }) {
@@ -118,11 +116,11 @@ fn a_pipe_filter_at_the_minimum_does_not_warn_facilities_inside_the_globe() {
 #[test]
 fn a_disperser_disperses_the_environment_chosen_on_its_card() {
 	let mut rig = Rig::new();
-	let disperser = rig.place_at("vaporizer_1", (20, 20));
-	let reactor = rig.place_at("gas_reactor_1", (23, 18));
-	rig.place_at("power_diffuser_1", (21, 16));
-	rig.run(reactor, "gas_reactor_gas_copper_enr2_1");
-	let acid = item("item_gas_acid");
+	let disperser = rig.place_at("gas_dispersing_unit", (20, 20));
+	let reactor = rig.place_at("gas_reactor_globe", (23, 18));
+	rig.place_at("electric_pylon", (21, 16));
+	rig.run(reactor, "pyrrolite_gas_from_hetonite_gas_and_xiragen");
+	let acid = item("acridgen");
 	let mut sim = rig.ticks(&[]);
 	sim.run(1200);
 	assert_eq!(
@@ -130,7 +128,7 @@ fn a_disperser_disperses_the_environment_chosen_on_its_card() {
 		Status::Environment { gas: acid.clone() }
 	);
 
-	let spawner = rig.place_at("protogrid_spawner", (16, 21));
+	let spawner = rig.place_at("spawner", (16, 21));
 	rig.link((spawner, 1), (disperser, 0));
 	let settings = Settings {
 		environment: Some(acid),
@@ -145,7 +143,7 @@ fn a_disperser_disperses_the_environment_chosen_on_its_card() {
 			},
 		)
 		.expect("the disperser takes the environment");
-	let mut sim = rig.ticks(&[(spawner, "item_gas_acid", 20.0)]);
+	let mut sim = rig.ticks(&[(spawner, "acridgen", 20.0)]);
 	sim.run(3000);
 	let tick = &sim.state().facilities[&reactor];
 	assert!(
@@ -158,11 +156,13 @@ fn a_disperser_disperses_the_environment_chosen_on_its_card() {
 #[test]
 fn an_expanded_crucible_hosts_two_recipes() {
 	let mut rig = Rig::new();
-	let crucible = rig.place_at("mix_pool_2", (10, 10));
-	rig.place_at("power_pole_2", (16, 10));
+	let crucible = rig.place_at("expanded_crucible", (10, 10));
+	rig.place_at("relay_tower", (16, 10));
 	let recipes = vec![
-		RecipeId("pool_copper_enr_1".to_owned()),
-		RecipeId("pool_liquid_copper_1".to_owned()),
+		RecipeId("hetonite_from_hetonite_solution_and_ferrium_powder_in_reactor_crucible".to_owned()),
+		RecipeId(
+			"cuprium_solution_from_cuprium_powder_and_precipitation_acid_in_reactor_crucible".to_owned(),
+		),
 	];
 	rig.session
 		.call(
@@ -183,10 +183,10 @@ fn an_expanded_crucible_hosts_two_recipes() {
 		);
 	};
 	for id in [
-		"item_liquid_copper_enr",
-		"item_iron_powder",
-		"item_copper_powder",
-		"item_liquid_acid",
+		"hetonite_solution",
+		"ferrium_powder",
+		"cuprium_powder",
+		"precipitation_acid",
 	] {
 		assert!(missing.contains(&item(id)), "missing {id}: {missing:?}");
 	}
@@ -195,15 +195,18 @@ fn an_expanded_crucible_hosts_two_recipes() {
 #[test]
 fn a_crucible_passes_an_unused_solid_through() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("protogrid_spawner", (5, 5));
-	let crucible = rig.place_at("mix_pool_1", (10, 5));
-	rig.place_at("power_pole_2", (15, 5));
-	rig.run(crucible, "pool_copper_enr_1");
-	let sink = rig.place_at("loader_1", (9, 12));
+	let source = rig.place_at("spawner", (5, 5));
+	let crucible = rig.place_at("reactor_crucible", (10, 5));
+	rig.place_at("relay_tower", (15, 5));
+	rig.run(
+		crucible,
+		"hetonite_from_hetonite_solution_and_ferrium_powder_in_reactor_crucible",
+	);
+	let sink = rig.place_at("depot_loader", (9, 12));
 	rig.link((source, 0), (crucible, 0));
 	rig.link((crucible, 4), (sink, 0));
 
-	let powder = "item_carbon_powder";
+	let powder = "carbon_powder";
 	let mut sim = rig.ticks(&[(source, powder, 30.0)]);
 	sim.run(2000);
 	assert!(
@@ -220,21 +223,21 @@ fn a_crucible_passes_an_unused_solid_through() {
 #[test]
 fn a_transmuter_waits_for_its_activation_gas() {
 	let mut rig = Rig::new();
-	let transmuter = rig.place_at("transmuter_1", (10, 10));
-	rig.place_at("power_pole_2", (15, 10));
-	rig.run(transmuter, "liquid_transmuter_1_gas_gas_water_1");
+	let transmuter = rig.place_at("fluid_gas_transmuting_unit", (10, 10));
+	rig.place_at("relay_tower", (15, 10));
+	rig.run(transmuter, "aquagen");
 	let mut sim = rig.ticks(&[]);
 	sim.run(1);
 	assert_eq!(
 		sim.state().facilities[&transmuter].status,
 		Status::Activation {
-			item: item("item_liquid_xiranite")
+			item: item("liquid_xiranite")
 		}
 	);
 
-	let spawner = rig.place_at("protogrid_spawner", (9, 5));
+	let spawner = rig.place_at("spawner", (9, 5));
 	rig.link((spawner, 1), (transmuter, 2));
-	let scenario = rig.scenario(&[(spawner, "item_liquid_xiranite", 20.0)]);
+	let scenario = rig.scenario(&[(spawner, "liquid_xiranite", 20.0)]);
 	sim.update(rig.session.blueprint(), rig.session.catalog(), &scenario);
 	// The transmuter takes its catalyst at the six-a-minute minimum, so the first window fills a little
 	// after one game minute once the first item arrives.

@@ -41,13 +41,13 @@ fn a_gated_recipe_outside_an_environment_is_warned_about() {
 	let mut session = support::blank(60, 60);
 	let oven = place(
 		&mut session,
-		"xiranite_oven_1",
+		"forge_of_the_sky",
 		(10, 10),
-		Some("xiranite_oven_xiranite_powder_2"),
+		Some("xiranite_from_carbon_and_clean_water"),
 	);
 	assert!(warnings(&session).contains(&Warning::OutsideEnvironment {
 		facility: oven,
-		gas: ItemId("item_gas_inert".to_owned()),
+		gas: ItemId("inergen".to_owned()),
 	}));
 }
 
@@ -56,12 +56,12 @@ fn a_covering_disperser_and_its_gas_feed_clear_the_warnings() {
 	let mut session = support::blank(60, 60);
 	place(
 		&mut session,
-		"xiranite_oven_1",
+		"forge_of_the_sky",
 		(10, 10),
-		Some("xiranite_oven_xiranite_powder_2"),
+		Some("xiranite_from_carbon_and_clean_water"),
 	);
-	let disperser = place(&mut session, "vaporizer_1", (15, 7), None);
-	let pump = place(&mut session, "gas_pump_1", (20, 5), None);
+	let disperser = place(&mut session, "gas_dispersing_unit", (15, 7), None);
+	let pump = place(&mut session, "gas_extractor", (20, 5), None);
 	connect(
 		&mut session,
 		PortRef {
@@ -90,8 +90,8 @@ fn a_covering_disperser_and_its_gas_feed_clear_the_warnings() {
 #[test]
 fn overlapping_dispersers_and_an_unfed_one_are_warned_about() {
 	let mut session = support::blank(60, 60);
-	let first = place(&mut session, "vaporizer_1", (10, 10), None);
-	let second = place(&mut session, "vaporizer_1", (15, 10), None);
+	let first = place(&mut session, "gas_dispersing_unit", (10, 10), None);
+	let second = place(&mut session, "gas_dispersing_unit", (15, 10), None);
 	let found = warnings(&session);
 	assert!(found.contains(&Warning::EnvironmentOverlap { first, second }));
 	assert!(found.contains(&Warning::EnvironmentUnfed { facility: first }));
@@ -100,7 +100,7 @@ fn overlapping_dispersers_and_an_unfed_one_are_warned_about() {
 #[test]
 fn a_transmuter_without_its_catalyst_is_warned_about() {
 	let mut session = support::blank(60, 60);
-	let transmuter = place(&mut session, "transmuter_1", (10, 10), None);
+	let transmuter = place(&mut session, "fluid_gas_transmuting_unit", (10, 10), None);
 	assert!(warnings(&session).contains(&Warning::MissingActivation { facility: transmuter }));
 }
 
@@ -109,11 +109,11 @@ fn an_activation_feed_is_not_an_unused_feed() {
 	let mut session = support::blank(60, 60);
 	let transmuter = place(
 		&mut session,
-		"transmuter_2",
+		"solid_gas_transmuting_unit",
 		(10, 10),
-		Some("liquid_transmuter_2_gas_gas_xiranite_1"),
+		Some("xiragen_from_xiranite"),
 	);
-	let source = place(&mut session, "protogrid_spawner", (12, 7), None);
+	let source = place(&mut session, "spawner", (12, 7), None);
 	connect(
 		&mut session,
 		PortRef {
@@ -135,9 +135,9 @@ fn an_activation_feed_is_not_an_unused_feed() {
 
 #[test]
 fn a_unit_dropped_in_front_of_an_output_wires_it_without_a_conduit() {
-	for unit in ["log_splitter", "log_conditioner"] {
+	for unit in ["splitter", "item_control_port"] {
 		let mut session = support::blank(60, 60);
-		let grinder = place(&mut session, "grinder_1", (10, 10), Some("grinder_iron_powder_1"));
+		let grinder = place(&mut session, "shredding_unit", (10, 10), Some("ferrium_powder"));
 		place(&mut session, unit, (10, 13), None);
 		assert!(
 			!warnings(&session).contains(&Warning::MissingFlow {
@@ -154,18 +154,18 @@ fn a_dispersers_chosen_environment_covers_its_area() {
 	let mut session = support::blank(60, 60);
 	let oven = place(
 		&mut session,
-		"xiranite_oven_1",
+		"forge_of_the_sky",
 		(10, 10),
-		Some("xiranite_oven_xiranite_powder_2"),
+		Some("xiranite_from_carbon_and_clean_water"),
 	);
-	let disperser = place(&mut session, "vaporizer_1", (15, 7), None);
+	let disperser = place(&mut session, "gas_dispersing_unit", (15, 7), None);
 	session
 		.call(
 			Origin::User,
 			Op::Configure {
 				facility: disperser,
 				settings: Settings {
-					environment: Some(ItemId("item_gas_inert".to_owned())),
+					environment: Some(ItemId("inergen".to_owned())),
 					..Settings::default()
 				},
 			},
@@ -180,18 +180,28 @@ fn a_dispersers_chosen_environment_covers_its_area() {
 #[test]
 fn an_expanded_crucible_takes_two_recipes_and_no_more() {
 	let mut session = support::blank(60, 60);
-	let crucible = place(&mut session, "mix_pool_2", (10, 10), None);
+	let crucible = place(&mut session, "expanded_crucible", (10, 10), None);
 	let set = |recipes: &[&str]| Op::SetRecipes {
 		facility: crucible,
 		recipes: recipes.iter().map(|id| RecipeId((*id).to_owned())).collect(),
 	};
 	session
-		.call(Origin::User, set(&["pool_copper_enr_1", "pool_liquid_copper_1"]))
+		.call(
+			Origin::User,
+			set(&[
+				"hetonite_from_hetonite_solution_and_ferrium_powder_in_reactor_crucible",
+				"cuprium_solution_from_cuprium_powder_and_precipitation_acid_in_reactor_crucible",
+			]),
+		)
 		.expect("two recipes fit");
 	session
 		.call(
 			Origin::User,
-			set(&["pool_copper_enr_1", "pool_liquid_copper_1", "pool_xiranite_1"]),
+			set(&[
+				"hetonite_from_hetonite_solution_and_ferrium_powder_in_reactor_crucible",
+				"cuprium_solution_from_cuprium_powder_and_precipitation_acid_in_reactor_crucible",
+				"pool_xiranite_1",
+			]),
 		)
 		.expect_err("three recipes exceed the slots");
 }
@@ -199,15 +209,19 @@ fn an_expanded_crucible_takes_two_recipes_and_no_more() {
 #[test]
 fn a_recipe_listed_twice_is_refused() {
 	let mut session = support::blank(60, 60);
-	let crucible = place(&mut session, "mix_pool_2", (10, 10), None);
+	let crucible = place(&mut session, "expanded_crucible", (10, 10), None);
 	let err = session
 		.call(
 			Origin::User,
 			Op::SetRecipes {
 				facility: crucible,
 				recipes: vec![
-					RecipeId("pool_copper_enr_1".to_owned()),
-					RecipeId("pool_copper_enr_1".to_owned()),
+					RecipeId(
+						"hetonite_from_hetonite_solution_and_ferrium_powder_in_reactor_crucible".to_owned(),
+					),
+					RecipeId(
+						"hetonite_from_hetonite_solution_and_ferrium_powder_in_reactor_crucible".to_owned(),
+					),
 				],
 			},
 		)

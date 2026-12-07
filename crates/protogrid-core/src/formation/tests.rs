@@ -4,7 +4,8 @@ use std::collections::BTreeMap;
 
 use super::*;
 use crate::catalog::{
-	BuildingDef, BuildingId, Catalog, FormationKind, FormationKindRule, ItemId, Layer, PortDef, Side, Size,
+	BuildingDef, BuildingId, Catalog, Category, FormationKind, FormationKindRule, ItemId, Layer, PortDef,
+	Side, Size,
 };
 use crate::geometry::{Rect, Rotation, Tile};
 use crate::model::{Facility, FacilityId, Settings, Sheet};
@@ -54,6 +55,7 @@ fn catalog() -> (Catalog, Formation) {
 		passthrough: None,
 		cache_slots: None,
 		formation_slots: Some(slots.to_vec()),
+		category: Category::Production,
 		sim_only: false,
 	};
 	let buildings = BTreeMap::from([

@@ -8,17 +8,21 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-/// Game-internal building id, e.g. `furnance_1`.
+mod aliases;
+pub use aliases::Aliases;
+
+/// Building id: the snake_case slug of its English name, e.g. `refining_unit`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct BuildingId(pub String);
 
-/// Game-internal item id, e.g. item_liquid_copper.
+/// Item id: the snake_case slug of its English name, e.g. `cuprium_ore`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct ItemId(pub String);
 
-/// Game-internal recipe id, e.g. pool_copper_enr_2.
+/// Recipe id: the snake_case slug of its first output, widened by inputs and building where recipes
+/// would otherwise share it, e.g. `cuprium_plate_from_cuprium_ore`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct RecipeId(pub String);
@@ -35,8 +39,8 @@ impl Layer {
 	pub fn bridge_building(self) -> BuildingId {
 		BuildingId(
 			match self {
-				Self::Belt => "log_connector",
-				Self::Pipe => "log_pipe_connector",
+				Self::Belt => "belt_bridge",
+				Self::Pipe => "pipe_bridge",
 			}
 			.to_owned(),
 		)
@@ -242,11 +246,27 @@ pub struct Formation {
 	pub kinds: BTreeMap<FormationKind, FormationKindRule>,
 }
 
+/// The group a building is listed under, in the order the palette shows the groups.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Category {
+	Extraction,
+	Logistics,
+	Storage,
+	Production,
+	Power,
+	Infrastructure,
+	/// Buildings only protogrid has, for trying a design in Simulate mode.
+	Simulation,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BuildingDef {
 	pub id: BuildingId,
 	/// English display name.
 	pub name: String,
+	/// The palette group the building is listed under.
+	pub category: Category,
 	/// The item that places this building; gameheads names a facility by it. Absent for logistics
 	/// units, which the game lists no placing item for.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
@@ -314,8 +334,8 @@ impl BuildingDef {
 	/// flow; `None` for every other building.
 	pub fn control_layer(&self) -> Option<Layer> {
 		match self.id.0.as_str() {
-			"log_conditioner" => Some(Layer::Belt),
-			"log_pipe_conditioner" => Some(Layer::Pipe),
+			"item_control_port" => Some(Layer::Belt),
+			"pipe_control_port" => Some(Layer::Pipe),
 			_ => None,
 		}
 	}
@@ -422,7 +442,8 @@ pub struct ItemDef {
 	pub kind: ItemKind,
 	#[serde(default)]
 	pub rarity: Rarity,
-	/// Key of the item icon; absent when the game has none.
+	/// Id of the item whose picture this item shows, which names its sprite; absent when the game has
+	/// none. Items that share a picture share this id.
 	pub icon: Option<String>,
 	/// `#rrggbb` of the item's material, read from its icon; absent when the icon gives no colour.
 	#[serde(default, skip_serializing_if = "Option::is_none")]

@@ -143,14 +143,14 @@ fn depot_outlets_list_belt_outputs_per_sheet_with_port_items_falling_back_to_the
 		)
 		.expect("the first sheet is added")
 		.sheets[0];
-	let pac = place(&mut session, first, "sp_sub_hub_1", Tile::new(4, 4));
+	let pac = place(&mut session, first, "sub_pac", Tile::new(4, 4));
 	session
 		.call(
 			Origin::User,
 			Op::Configure {
 				facility: pac,
 				settings: Settings {
-					item: Some(ItemId("item_copper_ore".to_owned())),
+					item: Some(ItemId("cuprium_ore".to_owned())),
 					..Settings::default()
 				},
 			},
@@ -162,7 +162,7 @@ fn depot_outlets_list_belt_outputs_per_sheet_with_port_items_falling_back_to_the
 			Op::SetPortItem {
 				facility: pac,
 				port: 14,
-				item: Some(ItemId("item_iron_ore".to_owned())),
+				item: Some(ItemId("ferrium_ore".to_owned())),
 			},
 		)
 		.expect("the first output takes its own item");
@@ -178,7 +178,7 @@ fn depot_outlets_list_belt_outputs_per_sheet_with_port_items_falling_back_to_the
 		)
 		.expect("the second sheet is added")
 		.sheets[0];
-	let sub = place(&mut session, second, "sp_sub_hub_1", Tile::new(4, 4));
+	let sub = place(&mut session, second, "sub_pac", Tile::new(4, 4));
 
 	let groups = outlets(session.blueprint(), &catalog);
 	assert_eq!(groups.len(), 2);
@@ -192,14 +192,14 @@ fn depot_outlets_list_belt_outputs_per_sheet_with_port_items_falling_back_to_the
 		ports[0],
 		OutletPort {
 			port: 14,
-			item: Some(ItemId("item_iron_ore".to_owned())),
+			item: Some(ItemId("ferrium_ore".to_owned())),
 		}
 	);
 	assert_eq!(
 		ports[1],
 		OutletPort {
 			port: 15,
-			item: Some(ItemId("item_copper_ore".to_owned())),
+			item: Some(ItemId("cuprium_ore".to_owned())),
 		}
 	);
 	assert_eq!(groups[1].sheet, second);

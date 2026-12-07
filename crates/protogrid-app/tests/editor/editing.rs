@@ -131,7 +131,7 @@ fn alt_drag_duplicates_with_one_paste_and_selects_the_copy() {
 	drag(&mut ed, (10, 10), (14, 10), ALT);
 
 	let original = Facility {
-		building: building("furnance_nop_1"),
+		building: building("refining_unit_solid"),
 		at: Tile::new(9, 9),
 		rotation: Rotation::Deg0,
 		recipe: None,
@@ -190,7 +190,7 @@ fn copy_then_paste_shows_a_ghost_until_the_click_and_undo_redo_walk_history() {
 #[test]
 fn a_pipe_over_a_belt_port_takes_one_click_and_the_port_behind_it_takes_two() {
 	let mut ed = editor();
-	place_building(&mut ed, "log_conditioner", 6, 5);
+	place_building(&mut ed, "item_control_port", 6, 5);
 	command(&mut ed, Command::ArmDraw(Layer::Pipe));
 	draw_run(&mut ed, (3, 5), (9, 5));
 	command(&mut ed, Command::Cancel);
@@ -212,10 +212,10 @@ fn a_pipe_over_a_belt_port_takes_one_click_and_the_port_behind_it_takes_two() {
 #[test]
 fn a_unit_in_front_of_an_output_marks_the_join_green_for_a_moment() {
 	let mut ed = editor();
-	place_building(&mut ed, "grinder_1", 10, 10);
+	place_building(&mut ed, "shredding_unit", 10, 10);
 	let join = [Tile::new(10, 11), Tile::new(10, 12)];
 
-	command(&mut ed, Command::Arm(building("log_splitter")));
+	command(&mut ed, Command::Arm(building("splitter")));
 	hover(&mut ed, 10, 12);
 	assert_eq!(ed.ghost_connection_tiles(), join);
 
@@ -229,8 +229,8 @@ fn a_unit_in_front_of_an_output_marks_the_join_green_for_a_moment() {
 #[test]
 fn a_pasted_pipe_marks_and_wires_the_port_it_lands_on() {
 	let mut ed = editor();
-	place_building(&mut ed, "protogrid_spawner", 2, 8);
-	place_building(&mut ed, "log_pipe_splitter", 10, 10);
+	place_building(&mut ed, "spawner", 2, 8);
+	place_building(&mut ed, "pipe_splitter", 10, 10);
 	command(&mut ed, Command::ArmDraw(Layer::Pipe));
 	draw_run(&mut ed, (2, 9), (2, 10));
 	command(&mut ed, Command::Cancel);
@@ -263,8 +263,8 @@ fn a_pasted_pipe_marks_and_wires_the_port_it_lands_on() {
 #[test]
 fn moving_a_free_belt_between_two_ports_wires_both_ends() {
 	let mut ed = editor();
-	place_building(&mut ed, "protogrid_spawner", 2, 6);
-	place_building(&mut ed, "log_conditioner", 10, 7);
+	place_building(&mut ed, "spawner", 2, 6);
+	place_building(&mut ed, "item_control_port", 10, 7);
 	command(&mut ed, Command::ArmDraw(Layer::Belt));
 	draw_run(&mut ed, (3, 10), (10, 10));
 	command(&mut ed, Command::Cancel);
@@ -302,7 +302,7 @@ fn moving_a_free_belt_between_two_ports_wires_both_ends() {
 #[test]
 fn rotating_a_paste_turns_the_ghost_and_not_the_copied_facility() {
 	let mut ed = editor();
-	place_building(&mut ed, "unloader_1", 10, 10);
+	place_building(&mut ed, "depot_unloader", 10, 10);
 	key(&mut ed, Key::Char('c'), CMD);
 	key(&mut ed, Key::Char('v'), CMD);
 	hover(&mut ed, 20, 20);
@@ -333,8 +333,8 @@ fn rotating_a_paste_turns_the_ghost_and_not_the_copied_facility() {
 #[test]
 fn a_paste_ghosts_the_copied_belts_and_pipes_with_the_facilities() {
 	let mut ed = editor();
-	place_building(&mut ed, "unloader_1", 5, 5);
-	place_building(&mut ed, "loader_1", 5, 11);
+	place_building(&mut ed, "depot_unloader", 5, 5);
+	place_building(&mut ed, "depot_loader", 5, 11);
 	command(&mut ed, Command::ArmDraw(Layer::Belt));
 	press(&mut ed, [88.0, 94.0], Button::Primary, NONE);
 	hover(&mut ed, 5, 11);
@@ -441,7 +441,7 @@ fn r_rotates_the_selection_one_op_per_gesture() {
 #[test]
 fn rotating_a_facility_mid_drag_turns_it_and_the_drop_applies_both_in_one_step() {
 	let mut ed = editor();
-	place_building(&mut ed, "dismantler_1", 10, 10);
+	place_building(&mut ed, "separating_unit", 10, 10);
 	hover(&mut ed, 10, 10);
 	press(&mut ed, px(10, 10), Button::Primary, NONE);
 	hover(&mut ed, 13, 10);
@@ -488,7 +488,7 @@ fn history_errors_reach_the_status_instead_of_panicking() {
 fn escape_backs_out_one_level_at_a_time() {
 	let mut ed = editor();
 	place_unit(&mut ed, 10, 10);
-	command(&mut ed, Command::Arm(building("dismantler_1")));
+	command(&mut ed, Command::Arm(building("separating_unit")));
 	hover(&mut ed, 30, 30);
 	assert!(ed.ghost().is_some());
 

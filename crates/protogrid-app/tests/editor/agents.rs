@@ -18,7 +18,7 @@ fn ui_edits_are_silent_to_agents_while_agent_edits_are_announced() {
 	assert_eq!(revision(), 0);
 
 	let place =
-		json!({"ops": [{"op": "place", "sheet": 1, "building": "furnance_1", "at": {"x": 30, "y": 30}}]});
+		json!({"ops": [{"op": "place", "sheet": 1, "building": "refining_unit", "at": {"x": 30, "y": 30}}]});
 	agent.call("apply_ops", place).expect("agent applies");
 	assert!(matches!(changes.try_recv(), Ok(Change::Applied(_))));
 	assert_eq!(revision(), 1);
@@ -36,7 +36,7 @@ fn state_follows_agent_edits_without_the_editor_being_asked() {
 
 	let ops = json!({"ops": [
 		{"op": "delete", "facilities": [2]},
-		{"op": "place", "sheet": 1, "building": "furnance_1", "at": {"x": 30, "y": 30}},
+		{"op": "place", "sheet": 1, "building": "refining_unit", "at": {"x": 30, "y": 30}},
 	]});
 	agent.call("apply_ops", ops).expect("agent applies");
 

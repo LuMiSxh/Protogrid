@@ -18,7 +18,7 @@ fn category(id: &str) -> Category {
 	let def = catalog
 		.building(&BuildingId(id.to_owned()))
 		.expect("building present");
-	Category::of(def)
+	def.category
 }
 
 fn category_ids(category: Category) -> Vec<String> {
@@ -33,10 +33,10 @@ fn category_ids(category: Category) -> Vec<String> {
 
 #[test]
 fn matches_names_and_ids_case_insensitively() {
-	assert_eq!(ids("REFINING"), ["furnance_nop_1"]);
-	assert_eq!(ids("furnance_1"), ["furnance_nop_1"]);
-	assert_eq!(ids("pylon xir"), ["power_diffuser_2"]);
-	assert_eq!(ids("log_pipe_conn"), ["log_pipe_connector"]);
+	assert_eq!(ids("REFINING"), ["refining_unit_solid"]);
+	assert_eq!(ids("refining_unit"), ["refining_unit_solid"]);
+	assert_eq!(ids("pylon xir"), ["xiranite_pylon"]);
+	assert_eq!(ids("pipe_bridge"), ["pipe_bridge"]);
 }
 
 #[test]
@@ -61,11 +61,11 @@ fn the_order_lists_every_canonical_facility_exactly_once() {
 
 #[test]
 fn depot_parts_and_the_rebuilt_supply_port_take_their_categories() {
-	assert_eq!(category("log_hongs_bus"), Category::Infrastructure);
-	assert_eq!(category("log_hongs_bus_source"), Category::Infrastructure);
-	assert_eq!(category("loader_1"), Category::Logistics);
-	assert_eq!(category("unloader_1"), Category::Logistics);
-	assert_eq!(category("wonder_supply_port_1"), Category::Storage);
+	assert_eq!(category("depot_bus_section"), Category::Infrastructure);
+	assert_eq!(category("depot_bus_port"), Category::Infrastructure);
+	assert_eq!(category("depot_loader"), Category::Logistics);
+	assert_eq!(category("depot_unloader"), Category::Logistics);
+	assert_eq!(category("rebuilding_supply_port"), Category::Storage);
 }
 
 #[test]
@@ -90,7 +90,7 @@ fn the_categories_show_in_display_order() {
 fn the_power_group_keeps_the_pylons_out_and_lists_the_diffusers_before_the_station() {
 	assert_eq!(
 		category_ids(Category::Power),
-		["power_diffuser_1", "power_diffuser_2", "power_station_1"]
+		["electric_pylon", "xiranite_pylon", "thermal_bank"]
 	);
-	assert!(!ids("power_pole").iter().any(|id| id.starts_with("power_pole_")));
+	assert_eq!(ids("relay"), Vec::<String>::new());
 }

@@ -7,7 +7,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use protogrid_core::catalog::{
-	BuildingDef, BuildingId, Catalog, Flow, Layer, Logistics, PortDef, RecipeDef, RecipeId, Side, Size,
+	BuildingDef, BuildingId, Catalog, Category, Flow, Layer, Logistics, PortDef, RecipeDef, RecipeId, Side,
+	Size,
 };
 use protogrid_core::{Error, FacilityId, Op, Origin, PortRef, Rotation, Session, SheetId, Tile, TilePath};
 
@@ -48,6 +49,7 @@ fn building(id: &str, w: u8, h: u8, ports: Vec<PortDef>) -> (BuildingId, Buildin
 			passthrough: None,
 			cache_slots: None,
 			formation_slots: None,
+			category: Category::Production,
 			sim_only: false,
 			outside_only: false,
 			logistics: None,
@@ -112,7 +114,7 @@ fn catalog() -> Arc<Catalog> {
 		// A belt bridge owns both channels on its one tile: a run may pass straight through
 		// on each axis.
 		support_building(
-			"log_connector",
+			"belt_bridge",
 			1,
 			1,
 			vec![

@@ -8,7 +8,7 @@ use protogrid_core::sim::Status;
 #[test]
 fn an_output_stack_of_fifty_clogs_a_machine_for_good() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("protogrid_spawner", (10, 2));
+	let source = rig.place_at("spawner", (10, 2));
 	let furnace = rig.furnace((10, 6), false);
 	rig.link((source, UNLOADER_OUT), (furnace, MACHINE_IN));
 	let bar = ItemId(BAR.to_owned());
@@ -42,11 +42,11 @@ fn an_output_stack_of_fifty_clogs_a_machine_for_good() {
 #[test]
 fn each_output_item_keeps_its_own_stack_of_fifty() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("protogrid_spawner", (10, 2));
-	let pump = rig.place_at("protogrid_spawner", (2, 7));
-	let furnace = rig.place_at("furnance_1", (10, 6));
+	let source = rig.place_at("spawner", (10, 2));
+	let pump = rig.place_at("spawner", (2, 7));
+	let furnace = rig.place_at("refining_unit", (10, 6));
 	rig.run(furnace, COPPER_RECIPE);
-	rig.place_at("power_pole_2", (10, 10));
+	rig.place_at("relay_tower", (10, 10));
 	rig.link((source, UNLOADER_OUT), (furnace, MACHINE_IN));
 	rig.link((pump, SPAWNER_PIPE_OUT), (furnace, 3));
 	let nugget = ItemId(NUGGET.to_owned());
@@ -84,10 +84,7 @@ fn each_output_item_keeps_its_own_stack_of_fifty() {
 #[test]
 fn an_input_stack_of_fifty_while_crafts_go_on_is_overfed() {
 	let mut rig = Rig::new();
-	let (first, second) = (
-		rig.place_at("protogrid_spawner", (8, 2)),
-		rig.place_at("protogrid_spawner", (15, 2)),
-	);
+	let (first, second) = (rig.place_at("spawner", (8, 2)), rig.place_at("spawner", (15, 2)));
 	let furnace = rig.furnace((10, 6), true);
 	rig.link((first, UNLOADER_OUT), (furnace, MACHINE_IN));
 	rig.link((second, UNLOADER_OUT), (furnace, MACHINE_IN + 1));
@@ -126,17 +123,14 @@ fn an_input_stack_of_fifty_while_crafts_go_on_is_overfed() {
 #[test]
 fn two_input_stacks_of_fifty_are_capped_independently() {
 	let mut rig = Rig::new();
-	let (first, second) = (
-		rig.place_at("protogrid_spawner", (8, 2)),
-		rig.place_at("protogrid_spawner", (15, 2)),
-	);
-	let furnace = rig.place_at("furnance_1", (10, 6));
+	let (first, second) = (rig.place_at("spawner", (8, 2)), rig.place_at("spawner", (15, 2)));
+	let furnace = rig.place_at("refining_unit", (10, 6));
 	rig.run(furnace, COPPER_RECIPE);
-	rig.place_at("power_pole_2", (13, 10));
-	let pump = rig.place_at("protogrid_spawner", (2, 7));
-	let loader = rig.place_at("loader_1", (9, 12));
+	rig.place_at("relay_tower", (13, 10));
+	let pump = rig.place_at("spawner", (2, 7));
+	let loader = rig.place_at("depot_loader", (9, 12));
 	rig.link((furnace, MACHINE_OUT), (loader, LOADER_IN));
-	let tank = rig.place_at("liquid_storager_1", (14, 6));
+	let tank = rig.place_at("fluid_tank", (14, 6));
 	rig.link((furnace, 7), (tank, 0));
 	rig.link((first, UNLOADER_OUT), (furnace, MACHINE_IN));
 	rig.link((second, UNLOADER_OUT), (furnace, MACHINE_IN + 1));
@@ -190,10 +184,10 @@ fn two_input_stacks_of_fifty_are_capped_independently() {
 #[test]
 fn a_craft_that_would_overflow_an_output_does_not_start() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("protogrid_spawner", (10, 2));
-	let grinder = rig.place_at("grinder_1", (10, 6));
+	let source = rig.place_at("spawner", (10, 2));
+	let grinder = rig.place_at("shredding_unit", (10, 6));
 	rig.run(grinder, FLOUR_RECIPE);
-	rig.place_at("power_pole_2", (14, 6));
+	rig.place_at("relay_tower", (14, 6));
 	rig.link((source, UNLOADER_OUT), (grinder, MACHINE_IN));
 	let flour = ItemId(FLOUR.to_owned());
 
@@ -224,16 +218,16 @@ fn a_craft_that_would_overflow_an_output_does_not_start() {
 #[test]
 fn a_byproduct_stops_at_a_stack_of_fifty() {
 	let mut rig = Rig::new();
-	let reactor = rig.place_at("gas_reactor_1", (20, 20));
+	let reactor = rig.place_at("gas_reactor_globe", (20, 20));
 	rig.run(reactor, GAS_RECIPE);
-	rig.place_at("power_pole_2", (20, 16));
-	let port = rig.place("log_pipe_conditioner", (25, 23), Rotation::Deg270);
+	rig.place_at("relay_tower", (20, 16));
+	let port = rig.place("pipe_control_port", (25, 23), Rotation::Deg270);
 	rig.filter(port, CLEAN_GAS);
-	let tank = rig.place_at("liquid_storager_1", (30, 22));
+	let tank = rig.place_at("fluid_tank", (30, 22));
 	rig.link((port, UNIT_OUT), (tank, 0));
 	let (first, second) = (
-		rig.place_at("protogrid_spawner", (15, 21)),
-		rig.place_at("protogrid_spawner", (15, 23)),
+		rig.place_at("spawner", (15, 21)),
+		rig.place_at("spawner", (15, 23)),
 	);
 	rig.link((first, SPAWNER_PIPE_OUT), (reactor, 0));
 	rig.link((second, SPAWNER_PIPE_OUT), (reactor, 1));

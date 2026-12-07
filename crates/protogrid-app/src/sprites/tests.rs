@@ -25,8 +25,8 @@ fn every_item_of_a_recipe_has_an_icon() {
 fn only_items_with_a_sprite_report_one() {
 	let catalog = Catalog::bundled().expect("bundled catalog parses");
 	let sprites = Sprites::silent(&catalog);
-	assert!(sprites.has_item_icon("item_iron_ore"));
-	assert!(!sprites.has_item_icon("item_fertilize_1"));
+	assert!(sprites.has_item_icon("ferrium_ore"));
+	assert!(!sprites.has_item_icon("fertilizer_test_1"));
 }
 
 #[test]

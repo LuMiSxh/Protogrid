@@ -263,20 +263,20 @@ fn rejects_a_port_off_its_edge() {
 #[test]
 fn the_bundled_catalog_carries_the_wiki_behaviour() {
 	let catalog = Catalog::bundled().expect("bundled catalog");
-	let vaporizer = building(&catalog, "vaporizer_1");
+	let vaporizer = building(&catalog, "gas_dispersing_unit");
 	let environment = vaporizer.environment.as_ref().expect("gas environment");
 	assert_eq!((environment.radius, environment.min_rate), (5, 6));
 	assert_eq!(environment.gases.len(), 5);
 
-	let expanded = building(&catalog, "mix_pool_2");
+	let expanded = building(&catalog, "expanded_crucible");
 	assert_eq!(expanded.passthrough, Some(Passthrough { solid: 1, fluid: 2 }));
 	let slots = expanded.cache_slots.as_ref().expect("cache slots");
 	assert_eq!(
 		(slots.max, slots.source.as_ref()),
-		(2, Some(&BuildingId("mix_pool_1".into())))
+		(2, Some(&BuildingId("reactor_crucible".into())))
 	);
 
-	let transmuter = building(&catalog, "transmuter_1");
+	let transmuter = building(&catalog, "fluid_gas_transmuting_unit");
 	let activation = transmuter.activation.as_ref().expect("activation");
 	assert_eq!(
 		(activation.port, activation.min_rate, activation.max_rate),
@@ -285,15 +285,15 @@ fn the_bundled_catalog_carries_the_wiki_behaviour() {
 
 	// The forge projects its array north and takes Xiragen from the west, as the gameheads capture
 	// and the game show; AKEData lists the port on the north side.
-	let forge = building(&catalog, "magic_spawner_1");
+	let forge = building(&catalog, "forge_of_luminance");
 	assert_eq!(forge.formation_slots.as_deref(), Some(&[Side::North][..]));
 	assert_eq!(forge.ports[0].side, Side::West);
 	assert_eq!(forge.activation.as_ref().expect("activation").max_rate, 30);
 
 	let recipe = catalog
-		.recipe(&RecipeId("gas_reactor_gas_copper_enr2_1".into()))
+		.recipe(&RecipeId("pyrrolite_gas_from_hetonite_gas_and_xiragen".into()))
 		.expect("gas reactor recipe");
-	assert_eq!(recipe.required_environment, Some(ItemId("item_gas_acid".into())));
+	assert_eq!(recipe.required_environment, Some(ItemId("acridgen".into())));
 }
 
 #[test]

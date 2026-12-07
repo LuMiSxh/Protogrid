@@ -278,7 +278,7 @@ fn auto_connect_places_the_bridges_and_the_run_in_one_step() {
 		.blueprint()
 		.facility(outcome.facilities[0])
 		.expect("bridge");
-	assert_eq!(bridge.building, BuildingId("log_connector".to_owned()));
+	assert_eq!(bridge.building, BuildingId("belt_bridge".to_owned()));
 	assert_eq!(bridge.at.y, 2);
 	assert!(
 		(3..=8).contains(&bridge.at.x),
@@ -453,7 +453,7 @@ fn an_open_end_routes_onto_another_open_end() {
 fn a_jump_over_a_bridge_costs_every_tile_it_covers() {
 	let mut session = new_session();
 	let run = draw(&mut session, &[(3, 1), (3, 2)]); // heads south
-	place(&mut session, "log_connector", 5, 2);
+	place(&mut session, "belt_bridge", 5, 2);
 	// Down then across has one bend; across the bridge then down has two.
 	assert_eq!(
 		session
@@ -485,13 +485,13 @@ fn only_the_straight_tiles_of_a_conduit_need_a_bridge() {
 			&tiles.map(|(x, y)| tile(x, y)),
 		)
 		.expect("bridge ops");
-	assert_eq!(ops, [place_op("log_connector", 5, 4)]);
+	assert_eq!(ops, [place_op("belt_bridge", 5, 4)]);
 }
 
 #[test]
 fn a_conduit_over_a_bridge_needs_no_second_bridge() {
 	let mut session = new_session();
-	place(&mut session, "log_connector", 4, 3);
+	place(&mut session, "belt_bridge", 4, 3);
 	draw(&mut session, &[(3, 3), (4, 3), (5, 3)]);
 	let ops = session
 		.blueprint()

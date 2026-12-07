@@ -7,11 +7,11 @@ use super::*;
 use protogrid_core::catalog::ItemId;
 use protogrid_core::sim::TickState;
 
-const GRASS: &str = "item_plant_grass_1";
+const GRASS: &str = "jincao";
 /// Two carbon per craft, so one batch fills two belts at once.
-const CARBON_BATCH_RECIPE: &str = "furnance_carbon_material_5";
-const LIQUID_COPPER_ENR: &str = "item_liquid_copper_enr";
-const HETONITE: &str = "item_copper_enr";
+const CARBON_BATCH_RECIPE: &str = "carbon_from_jincao";
+const LIQUID_COPPER_ENR: &str = "hetonite_solution";
+const HETONITE: &str = "hetonite";
 
 fn entered(state: &TickState, conduit: ConduitId, item: &str) -> u64 {
 	state.conduits[&conduit]
@@ -31,7 +31,7 @@ fn drained(rig: &mut Rig, facility: FacilityId, ports: &[usize]) -> Vec<ConduitI
 		.iter()
 		.enumerate()
 		.map(|(index, &port)| {
-			let loader = rig.place_at("loader_1", (6 + index as i32 * 4, 12));
+			let loader = rig.place_at("depot_loader", (6 + index as i32 * 4, 12));
 			rig.link((facility, port), (loader, LOADER_IN));
 			rig.conduit_to(loader, LOADER_IN)
 		})
@@ -41,10 +41,10 @@ fn drained(rig: &mut Rig, facility: FacilityId, ports: &[usize]) -> Vec<ConduitI
 #[test]
 fn two_products_leave_on_two_belts_in_the_same_tick() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("protogrid_spawner", (10, 2));
-	let furnace = rig.place_at("furnance_1", (10, 6));
+	let source = rig.place_at("spawner", (10, 2));
+	let furnace = rig.place_at("refining_unit", (10, 6));
 	rig.run(furnace, CARBON_BATCH_RECIPE);
-	rig.place_at("power_pole_2", (14, 6));
+	rig.place_at("relay_tower", (14, 6));
 	rig.link((source, UNLOADER_OUT), (furnace, MACHINE_IN));
 	let belts = drained(
 		&mut rig,
@@ -85,10 +85,10 @@ fn two_products_leave_on_two_belts_in_the_same_tick() {
 #[test]
 fn a_product_left_over_waits_for_the_next_free_belt() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("protogrid_spawner", (10, 2));
-	let grinder = rig.place_at("grinder_1", (10, 6));
+	let source = rig.place_at("spawner", (10, 2));
+	let grinder = rig.place_at("shredding_unit", (10, 6));
 	rig.run(grinder, FLOUR_RECIPE);
-	rig.place_at("power_pole_2", (14, 6));
+	rig.place_at("relay_tower", (14, 6));
 	rig.link((source, UNLOADER_OUT), (grinder, MACHINE_IN));
 	let belts = drained(&mut rig, grinder, &[3, 4]);
 	let flour = ItemId(FLOUR.to_owned());
@@ -119,10 +119,10 @@ fn a_product_left_over_waits_for_the_next_free_belt() {
 #[test]
 fn a_single_product_alternates_its_belts() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("protogrid_spawner", (10, 2));
-	let furnace = rig.place_at("furnance_1", (10, 6));
+	let source = rig.place_at("spawner", (10, 2));
+	let furnace = rig.place_at("refining_unit", (10, 6));
 	rig.run(furnace, RECIPE);
-	rig.place_at("power_pole_2", (14, 6));
+	rig.place_at("relay_tower", (14, 6));
 	rig.link((source, UNLOADER_OUT), (furnace, MACHINE_IN));
 	let belts = drained(&mut rig, furnace, &[MACHINE_OUT, MACHINE_OUT + 1]);
 	let mut sim = rig.ticks(&[(source, POWDER, 30.0)]);
@@ -144,22 +144,25 @@ fn a_single_product_alternates_its_belts() {
 #[test]
 fn belt_and_pipe_outputs_round_robin_independently() {
 	let mut rig = Rig::new();
-	let pool = rig.place_at("mix_pool_1", (20, 20));
-	rig.run(pool, "pool_copper_enr_1");
-	rig.place_at("power_pole_2", (17, 20));
-	let iron = rig.place_at("protogrid_spawner", (18, 15));
+	let pool = rig.place_at("reactor_crucible", (20, 20));
+	rig.run(
+		pool,
+		"hetonite_from_hetonite_solution_and_ferrium_powder_in_reactor_crucible",
+	);
+	rig.place_at("relay_tower", (17, 20));
+	let iron = rig.place_at("spawner", (18, 15));
 	rig.link((iron, UNLOADER_OUT), (pool, 0));
-	let liquid = rig.place_at("protogrid_spawner", (14, 23));
+	let liquid = rig.place_at("spawner", (14, 23));
 	rig.link((liquid, SPAWNER_PIPE_OUT), (pool, 2));
 	let (belt_a, belt_b) = (
-		rig.place_at("loader_1", (17, 29)),
-		rig.place_at("loader_1", (25, 29)),
+		rig.place_at("depot_loader", (17, 29)),
+		rig.place_at("depot_loader", (25, 29)),
 	);
 	rig.link((pool, 4), (belt_a, LOADER_IN));
 	rig.link((pool, 5), (belt_b, LOADER_IN));
 	let (tank_a, tank_b) = (
-		rig.place_at("liquid_storager_1", (28, 17)),
-		rig.place_at("liquid_storager_1", (28, 25)),
+		rig.place_at("fluid_tank", (28, 17)),
+		rig.place_at("fluid_tank", (28, 25)),
 	);
 	rig.link((pool, 6), (tank_a, 0));
 	rig.link((pool, 7), (tank_b, 0));
@@ -185,16 +188,16 @@ fn belt_and_pipe_outputs_round_robin_independently() {
 #[test]
 fn a_pipe_output_does_not_skip_a_belt_turn() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("protogrid_spawner", (10, 2));
-	let pump = rig.place_at("protogrid_spawner", (2, 7));
-	let furnace = rig.place_at("furnance_1", (10, 6));
+	let source = rig.place_at("spawner", (10, 2));
+	let pump = rig.place_at("spawner", (2, 7));
+	let furnace = rig.place_at("refining_unit", (10, 6));
 	rig.run(furnace, COPPER_RECIPE);
-	rig.place_at("power_pole_2", (10, 10));
+	rig.place_at("relay_tower", (10, 10));
 	rig.link((source, UNLOADER_OUT), (furnace, MACHINE_IN));
 	rig.link((pump, SPAWNER_PIPE_OUT), (furnace, 3));
 	let (first, second) = (
-		rig.place_at("loader_1", (2, 14)),
-		rig.place_at("loader_1", (14, 14)),
+		rig.place_at("depot_loader", (2, 14)),
+		rig.place_at("depot_loader", (14, 14)),
 	);
 	rig.link((furnace, MACHINE_OUT), (first, LOADER_IN));
 	rig.link((furnace, MACHINE_OUT + 1), (second, LOADER_IN));
@@ -202,7 +205,7 @@ fn a_pipe_output_does_not_skip_a_belt_turn() {
 		rig.conduit_to(first, LOADER_IN),
 		rig.conduit_to(second, LOADER_IN),
 	];
-	let tank = rig.place_at("liquid_storager_1", (18, 6));
+	let tank = rig.place_at("fluid_tank", (18, 6));
 	rig.link((furnace, 7), (tank, 0));
 	let pipe = rig.conduit_to(tank, 0);
 	let mut sim = rig.ticks(&[(source, COPPER_ORE, 30.0), (pump, WATER, 120.0)]);

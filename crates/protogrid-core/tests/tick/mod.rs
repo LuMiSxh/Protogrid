@@ -14,33 +14,33 @@ use protogrid_core::{
 mod support;
 
 const SHEET: SheetId = SheetId(1);
-const POWDER: &str = "item_carbon_enr_powder";
-const BAR: &str = "item_carbon_enr";
-const IRON: &str = "item_iron_powder";
+const POWDER: &str = "dense_carbon_powder";
+const BAR: &str = "stabilized_carbon";
+const IRON: &str = "ferrium_powder";
 /// One run takes a powder and makes a bar in two seconds: 30 a minute at full speed.
-const RECIPE: &str = "furnance_carbon_enr_1";
+const RECIPE: &str = "stabilized_carbon";
 /// Three flour per rye, so a clogged output holds 48, not 50.
-const FLOUR_RECIPE: &str = "grinder_Ingredient_flour_1";
+const FLOUR_RECIPE: &str = "flour";
 /// One ore and one water make one nugget and one sewage in two seconds.
-const COPPER_RECIPE: &str = "furnance_copper_nugget_1";
+const COPPER_RECIPE: &str = "cuprium_from_cuprium_ore_and_clean_water";
 /// Two gases make two clean gas and one turbid byproduct in two seconds.
-const GAS_RECIPE: &str = "gas_reactor_gas_copper_bright_clear_1";
-const COPPER_ORE: &str = "item_copper_ore";
-const WATER: &str = "item_liquid_water";
-const NUGGET: &str = "item_copper_nugget";
-const SEWAGE: &str = "item_liquid_sewage";
-const RYE: &str = "item_plant_sp_1";
-const FLOUR: &str = "item_Ingredient_flour_1";
-const CLEAN_GAS: &str = "item_gas_copper_bright_clear";
-const TURBID_GAS: &str = "item_gas_copper_bright_turbid";
-const GAS_A: &str = "item_gas_copper_enr_heng";
-const GAS_B: &str = "item_gas_xiranite_enr_heng";
+const GAS_RECIPE: &str = "clean_lucidolite_gas_from_equprium_gas_and_equiragen";
+const COPPER_ORE: &str = "cuprium_ore";
+const WATER: &str = "clean_water";
+const NUGGET: &str = "cuprium";
+const SEWAGE: &str = "sewage";
+const RYE: &str = "reed_rye";
+const FLOUR: &str = "flour";
+const CLEAN_GAS: &str = "clean_lucidolite_gas";
+const TURBID_GAS: &str = "turbid_lucidolite_gas";
+const GAS_A: &str = "equprium_gas";
+const GAS_B: &str = "equiragen";
 /// Two furnace recipes that differ in the plant they take and make the same carbon material.
-const MOSS_RECIPE: &str = "furnance_carbon_material_1";
-const MOSS_RECIPE_2: &str = "furnance_carbon_material_2";
-const MOSS: &str = "item_plant_moss_1";
-const MOSS_2: &str = "item_plant_moss_2";
-const CARBON: &str = "item_carbon_mtl";
+const MOSS_RECIPE: &str = "carbon_from_buckflower";
+const MOSS_RECIPE_2: &str = "carbon_from_citrome";
+const MOSS: &str = "buckflower";
+const MOSS_2: &str = "citrome";
+const CARBON: &str = "carbon";
 
 const UNLOADER_OUT: usize = 0;
 const LOADER_IN: usize = 0;
@@ -149,11 +149,11 @@ impl Rig {
 	/// A powered refining unit running [`RECIPE`]; a depot loader takes what it makes unless `drained` is
 	/// false.
 	fn furnace(&mut self, (x, y): (i32, i32), drained: bool) -> FacilityId {
-		let furnace = self.place_at("furnance_1", (x, y));
+		let furnace = self.place_at("refining_unit", (x, y));
 		self.run(furnace, RECIPE);
-		self.place_at("power_pole_2", (x + 4, y));
+		self.place_at("relay_tower", (x + 4, y));
 		if drained {
-			let loader = self.place_at("loader_1", (x - 1, y + 5));
+			let loader = self.place_at("depot_loader", (x - 1, y + 5));
 			self.link((furnace, MACHINE_OUT), (loader, LOADER_IN));
 		}
 		furnace

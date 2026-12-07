@@ -3,11 +3,16 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::catalog::Aliases;
 use crate::error::{Error, Result};
 use crate::model::Blueprint;
 
-/// Bump when the saved shape changes incompatibly.
-pub const FORMAT_VERSION: u32 = 1;
+/// Bump when the saved shape changes incompatibly. Version 2 renamed every catalog id to the slug of
+/// its display name; version 1 documents are still read and renamed on opening.
+pub const FORMAT_VERSION: u32 = 2;
+
+/// The oldest format that is still read.
+pub(crate) const OLDEST_FORMAT: u32 = 1;
 
 /// The save file: a blueprint tagged with the format and catalog versions it was made with.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -38,12 +43,21 @@ impl Document {
 	/// Parses a document, checking the format version before reading the rest.
 	pub fn from_json(json: &str) -> Result<Self> {
 		let Header { version } = serde_json::from_str(json)?;
-		if version != FORMAT_VERSION {
+		if !(OLDEST_FORMAT..=FORMAT_VERSION).contains(&version) {
 			return Err(Error::UnsupportedVersion {
 				found: version,
 				supported: FORMAT_VERSION,
 			});
 		}
 		Ok(serde_json::from_str(json)?)
+	}
+
+	/// Renames every id through the bundled alias table and tags the document with the current format.
+	/// The table also holds ids a later game update renamed, so it applies at every version. Every way
+	/// into a session passes through here, so saves and share codes migrate alike.
+	pub(crate) fn upgrade(&mut self) -> Result<()> {
+		self.blueprint.migrate(&Aliases::bundled()?);
+		self.version = FORMAT_VERSION;
+		Ok(())
 	}
 }

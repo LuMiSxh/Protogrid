@@ -23,7 +23,7 @@ pub fn plain_runtime() -> Runtime<State> {
 pub fn runtime() -> Runtime<State> {
 	let mut rt = plain_runtime();
 	command_key(&mut rt, 'k', cmd());
-	rt.paste("furnance_nop");
+	rt.paste("refining_unit_solid");
 	rt.frame(DT);
 	// Leaving the window and re-entering the pane hands focus back from the search field.
 	rt.pointer_leave();

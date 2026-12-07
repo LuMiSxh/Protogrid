@@ -8,8 +8,8 @@ use protogrid_core::{Error, FacilityId, Op, Origin, PortRef, Rotation, Session, 
 mod support;
 
 const SHEET: SheetId = SheetId(1);
-const FLUID_RECIPE: &str = "furnance_copper_nugget_1";
-const SOLID_RECIPE: &str = "furnance_iron_nugget_1";
+const FLUID_RECIPE: &str = "cuprium_from_cuprium_ore_and_clean_water";
+const SOLID_RECIPE: &str = "ferrium_from_ferrium_ore";
 const NORTH_BELT_IN: usize = 0;
 const NOP_SOUTH_BELT_OUT: usize = 3;
 const SOUTH_BELT_OUT: usize = 4;
@@ -44,23 +44,23 @@ fn set_recipe(session: &mut Session, facility: FacilityId, recipe: &str) -> Resu
 #[test]
 fn a_recipe_turns_the_facility_into_the_variant_that_runs_it() {
 	let mut session = support::blank(60, 60);
-	let furnace = place(&mut session, "furnance_nop_1", 0, None);
+	let furnace = place(&mut session, "refining_unit_solid", 0, None);
 	set_recipe(&mut session, furnace, SOLID_RECIPE).expect("solid recipe");
-	assert_eq!(building_of(&session, furnace), id("furnance_nop_1"));
+	assert_eq!(building_of(&session, furnace), id("refining_unit_solid"));
 	set_recipe(&mut session, furnace, FLUID_RECIPE).expect("fluid recipe");
-	assert_eq!(building_of(&session, furnace), id("furnance_1"));
+	assert_eq!(building_of(&session, furnace), id("refining_unit"));
 	set_recipe(&mut session, furnace, SOLID_RECIPE).expect("solid again");
-	assert_eq!(building_of(&session, furnace), id("furnance_1"));
+	assert_eq!(building_of(&session, furnace), id("refining_unit"));
 
-	let placed = place(&mut session, "furnance_nop_1", 8, Some(FLUID_RECIPE));
-	assert_eq!(building_of(&session, placed), id("furnance_1"));
+	let placed = place(&mut session, "refining_unit_solid", 8, Some(FLUID_RECIPE));
+	assert_eq!(building_of(&session, placed), id("refining_unit"));
 }
 
 #[test]
 fn switching_variant_moves_conduits_to_the_same_port_and_refuses_what_does_not_fit() {
 	let mut session = support::blank(60, 60);
-	let upper = place(&mut session, "furnance_nop_1", 0, None);
-	let lower = place(&mut session, "furnance_nop_1", 8, None);
+	let upper = place(&mut session, "refining_unit_solid", 0, None);
+	let lower = place(&mut session, "refining_unit_solid", 8, None);
 	let from = PortRef {
 		facility: upper,
 		port: NOP_SOUTH_BELT_OUT,
@@ -88,33 +88,33 @@ fn switching_variant_moves_conduits_to_the_same_port_and_refuses_what_does_not_f
 
 	let to_nop = Op::SetVariant {
 		facility: upper,
-		building: id("furnance_nop_1"),
+		building: id("refining_unit_solid"),
 	};
 	assert_eq!(
 		session
 			.call(Origin::User, to_nop)
 			.expect_err("no pipes")
 			.to_string(),
-		r#"BuildingId("furnance_nop_1") has no pipe ports for recipe RecipeId("furnance_copper_nugget_1") of facility FacilityId(2)"#
+		r#"BuildingId("refining_unit_solid") has no pipe ports for recipe RecipeId("cuprium_from_cuprium_ore_and_clean_water") of facility FacilityId(2)"#
 	);
 	let to_other = Op::SetVariant {
 		facility: lower,
-		building: id("dismantler_1"),
+		building: id("separating_unit"),
 	};
 	assert_eq!(
 		session
 			.call(Origin::User, to_other)
 			.expect_err("other facility")
 			.to_string(),
-		r#"BuildingId("dismantler_1") is not a variant of the facility FacilityId(3)"#
+		r#"BuildingId("separating_unit") is not a variant of the facility FacilityId(3)"#
 	);
 
 	let by_hand = Op::SetVariant {
 		facility: lower,
-		building: id("furnance_1"),
+		building: id("refining_unit"),
 	};
 	session.call(Origin::User, by_hand).expect("pick by hand");
-	assert_eq!(building_of(&session, lower), id("furnance_1"));
+	assert_eq!(building_of(&session, lower), id("refining_unit"));
 	let sheet = session.blueprint().sheet(SHEET).expect("sheet");
 	let conduit = sheet.conduits.values().next().expect("conduit");
 	assert_eq!(conduit.to.map(|port| port.port), Some(NORTH_BELT_IN));
@@ -129,7 +129,7 @@ fn the_fluid_tank_has_a_west_pipe_input_and_an_east_pipe_output() {
 		flow,
 		layer: Layer::Pipe,
 	};
-	for tank in ["liquid_storager_1", "liquid_storager_nop_1"] {
+	for tank in ["fluid_tank", "fluid_tank"] {
 		let ports = &catalog.building(&id(tank)).expect("tank").ports;
 		assert_eq!(
 			ports,

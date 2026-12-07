@@ -18,21 +18,14 @@ fn gas(id: &str) -> ItemId {
 #[test]
 fn a_provider_covers_only_the_gas_chosen_in_its_settings() {
 	let mut session = support::blank(60, 60);
-	let oven = support::place(&mut session, SHEET, "xiranite_oven_1", (10, 10));
-	let disperser = support::place(&mut session, SHEET, "vaporizer_1", (15, 7));
+	let oven = support::place(&mut session, SHEET, "forge_of_the_sky", (10, 10));
+	let disperser = support::place(&mut session, SHEET, "gas_dispersing_unit", (15, 7));
 
 	let sheet = session.blueprint().sheet(SHEET).expect("sheet");
 	let open = Topology::new(sheet, session.catalog()).environment_cover();
 	assert_eq!(
 		open[&oven].keys().cloned().collect::<Vec<_>>(),
-		[
-			"item_gas_acid",
-			"item_gas_inert",
-			"item_gas_water",
-			"item_gas_xiranite",
-			"item_gas_xiranite_enr",
-		]
-		.map(gas)
+		["acridgen", "aquagen", "heavy_xiragen", "inergen", "xiragen"].map(gas)
 	);
 
 	session
@@ -41,7 +34,7 @@ fn a_provider_covers_only_the_gas_chosen_in_its_settings() {
 			Op::Configure {
 				facility: disperser,
 				settings: Settings {
-					environment: Some(gas("item_gas_acid")),
+					environment: Some(gas("acridgen")),
 					..Settings::default()
 				},
 			},
@@ -51,6 +44,6 @@ fn a_provider_covers_only_the_gas_chosen_in_its_settings() {
 	let chosen = Topology::new(sheet, session.catalog()).environment_cover();
 	assert_eq!(
 		chosen[&oven],
-		BTreeMap::from([(gas("item_gas_acid"), BTreeSet::from([disperser]))])
+		BTreeMap::from([(gas("acridgen"), BTreeSet::from([disperser]))])
 	);
 }

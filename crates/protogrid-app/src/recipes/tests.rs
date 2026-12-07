@@ -6,12 +6,12 @@ fn ids(query: &str) -> Vec<String> {
 	search(&catalog, query).iter().map(|r| r.id.0.clone()).collect()
 }
 
-const COPPER: &str = "component_activity_copper_poly_cmpt";
+const COPPER: &str = "proto_xiran_cuprium_part";
 
 #[test]
 fn finds_a_recipe_by_id_and_by_the_name_of_an_item_it_takes() {
 	let catalog = Catalog::bundled().expect("bundled catalog parses");
-	assert_eq!(ids("copper_poly_cmpt"), [COPPER]);
+	assert_eq!(ids("proto_xiran_cuprium_part"), [COPPER]);
 	assert_eq!(ids("zzz"), Vec::<String>::new());
 	let recipe = &catalog.recipes[&RecipeId(COPPER.to_owned())];
 	assert_eq!(
@@ -25,9 +25,9 @@ fn finds_a_recipe_by_id_and_by_the_name_of_an_item_it_takes() {
 fn picker_kinds_are_listed_solids_then_liquids_then_gases() {
 	let catalog = Catalog::bundled().expect("bundled catalog parses");
 	let ids = [
-		ItemId("item_gas_xiranite".to_owned()),
-		ItemId("item_liquid_water".to_owned()),
-		ItemId("item_iron_ore".to_owned()),
+		ItemId("xiragen".to_owned()),
+		ItemId("clean_water".to_owned()),
+		ItemId("ferrium_ore".to_owned()),
 	];
 	assert_eq!(
 		item_kinds(ids.iter(), &catalog),

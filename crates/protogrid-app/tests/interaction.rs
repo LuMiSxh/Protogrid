@@ -133,7 +133,7 @@ fn shift_f_arms_the_focus_tool_and_escape_stops_it() {
 #[test]
 fn place_from_the_palette_then_undo_and_redo() {
 	let mut rt = runtime();
-	place(&mut rt, "furnance_nop_1", 20, 20);
+	place(&mut rt, "refining_unit_solid", 20, 20);
 	assert_eq!(facilities(&rt), 1);
 	assert_eq!(rt.state.editor().revision(), 1);
 
@@ -146,7 +146,7 @@ fn place_from_the_palette_then_undo_and_redo() {
 #[test]
 fn dragging_a_row_onto_the_canvas_places_it_and_the_undo_button_takes_it_back() {
 	let mut rt = runtime();
-	let from = palette_row(&rt, "furnance_nop_1");
+	let from = palette_row(&rt, "refining_unit_solid");
 	let to = at_tile(&rt, 20, 20);
 	drag(&mut rt, PointerButton::Primary, from, to);
 	assert_eq!(facilities(&rt), 1);
@@ -154,7 +154,7 @@ fn dragging_a_row_onto_the_canvas_places_it_and_the_undo_button_takes_it_back() 
 		last_op(&rt),
 		Some(Op::Place {
 			sheet: SheetId(1),
-			building: BuildingId("furnance_nop_1".to_owned()),
+			building: BuildingId("refining_unit_solid".to_owned()),
 			at: Tile::new(19, 19),
 			rotation: Rotation::Deg0,
 			recipe: None,
@@ -169,7 +169,7 @@ fn dragging_a_row_onto_the_canvas_places_it_and_the_undo_button_takes_it_back() 
 #[test]
 fn a_plain_palette_click_arms_without_placing_then_one_canvas_click_places_once() {
 	let mut rt = runtime();
-	let row = palette_row(&rt, "furnance_nop_1");
+	let row = palette_row(&rt, "refining_unit_solid");
 	click_at(&mut rt, row, PointerButton::Primary);
 	assert_eq!(facilities(&rt), 0);
 	assert!(rt.state.editor().armed());
@@ -183,7 +183,7 @@ fn a_plain_palette_click_arms_without_placing_then_one_canvas_click_places_once(
 #[test]
 fn r_mid_drag_commits_the_armed_rotation() {
 	let mut rt = runtime();
-	let from = palette_row(&rt, "furnance_nop_1");
+	let from = palette_row(&rt, "refining_unit_solid");
 	let to = at_tile(&rt, 20, 20);
 	rt.pointer_move(from.0, from.1);
 	rt.frame(DT);
@@ -220,7 +220,7 @@ fn r_mid_drag_commits_the_armed_rotation() {
 #[test]
 fn escape_mid_drag_cancels_the_armed_tool_and_places_nothing() {
 	let mut rt = runtime();
-	let from = palette_row(&rt, "furnance_nop_1");
+	let from = palette_row(&rt, "refining_unit_solid");
 	let to = at_tile(&rt, 20, 20);
 	rt.pointer_move(from.0, from.1);
 	rt.frame(DT);
@@ -241,7 +241,7 @@ fn escape_mid_drag_cancels_the_armed_tool_and_places_nothing() {
 #[test]
 fn releasing_a_palette_drag_over_the_dock_disarms_without_placing() {
 	let mut rt = runtime();
-	let from = palette_row(&rt, "furnance_nop_1");
+	let from = palette_row(&rt, "refining_unit_solid");
 	let to = (from.0, from.1 + 80.0);
 	drag(&mut rt, PointerButton::Primary, from, to);
 	assert_eq!(facilities(&rt), 0);
@@ -257,7 +257,7 @@ fn the_undo_button_is_inert_until_a_placement_and_then_undoes_and_redoes_it() {
 	assert_eq!(facilities(&rt), 0);
 	assert_eq!(rt.state.editor().error(), None);
 
-	place(&mut rt, "furnance_nop_1", 20, 20);
+	place(&mut rt, "refining_unit_solid", 20, 20);
 	assert_eq!(facilities(&rt), 1);
 	click_at(&mut rt, undo, PointerButton::Primary);
 	assert_eq!(facilities(&rt), 0);
@@ -271,13 +271,13 @@ fn the_undo_button_is_inert_until_a_placement_and_then_undoes_and_redoes_it() {
 fn opening_the_item_picker_focuses_its_search() {
 	let mut rt = plain_runtime();
 	command_key(&mut rt, 'k', cmd());
-	rt.paste("log_conditioner");
+	rt.paste("item_control_port");
 	rt.frame(DT);
 	rt.pointer_leave();
 	rt.frame(DT);
 	rt.pointer_move(700.0, 400.0);
 	rt.frame(DT);
-	place(&mut rt, "log_conditioner", 10, 10);
+	place(&mut rt, "item_control_port", 10, 10);
 	let [x, y, w, h] = rect_of(&rt, "toolbar-item");
 	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
 	assert!(has_element(&rt, "toolbar-item-search"));
@@ -288,13 +288,13 @@ fn opening_the_item_picker_focuses_its_search() {
 fn a_pipe_ports_rate_buttons_stay_inside_their_card() {
 	let mut rt = plain_runtime();
 	command_key(&mut rt, 'k', cmd());
-	rt.paste("log_pipe_conditioner");
+	rt.paste("pipe_control_port");
 	rt.frame(DT);
 	rt.pointer_leave();
 	rt.frame(DT);
 	rt.pointer_move(700.0, 400.0);
 	rt.frame(DT);
-	place(&mut rt, "log_pipe_conditioner", 10, 10);
+	place(&mut rt, "pipe_control_port", 10, 10);
 
 	let card = rect_of(&rt, "toolbar");
 	for key in ["toolbar-limit-none", "toolbar-limit-60"] {
@@ -608,8 +608,8 @@ fn the_right_panel_title_follows_its_active_tab() {
 #[test]
 fn an_armed_tool_stands_the_hover_card_aside() {
 	let mut rt = runtime();
-	place(&mut rt, "furnance_nop_1", 20, 20);
-	arm_from_palette(&mut rt, "furnance_nop_1");
+	place(&mut rt, "refining_unit_solid", 20, 20);
+	arm_from_palette(&mut rt, "refining_unit_solid");
 	let at = at_tile(&rt, 20, 20);
 	rt.pointer_move(at.0, at.1);
 	rt.frame(DT);
@@ -619,8 +619,8 @@ fn an_armed_tool_stands_the_hover_card_aside() {
 #[test]
 fn box_select_then_delete_removes_every_facility_in_the_box() {
 	let mut rt = runtime();
-	place(&mut rt, "furnance_nop_1", 10, 10);
-	place(&mut rt, "furnance_nop_1", 30, 10);
+	place(&mut rt, "refining_unit_solid", 10, 10);
+	place(&mut rt, "refining_unit_solid", 30, 10);
 	plain_key(&mut rt, Key::Escape);
 	assert!(rt.state.editor().selection().is_empty());
 
@@ -635,7 +635,7 @@ fn box_select_then_delete_removes_every_facility_in_the_box() {
 #[test]
 fn copy_and_paste_places_a_second_facility_where_the_ghost_was() {
 	let mut rt = runtime();
-	place(&mut rt, "furnance_nop_1", 10, 10);
+	place(&mut rt, "refining_unit_solid", 10, 10);
 	command_key(&mut rt, 'c', cmd());
 	command_key(&mut rt, 'v', cmd());
 	// The ghost already follows the cursor, still over the original, so it is invalid.
@@ -655,7 +655,7 @@ fn copy_and_paste_places_a_second_facility_where_the_ghost_was() {
 #[test]
 fn a_right_click_opens_the_context_menu_and_its_delete_removes_the_facility() {
 	let mut rt = runtime();
-	place(&mut rt, "furnance_nop_1", 10, 10);
+	place(&mut rt, "refining_unit_solid", 10, 10);
 	plain_key(&mut rt, Key::Escape);
 
 	let at = at_tile(&rt, 10, 10);
@@ -826,8 +826,8 @@ fn the_route_tool_and_medium_chips_arm_the_draw_tools() {
 #[test]
 fn dragging_with_the_belt_tool_through_the_real_input_path_connects_a_furnace_output_to_the_next_input() {
 	let mut rt = runtime();
-	place(&mut rt, "furnance_nop_1", 10, 10);
-	place(&mut rt, "furnance_nop_1", 20, 10);
+	place(&mut rt, "refining_unit_solid", 10, 10);
+	place(&mut rt, "refining_unit_solid", 20, 10);
 	let [x, y, w, h] = rect_of(&rt, "tool-route");
 	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
 	let from = at_tile(&rt, 10, 11);
@@ -838,7 +838,7 @@ fn dragging_with_the_belt_tool_through_the_real_input_path_connects_a_furnace_ou
 
 /// Selects the furnace placed at tile (20, 20) and opens its recipe picker through the card's button.
 fn open_recipe_picker(rt: &mut Runtime<State>) {
-	place(rt, "furnance_nop_1", 20, 20);
+	place(rt, "refining_unit_solid", 20, 20);
 	plain_key(rt, Key::Escape);
 	let at = at_tile(rt, 20, 20);
 	click_at(rt, at, PointerButton::Primary);
@@ -877,20 +877,20 @@ fn the_wheel_over_the_palette_list_scrolls_it_and_not_the_canvas() {
 	rt.pointer_move(at.0, at.1);
 	rt.frame(DT);
 	let camera = rt.state.editor().camera();
-	let first = rect_of(&rt, "building-miner_2")[1];
+	let first = rect_of(&rt, "building-electric_mining_rig")[1];
 	rt.wheel_event(WheelEvent::new(0.0, -60.0).at(at.0, at.1));
 	for _ in 0..30 {
 		rt.frame(DT);
 	}
 
-	assert_eq!(rect_of(&rt, "building-miner_2")[1], first - 60.0);
+	assert_eq!(rect_of(&rt, "building-electric_mining_rig")[1], first - 60.0);
 	assert_eq!(rt.state.editor().camera(), camera);
 }
 
 #[test]
 fn hovering_a_placed_facility_shows_its_card_until_the_pointer_leaves_it() {
 	let mut rt = runtime();
-	place(&mut rt, "furnance_nop_1", 20, 20);
+	place(&mut rt, "refining_unit_solid", 20, 20);
 	let at = at_tile(&rt, 20, 20);
 	rt.pointer_move(at.0, at.1);
 	rt.frame(DT);
@@ -931,7 +931,7 @@ fn texts_in(rt: &Runtime<State>, rect: [f32; 4]) -> Vec<String> {
 #[test]
 fn the_status_line_reads_the_cursor_tile_the_zoom_and_the_selection() {
 	let mut rt = runtime();
-	place(&mut rt, "furnance_nop_1", 20, 20);
+	place(&mut rt, "refining_unit_solid", 20, 20);
 	let at = at_tile(&rt, 20, 20);
 	click_at(&mut rt, at, PointerButton::Primary);
 
@@ -1063,18 +1063,18 @@ fn shift_dot_and_comma_step_the_simulation_speed() {
 fn a_starved_machine_counts_on_the_transport_chip_and_jumps_to_the_sheet() {
 	let mut rt = runtime();
 	// A refining unit with a recipe but no input is starved only once a pylon powers it, so the
-	// diffuser goes down first and the search returns to the furnaces.
+	// pylon goes down first and the search returns to the refining units.
 	command_key(&mut rt, 'k', cmd());
 	command_key(&mut rt, 'a', cmd());
-	rt.paste("power_diffuser");
+	rt.paste("electric_pylon");
 	rt.frame(DT);
-	arm_from_palette(&mut rt, "power_diffuser_1");
+	arm_from_palette(&mut rt, "electric_pylon");
 	let at = at_tile(&rt, 20, 26);
 	click_at(&mut rt, at, PointerButton::Primary);
 
 	command_key(&mut rt, 'k', cmd());
 	command_key(&mut rt, 'a', cmd());
-	rt.paste("furnance_nop");
+	rt.paste("refining_unit_solid");
 	rt.frame(DT);
 	open_recipe_picker(&mut rt);
 	let row = rt
@@ -1160,8 +1160,8 @@ fn place_after_search(rt: &mut Runtime<State>, query: &str, building: &str, x: i
 #[test]
 fn the_supply_tab_edits_depot_rates_and_stashes() {
 	let mut rt = plain_runtime();
-	place_after_search(&mut rt, "storager", "storager_1", 10, 10);
-	place_after_search(&mut rt, "sub_hub", "sp_sub_hub_1", 20, 20);
+	place_after_search(&mut rt, "protocol_stash", "protocol_stash", 10, 10);
+	place_after_search(&mut rt, "sub_pac", "sub_pac", 20, 20);
 
 	let [x, y, w, h] = rect_of(&rt, "tab-supply");
 	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
@@ -1187,7 +1187,7 @@ fn the_supply_tab_edits_depot_rates_and_stashes() {
 		})
 	);
 
-	let [x, y, w, h] = rect_of(&rt, "supply-rate-row-item_iron_ore");
+	let [x, y, w, h] = rect_of(&rt, "supply-rate-row-ferrium_ore");
 	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
 	let [x, y, w, h] = rect_of(&rt, "supply-rate-input");
 	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
@@ -1204,14 +1204,14 @@ fn the_supply_tab_edits_depot_rates_and_stashes() {
 			.scenario()
 			.supplies
 			.rates
-			.get(&ItemId("item_iron_ore".to_owned()))
+			.get(&ItemId("ferrium_ore".to_owned()))
 			.copied()
 	};
 	assert_eq!(rate, Some(1500.0));
 	assert_eq!(
 		last_op(&rt),
 		Some(Op::SetSupply {
-			item: ItemId("item_iron_ore".to_owned()),
+			item: ItemId("ferrium_ore".to_owned()),
 			rate: Some(1500.0),
 		})
 	);
@@ -1229,7 +1229,7 @@ fn the_supply_tab_edits_depot_rates_and_stashes() {
 			.sheets()
 			.values()
 			.flat_map(|sheet| sheet.facilities.values())
-			.find(|facility| facility.building.0 == "storager_1")
+			.find(|facility| facility.building.0 == "protocol_stash")
 			.map(|facility| facility.settings.storage_mode)
 	};
 	assert_eq!(mode, Some(StorageMode::Local));
@@ -1240,9 +1240,9 @@ fn the_supply_tab_edits_depot_rates_and_stashes() {
 #[test]
 fn the_protocol_stash_card_sets_local_without_a_variant_switch() {
 	let mut rt = plain_runtime();
-	place_after_search(&mut rt, "storager", "storager_1", 10, 10);
+	place_after_search(&mut rt, "protocol_stash", "protocol_stash", 10, 10);
 	assert!(has_element(&rt, "toolbar-storage"));
-	assert!(!has_element(&rt, "toolbar-variant-storager_nop_1"));
+	assert!(!has_element(&rt, "toolbar-variant-protocol_stash"));
 
 	let [x, y, w, h] = rect_of(&rt, "toolbar-storage-local");
 	click_at(&mut rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
@@ -1253,7 +1253,7 @@ fn the_protocol_stash_card_sets_local_without_a_variant_switch() {
 			.sheets()
 			.values()
 			.flat_map(|sheet| sheet.facilities.values())
-			.find(|facility| facility.building.0 == "storager_1")
+			.find(|facility| facility.building.0 == "protocol_stash")
 			.map(|facility| facility.settings.storage_mode)
 	};
 	assert_eq!(mode, Some(StorageMode::Local));
@@ -1266,7 +1266,7 @@ fn the_protocol_stash_card_sets_local_without_a_variant_switch() {
 /// Runs a Spawner making iron ore for two game seconds, opens Stats and charts its item.
 fn stats_chart_with_a_spawner() -> Runtime<State> {
 	let mut rt = plain_runtime();
-	place_after_search(&mut rt, "spawner", "protogrid_spawner", 10, 10);
+	place_after_search(&mut rt, "spawner", "spawner", 10, 10);
 	assert_eq!(facilities(&rt), 1);
 	assert!(has_element(&rt, "toolbar"));
 
@@ -1279,7 +1279,7 @@ fn stats_chart_with_a_spawner() -> Runtime<State> {
 				Op::Configure {
 					facility: protogrid_core::FacilityId(2),
 					settings: protogrid_core::Settings {
-						item: Some(ItemId("item_iron_ore".to_owned())),
+						item: Some(ItemId("ferrium_ore".to_owned())),
 						..Default::default()
 					},
 				},
@@ -1344,7 +1344,7 @@ fn the_stats_facility_list_mounts_only_nearby_rows_and_scrolls_to_the_rest() {
 				protogrid_core::Origin::User,
 				Op::Place {
 					sheet: SheetId(1),
-					building: BuildingId("protogrid_spawner".to_owned()),
+					building: BuildingId("spawner".to_owned()),
 					at: Tile::new(5 * (n % 8), 5 * (n / 8)),
 					rotation: Rotation::Deg0,
 					recipe: None,
@@ -1443,7 +1443,7 @@ fn the_stats_chart_reads_a_hovered_moment_and_the_settled_surplus() {
 fn the_canvas_shows_no_hover_or_ghost_under_the_shell_or_the_toolbar_card() {
 	let mut rt = runtime();
 	open_recipe_picker(&mut rt);
-	arm_from_palette(&mut rt, "furnance_nop_1");
+	arm_from_palette(&mut rt, "refining_unit_solid");
 	let ground = at_tile(&rt, 40, 45);
 	rt.pointer_move(ground.0, ground.1);
 	rt.frame(DT);

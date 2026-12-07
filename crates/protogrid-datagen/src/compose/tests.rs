@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use super::*;
-use protogrid_core::catalog::{BuildingId, PortDef, Size};
+use protogrid_core::catalog::{BuildingId, Category, PortDef, Size};
 
 const FRAME_COLOR: Rgba<u8> = Rgba([10, 20, 200, 255]);
 const RED: Rgba<u8> = Rgba([220, 10, 10, 255]);
@@ -41,6 +41,7 @@ fn building(w: u8, h: u8, ports: Vec<PortDef>) -> BuildingDef {
 		passthrough: None,
 		cache_slots: None,
 		formation_slots: None,
+		category: Category::Production,
 		sim_only: false,
 		outside_only: false,
 		logistics: None,

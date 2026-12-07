@@ -8,7 +8,7 @@ use protogrid_core::{
 use tempfile::tempdir;
 
 /// The 4x4 bus a depot part attaches to in these fixtures.
-const BUS: &str = "log_hongs_bus_source";
+const BUS: &str = "depot_bus_port";
 
 fn place(session: &mut Session, sheet: SheetId, building: &str, x: i32, y: i32) -> FacilityId {
 	let id = BuildingId(building.to_owned());
@@ -74,8 +74,8 @@ fn bus_spots(def: &BuildingDef, at: Tile, rotation: Rotation) -> Vec<Tile> {
 #[test]
 fn a_saved_blueprint_opens_with_its_facilities_and_conduit() {
 	let (mut session, sheet) = bundled_session().expect("the bundled catalog starts a session");
-	let pump = place(&mut session, sheet, "pump_1", 4, 4);
-	let loader = place(&mut session, sheet, "udpipe_loader_1", 11, 4);
+	let pump = place(&mut session, sheet, "fluid_pump", 4, 4);
+	let loader = place(&mut session, sheet, "conduit_inlet", 11, 4);
 	let tiles = [(7, 5), (8, 5), (9, 5), (10, 5)].map(|(x, y)| Tile::new(x, y));
 	let connect = Op::Connect {
 		layer: Layer::Pipe,
@@ -107,14 +107,14 @@ fn a_saved_blueprint_opens_with_its_facilities_and_conduit() {
 #[test]
 fn a_scenario_round_trips_through_a_save_and_an_old_save_loads_empty() {
 	let (mut session, sheet) = bundled_session().expect("the bundled catalog starts a session");
-	let source = place(&mut session, sheet, "unloader_1", 4, 4);
+	let source = place(&mut session, sheet, "depot_unloader", 4, 4);
 	let dir = tempdir().expect("a temp dir");
 	let path = dir.path().join("blueprint.json");
 	save(&path, &session.document()).expect("saved");
 	let (old, _) = load(&path, session.shared_catalog()).expect("opened");
 	assert_eq!(*old.blueprint().scenario(), Scenario::default());
 
-	let item = ItemId("item_iron_powder".to_owned());
+	let item = ItemId("ferrium_powder".to_owned());
 	let configure = Op::Configure {
 		facility: source,
 		settings: Settings {
@@ -200,4 +200,37 @@ fn the_title_names_the_file_and_marks_unsaved_changes() {
 	file.settle(Some(PathBuf::from("/work/castle.json")), edited.document());
 	assert_eq!(file.title(), "castle.json");
 	assert!(!file.is_dirty());
+}
+
+#[test]
+fn a_version_1_save_loads_with_display_name_ids() {
+	let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../protogrid-core/tests/fixtures/blueprint.json");
+	let catalog = Arc::new(Catalog::bundled().expect("the bundled catalog"));
+	let (session, sheet) = load(&path, catalog).expect("a version 1 save opens");
+
+	let facilities = &session
+		.blueprint()
+		.sheet(sheet)
+		.expect("the first sheet")
+		.facilities;
+	let buildings: Vec<&str> = facilities
+		.values()
+		.map(|facility| facility.building.0.as_str())
+		.collect();
+	assert_eq!(
+		buildings,
+		[
+			"spawner",
+			"depot_loader",
+			"depot_bus_port",
+			"forge_of_the_sky",
+			"pipe_control_port",
+			"gas_dispersing_unit",
+		]
+	);
+	assert_eq!(
+		facilities[&FacilityId(2)].settings.item,
+		Some(ItemId("ferrium_powder".to_owned()))
+	);
+	assert_eq!(session.document().version, 2);
 }

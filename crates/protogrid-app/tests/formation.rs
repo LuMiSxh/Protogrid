@@ -72,7 +72,7 @@ fn feed_activation(rt: &mut Runtime<State>) {
 #[test]
 fn a_fed_forge_of_luminance_projects_an_l1_array_badge() {
 	let mut rt = plain_runtime();
-	place_after_search(&mut rt, "magic_spawner_1", "magic_spawner_1", 20, 20);
+	place_after_search(&mut rt, "forge_of_luminance", "forge_of_luminance", 20, 20);
 	feed_activation(&mut rt);
 
 	let badge = key_starting(&rt, "array-badge-");
@@ -87,7 +87,13 @@ fn a_fed_forge_of_luminance_projects_an_l1_array_badge() {
 #[test]
 fn the_bipolars_second_slot_picker_sets_turbid_and_undo_restores_luminous() {
 	let mut rt = plain_runtime();
-	place_after_search(&mut rt, "magic_spawner_2", "magic_spawner_2", 20, 20);
+	place_after_search(
+		&mut rt,
+		"bipolar_forge_of_luminance",
+		"bipolar_forge_of_luminance",
+		20,
+		20,
+	);
 	assert_eq!(
 		texts_with_prefix(&rt, "array-badge-"),
 		["L1 (stopped)", "L1 (stopped)"]
@@ -118,7 +124,7 @@ fn the_bipolars_second_slot_picker_sets_turbid_and_undo_restores_luminous() {
 #[test]
 fn an_array_badge_straddles_the_top_border_of_its_zone() {
 	let mut rt = plain_runtime();
-	place_after_search(&mut rt, "magic_spawner_1", "magic_spawner_1", 20, 20);
+	place_after_search(&mut rt, "forge_of_luminance", "forge_of_luminance", 20, 20);
 	feed_activation(&mut rt);
 
 	let zone = rect_of(&rt, &key_starting(&rt, "array-zone-"));
@@ -130,6 +136,6 @@ fn an_array_badge_straddles_the_top_border_of_its_zone() {
 #[test]
 fn a_forge_without_an_activation_conduit_shows_a_stopped_badge() {
 	let mut rt = plain_runtime();
-	place_after_search(&mut rt, "magic_spawner_1", "magic_spawner_1", 20, 20);
+	place_after_search(&mut rt, "forge_of_luminance", "forge_of_luminance", 20, 20);
 	assert_eq!(texts_with_prefix(&rt, "array-badge-"), ["L1 (stopped)"]);
 }

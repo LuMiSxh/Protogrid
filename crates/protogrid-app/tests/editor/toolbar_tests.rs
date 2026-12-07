@@ -18,10 +18,10 @@ fn the_toolbar_lists_the_selected_facility_and_the_rates_of_its_recipe() {
 	assert_eq!(
 		panel.recipes,
 		[
-			"xiranite_oven_muck_xiranite_1",
-			"xiranite_oven_xiranite_enr_powder_1",
-			"xiranite_oven_xiranite_powder_1",
-			"xiranite_oven_xiranite_powder_2",
+			"bumper_rich",
+			"heavy_xiranite_from_xiranite_and_xircon_effluent",
+			"xiranite_from_carbon_and_clean_water",
+			"xiranite_from_stabilized_carbon_and_clean_water",
 		]
 		.map(|id| RecipeId(id.to_owned()))
 	);
@@ -43,21 +43,21 @@ fn the_toolbar_lists_the_selected_facility_and_the_rates_of_its_recipe() {
 		panel.inputs,
 		[
 			Amount {
-				item: ItemId("item_carbon_enr".to_owned()),
-				name: "Stabilized Carbon".to_owned(),
-				per_minute: 60.0
-			},
-			Amount {
-				item: ItemId("item_liquid_water".to_owned()),
+				item: ItemId("clean_water".to_owned()),
 				name: "Clean Water".to_owned(),
 				per_minute: 30.0
+			},
+			Amount {
+				item: ItemId("stabilized_carbon".to_owned()),
+				name: "Stabilized Carbon".to_owned(),
+				per_minute: 60.0
 			},
 		]
 	);
 	assert_eq!(
 		panel.outputs,
 		[Amount {
-			item: ItemId("item_xiranite_powder".to_owned()),
+			item: ItemId("xiranite".to_owned()),
 			name: "Xiranite".to_owned(),
 			per_minute: 30.0
 		}]
@@ -91,8 +91,8 @@ fn esc_closes_the_recipe_picker_and_keeps_the_facility_selected() {
 #[test]
 fn the_toolbar_floats_over_the_selected_facility_and_configures_a_control_port() {
 	let mut ed = editor();
-	place_building(&mut ed, "log_conditioner", 10, 10);
-	place_building(&mut ed, "log_pipe_conditioner", 14, 10);
+	place_building(&mut ed, "item_control_port", 10, 10);
+	place_building(&mut ed, "pipe_control_port", 14, 10);
 	click(&mut ed, 10, 10, NONE);
 
 	let bar = toolbar::toolbar(&ed).expect("the belt port is selected");
@@ -103,13 +103,13 @@ fn the_toolbar_floats_over_the_selected_facility_and_configures_a_control_port()
 	assert_eq!(bar.recipes, Vec::new());
 	let control = bar.control.expect("a control port is configurable");
 	assert_eq!(control.limits, [6, 12, 18, 24, 30]);
-	assert!(control.items.iter().any(|(id, _)| id.0 == "item_iron_powder"));
-	assert!(control.items.iter().all(|(id, _)| id.0 != "item_liquid_copper"));
+	assert!(control.items.iter().any(|(id, _)| id.0 == "ferrium_powder"));
+	assert!(control.items.iter().all(|(id, _)| id.0 != "cuprium_solution"));
 
 	command(&mut ed, Command::OpenItemPicker);
 	assert!(ed.item_picker_open());
 	let settings = Settings {
-		item: Some(ItemId("item_iron_powder".to_owned())),
+		item: Some(ItemId("ferrium_powder".to_owned())),
 		limit: Some(18),
 		environment: None,
 		..Settings::default()
@@ -139,18 +139,18 @@ fn the_toolbar_floats_over_the_selected_facility_and_configures_a_control_port()
 		.and_then(|bar| bar.control)
 		.expect("the pipe port is selected");
 	assert_eq!(pipe.limits.last(), Some(&60));
-	assert!(pipe.items.iter().all(|(id, _)| id.0 != "item_iron_powder"));
+	assert!(pipe.items.iter().all(|(id, _)| id.0 != "ferrium_powder"));
 }
 
 #[test]
 fn a_machine_primes_from_a_recipe_input_and_a_gas_reactor_sets_its_environment() {
 	let mut ed = editor();
-	place_building(&mut ed, "grinder_1", 10, 10);
+	place_building(&mut ed, "shredding_unit", 10, 10);
 	command(
 		&mut ed,
 		Command::SetRecipe {
 			facility: A,
-			recipe: Some(RecipeId("grinder_iron_powder_1".to_owned())),
+			recipe: Some(RecipeId("ferrium_powder".to_owned())),
 		},
 	);
 	command(&mut ed, Command::ToggleSimulate);
@@ -158,13 +158,13 @@ fn a_machine_primes_from_a_recipe_input_and_a_gas_reactor_sets_its_environment()
 		.and_then(|bar| bar.sim)
 		.and_then(|sim| sim.prime)
 		.expect("a grinder runs a recipe and can be primed");
-	assert!(prime.items.iter().any(|(id, _)| id.0 == "item_iron_nugget"));
+	assert!(prime.items.iter().any(|(id, _)| id.0 == "ferrium"));
 
 	command(&mut ed, Command::OpenPrimePicker { facility: A });
 	command(
 		&mut ed,
 		Command::ChoosePickerItem {
-			item: Some(ItemId("item_iron_nugget".to_owned())),
+			item: Some(ItemId("ferrium".to_owned())),
 		},
 	);
 	let prime = ed
@@ -175,26 +175,23 @@ fn a_machine_primes_from_a_recipe_input_and_a_gas_reactor_sets_its_environment()
 		.get(&A)
 		.cloned()
 		.expect("the grinder is primed");
-	assert_eq!(
-		(prime.item, prime.count),
-		(ItemId("item_iron_nugget".to_owned()), 25)
-	);
+	assert_eq!((prime.item, prime.count), (ItemId("ferrium".to_owned()), 25));
 }
 
 #[test]
 fn a_disperser_sets_the_environment_it_disperses() {
 	let mut ed = editor();
-	place_building(&mut ed, "vaporizer_1", 10, 10);
+	place_building(&mut ed, "gas_dispersing_unit", 10, 10);
 	let environment = toolbar::toolbar(&ed)
 		.and_then(|bar| bar.environment)
 		.expect("a disperser offers its accepted gases");
-	assert!(environment.gases.iter().any(|(id, _)| id.0 == "item_gas_acid"));
+	assert!(environment.gases.iter().any(|(id, _)| id.0 == "acridgen"));
 
 	command(&mut ed, Command::OpenEnvironmentPicker { facility: A });
 	command(
 		&mut ed,
 		Command::ChoosePickerItem {
-			item: Some(ItemId("item_gas_acid".to_owned())),
+			item: Some(ItemId("acridgen".to_owned())),
 		},
 	);
 	let settings = ed
@@ -205,7 +202,7 @@ fn a_disperser_sets_the_environment_it_disperses() {
 		.1
 		.settings
 		.clone();
-	assert_eq!(settings.environment, Some(ItemId("item_gas_acid".to_owned())));
+	assert_eq!(settings.environment, Some(ItemId("acridgen".to_owned())));
 }
 
 #[test]
@@ -246,7 +243,7 @@ fn the_toolbar_of_a_machine_offers_its_recipes_and_no_control_settings() {
 #[test]
 fn the_protocol_stash_card_switches_storage_mode_without_a_variant_switch() {
 	let mut ed = editor();
-	place_building(&mut ed, "storager_1", 10, 10);
+	place_building(&mut ed, "protocol_stash", 10, 10);
 	click(&mut ed, 10, 10, NONE);
 	let panel = toolbar::toolbar(&ed).expect("the stash is selected");
 	assert_eq!(panel.variants, Vec::new(), "only the powered stash is listed");

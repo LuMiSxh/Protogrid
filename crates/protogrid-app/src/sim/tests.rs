@@ -8,13 +8,13 @@ fn a_tick_conduit_line_lists_rates_or_what_a_stalled_lane_holds() {
 		items: Vec::new(),
 		entered: BTreeMap::new().into(),
 	};
-	let rates = [("item_carbon", 7.56), ("item_iron_ore", 12.0)]
+	let rates = [("item_carbon", 7.56), ("ferrium_ore", 12.0)]
 		.into_iter()
 		.map(|(item, rate)| (ItemId(item.to_owned()), rate))
 		.collect::<Vec<_>>();
 	assert_eq!(
 		tick_conduit_line(&catalog, Layer::Belt, &carried, &rates),
-		"Belt at 65% of its lane: item_carbon 7.6, item_iron_ore 12.0 per minute"
+		"Belt at 65% of its lane: item_carbon 7.6, ferrium_ore 12.0 per minute"
 	);
 	assert_eq!(
 		tick_conduit_line(&catalog, Layer::Pipe, &carried, &[]),
@@ -24,11 +24,11 @@ fn a_tick_conduit_line_lists_rates_or_what_a_stalled_lane_holds() {
 	let held = ConduitTick {
 		items: vec![
 			protogrid_core::sim::CarriedItem {
-				item: ItemId("item_iron_ore".to_owned()),
+				item: ItemId("ferrium_ore".to_owned()),
 				position: 0.0,
 			},
 			protogrid_core::sim::CarriedItem {
-				item: ItemId("item_iron_ore".to_owned()),
+				item: ItemId("ferrium_ore".to_owned()),
 				position: 1.0,
 			},
 		],
@@ -36,7 +36,7 @@ fn a_tick_conduit_line_lists_rates_or_what_a_stalled_lane_holds() {
 	};
 	assert_eq!(
 		tick_conduit_line(&catalog, Layer::Belt, &held, &[]),
-		"Belt holds item_iron_ore 2"
+		"Belt holds ferrium_ore 2"
 	);
 }
 

@@ -6,7 +6,7 @@ use super::*;
 #[test]
 fn a_source_item_is_set_from_the_card_in_any_mode_and_simulate_asks_only_for_a_rate() {
 	let mut ed = editor();
-	place_building(&mut ed, "protogrid_spawner", 5, 5);
+	place_building(&mut ed, "spawner", 5, 5);
 	click(&mut ed, 5, 5, NONE);
 	assert!(ed.ticks().is_none());
 	let card = toolbar::toolbar(&ed).expect("a card");
@@ -17,7 +17,7 @@ fn a_source_item_is_set_from_the_card_in_any_mode_and_simulate_asks_only_for_a_r
 	assert!(
 		control
 			.items
-			.contains(&(ItemId("item_iron_ore".to_owned()), "Ferrium Ore".to_owned()))
+			.contains(&(ItemId("ferrium_ore".to_owned()), "Ferrium Ore".to_owned()))
 	);
 
 	command(&mut ed, Command::OpenItemPicker);
@@ -72,16 +72,16 @@ fn a_source_item_is_set_from_the_card_in_any_mode_and_simulate_asks_only_for_a_r
 #[test]
 fn a_mining_rig_card_offers_its_ores_and_shows_the_data_rate_read_only() {
 	let mut ed = editor();
-	place_building(&mut ed, "miner_1", 5, 5);
+	place_building(&mut ed, "portable_originium_rig", 5, 5);
 	click(&mut ed, 5, 5, NONE);
 	let control = toolbar::toolbar(&ed)
 		.expect("a card")
 		.control
 		.expect("item setting");
 	let ids: Vec<&str> = control.items.iter().map(|(id, _)| id.0.as_str()).collect();
-	assert_eq!(ids, ["item_originium_ore"]);
+	assert_eq!(ids, ["originium_ore"]);
 
-	pick_item(&mut ed, A, Some("item_originium_ore"));
+	pick_item(&mut ed, A, Some("originium_ore"));
 	command(&mut ed, Command::ToggleSimulate);
 	assert_eq!(delivery(&ed), Delivery::Data(20.0));
 }
@@ -89,7 +89,7 @@ fn a_mining_rig_card_offers_its_ores_and_shows_the_data_rate_read_only() {
 #[test]
 fn an_agent_rate_shows_in_the_report_and_hint_and_survives_undo_and_redo() {
 	let mut ed = editor();
-	place_building(&mut ed, "protogrid_spawner", 5, 5);
+	place_building(&mut ed, "spawner", 5, 5);
 	pick_item(&mut ed, A, Some(IRON_ORE));
 	command(&mut ed, Command::ToggleSimulate);
 	hover(&mut ed, 5, 5);
@@ -117,7 +117,7 @@ fn an_agent_rate_shows_in_the_report_and_hint_and_survives_undo_and_redo() {
 #[test]
 fn simulate_mode_plays_ticks_on_command_updates_in_place_and_keeps_its_speed() {
 	let mut ed = editor();
-	place_building(&mut ed, "protogrid_spawner", 5, 5);
+	place_building(&mut ed, "spawner", 5, 5);
 	assert!(ed.ticks().is_none(), "Simulate mode is off");
 
 	command(&mut ed, Command::ToggleSimulate);
@@ -134,7 +134,7 @@ fn simulate_mode_plays_ticks_on_command_updates_in_place_and_keeps_its_speed() {
 	assert!(ed.advance_ticks(0.125), "a playing run plays what the time owes");
 	assert_eq!(ed.ticks().map(|run| run.state().tick), Some(75));
 
-	place_building(&mut ed, "protogrid_spawner", 9, 9);
+	place_building(&mut ed, "spawner", 9, 9);
 	let run = ed.ticks().expect("ticks mode");
 	assert_eq!(
 		(run.state().tick, run.playing(), run.speed()),
@@ -158,8 +158,8 @@ fn simulate_mode_plays_ticks_on_command_updates_in_place_and_keeps_its_speed() {
 #[test]
 fn simulate_mode_keeps_the_run_and_its_items_through_edits_until_reset() {
 	let mut ed = editor();
-	place_rot(&mut ed, "protogrid_spawner", 5, 5, Rotation::Deg90);
-	place_building(&mut ed, "loader_1", 5, 11);
+	place_rot(&mut ed, "spawner", 5, 5, Rotation::Deg90);
+	place_building(&mut ed, "depot_loader", 5, 11);
 	// The spawner's belt port sits on (5, 5), the loader's on (5, 11): draw the run between them.
 	press(&mut ed, [88.0, 94.0], Button::Primary, NONE);
 	hover(&mut ed, 5, 11);
@@ -182,7 +182,7 @@ fn simulate_mode_keeps_the_run_and_its_items_through_edits_until_reset() {
 	};
 	assert_eq!(drawn, [ConduitId(5)], "the run between the ports is drawn");
 	let conduit = drawn[0];
-	pick_item(&mut ed, A, Some("item_carbon_enr_powder"));
+	pick_item(&mut ed, A, Some("dense_carbon_powder"));
 	command(
 		&mut ed,
 		Command::SetSourceRate {
@@ -215,7 +215,7 @@ fn simulate_mode_keeps_the_run_and_its_items_through_edits_until_reset() {
 	);
 
 	// So do placing and deleting a facility elsewhere.
-	place_building(&mut ed, "unloader_1", 20, 20);
+	place_building(&mut ed, "depot_unloader", 20, 20);
 	let run = ed.ticks().expect("ticks mode");
 	assert_eq!(run.state().tick, 200);
 	assert_eq!(
@@ -241,8 +241,8 @@ fn simulate_mode_keeps_the_run_and_its_items_through_edits_until_reset() {
 #[test]
 fn tick_markers_follow_a_belt_that_turns_into_a_facility() {
 	let mut ed = editor();
-	place_rot(&mut ed, "protogrid_spawner", 5, 5, Rotation::Deg90);
-	place_building(&mut ed, "loader_1", 9, 7);
+	place_rot(&mut ed, "spawner", 5, 5, Rotation::Deg90);
+	place_building(&mut ed, "depot_loader", 9, 7);
 	// The spawner's south port is on (5, 5), the loader's north port on (9, 7): the belt leaves
 	// (5, 6) east and its last tile (9, 6) turns south into the loader.
 	press(&mut ed, [88.0, 94.0], Button::Primary, NONE);

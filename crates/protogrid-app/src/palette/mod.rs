@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use protogrid_core::catalog::{BuildingDef, BuildingId, Catalog, Depot};
+use protogrid_core::catalog::{BuildingDef, BuildingId, Catalog, Category};
 use rune::{Drag, El, Tx, col, row};
 
 use crate::app::State;
@@ -21,15 +21,15 @@ const HEADING_H: f32 = 28.0;
 /// The building each digit key arms, from key 1: production first, then the logistics and the
 /// power pylon around it. A facility with variants is named by its smallest one.
 pub const HOTKEYS: [&str; 9] = [
-	"miner_2",
-	"furnance_nop_1",
-	"grinder_1",
-	"component_mc_1",
-	"shaper_1",
-	"log_splitter",
-	"log_connector",
-	"log_converger",
-	"power_diffuser_1",
+	"electric_mining_rig",
+	"refining_unit_solid",
+	"shredding_unit",
+	"fitting_unit",
+	"moulding_unit",
+	"splitter",
+	"belt_bridge",
+	"converger",
+	"electric_pylon",
 ];
 
 /// The building digit key `slot` (1 to 9) arms.
@@ -44,82 +44,69 @@ pub fn slot(building: &BuildingId) -> Option<u8> {
 	u8::try_from(at + 1).ok()
 }
 
-/// The group a building is listed under, in the order the palette shows the groups.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Category {
-	Extraction,
-	Logistics,
-	Storage,
-	Production,
-	Power,
-	Infrastructure,
-	/// Buildings only protogrid has, for trying a design in Simulate mode.
-	Simulation,
-}
-
 /// The buildings in the order the palette lists them, grouped by [`Category`]. A facility is named
 /// by its canonical id; a variant collapses to the facility's smallest one.
 const ORDER: [&str; 60] = [
-	"miner_1",
-	"miner_2",
-	"miner_3",
-	"miner_4",
-	"pump_1",
-	"pump_2",
-	"gas_pump_1",
-	"log_converger",
-	"log_splitter",
-	"log_connector",
-	"log_conditioner",
-	"log_pipe_converger",
-	"log_pipe_splitter",
-	"log_pipe_connector",
-	"log_pipe_conditioner",
-	"udpipe_loader_1",
-	"udpipe_unloader_1",
-	"udpipe_loader_2",
-	"udpipe_unloader_2",
-	"loader_1",
-	"unloader_1",
-	"storager_1",
-	"liquid_storager_1",
-	"gas_storager_1",
-	"wonder_supply_port_1",
-	"grinder_1",
-	"furnance_nop_1",
-	"shaper_1",
-	"component_mc_1",
-	"winder_1",
-	"tools_assebling_mc_1",
-	"filling_powder_mc_1",
-	"dismantler_1",
-	"thickener_1",
-	"mix_pool_1",
-	"mix_pool_2",
-	"liquid_purifier_1",
-	"liquid_cleaner_1",
-	"dumper_1",
-	"transmuter_1",
-	"transmuter_2",
-	"gas_reactor_1",
-	"xiranite_oven_1",
-	"vaporizer_1",
-	"seedcollector_1",
-	"planter_1",
-	"squirter_1",
-	"magic_spawner_1",
-	"magic_spawner_2",
-	"magic_balancer_1",
-	"power_diffuser_1",
-	"power_diffuser_2",
-	"power_station_1",
-	"power_pole_2",
-	"power_pole_3",
-	"sp_hub_1",
-	"sp_sub_hub_1",
-	"log_hongs_bus_source",
-	"log_hongs_bus",
-	"protogrid_spawner",
+	"portable_originium_rig",
+	"electric_mining_rig",
+	"electric_mining_rig_mk_ii",
+	"hydro_mining_rig",
+	"fluid_pump",
+	"acid_resistant_pump_mk_ii",
+	"gas_extractor",
+	"converger",
+	"splitter",
+	"belt_bridge",
+	"item_control_port",
+	"pipe_converger",
+	"pipe_splitter",
+	"pipe_bridge",
+	"pipe_control_port",
+	"conduit_inlet",
+	"conduit_outlet",
+	"conduit_inlet_manifold",
+	"conduit_outlet_manifold",
+	"depot_loader",
+	"depot_unloader",
+	"protocol_stash",
+	"fluid_tank",
+	"gas_tank",
+	"rebuilding_supply_port",
+	"shredding_unit",
+	"refining_unit_solid",
+	"moulding_unit",
+	"fitting_unit",
+	"gearing_unit",
+	"packaging_unit",
+	"filling_unit",
+	"separating_unit",
+	"grinding_unit",
+	"reactor_crucible",
+	"expanded_crucible",
+	"purification_unit",
+	"waste_treatment_unit",
+	"fluid_supply_unit",
+	"fluid_gas_transmuting_unit",
+	"solid_gas_transmuting_unit",
+	"gas_reactor_globe",
+	"forge_of_the_sky",
+	"gas_dispersing_unit",
+	"seed_picking_unit",
+	"planting_unit",
+	"sprinkler",
+	"forge_of_luminance",
+	"bipolar_forge_of_luminance",
+	"forge_of_equilibrium",
+	"electric_pylon",
+	"xiranite_pylon",
+	"thermal_bank",
+	"relay_tower",
+	"xiranite_relay",
+	"automation_core",
+	"sub_pac",
+	"depot_bus_port",
+	"depot_bus_section",
+	"spawner",
 ];
 
 /// The palette position of a canonical facility id; unknown buildings sort last.
@@ -130,36 +117,16 @@ fn rank(id: &BuildingId) -> usize {
 		.unwrap_or(ORDER.len())
 }
 
-impl Category {
-	pub const fn title(self) -> &'static str {
-		match self {
-			Category::Production => "Production",
-			Category::Extraction => "Extraction",
-			Category::Logistics => "Logistics",
-			Category::Storage => "Storage",
-			Category::Power => "Power",
-			Category::Infrastructure => "Infrastructure",
-			Category::Simulation => "Simulation",
-		}
-	}
-
-	pub fn of(building: &BuildingDef) -> Category {
-		let id = building.id.0.as_str();
-		let starts = |prefixes: &[&str]| prefixes.iter().any(|prefix| id.starts_with(prefix));
-		match building.depot {
-			Some(Depot::Port | Depot::Section) => return Category::Infrastructure,
-			Some(Depot::Loader | Depot::Unloader) => return Category::Logistics,
-			Some(Depot::Store) | None => {}
-		}
-		match id {
-			_ if building.sim_only => Category::Simulation,
-			_ if starts(&["log_", "udpipe_"]) => Category::Logistics,
-			_ if starts(&["power_"]) => Category::Power,
-			_ if starts(&["miner_", "pump_", "gas_pump_"]) => Category::Extraction,
-			_ if id.contains("storager") || id == "wonder_supply_port_1" => Category::Storage,
-			_ if starts(&["sp_hub_", "sp_sub_hub_"]) => Category::Infrastructure,
-			_ => Category::Production,
-		}
+/// The heading a [`Category`] is listed under.
+const fn title(category: Category) -> &'static str {
+	match category {
+		Category::Production => "Production",
+		Category::Extraction => "Extraction",
+		Category::Logistics => "Logistics",
+		Category::Storage => "Storage",
+		Category::Power => "Power",
+		Category::Infrastructure => "Infrastructure",
+		Category::Simulation => "Simulation",
 	}
 }
 
@@ -168,7 +135,7 @@ pub fn grouped<'a>(catalog: &'a Catalog, query: &str) -> BTreeMap<Category, Vec<
 	search(catalog, query)
 		.into_iter()
 		.fold(BTreeMap::new(), |mut groups, def| {
-			groups.entry(Category::of(def)).or_default().push(def);
+			groups.entry(def.category).or_default().push(def);
 			groups
 		})
 }
@@ -219,7 +186,7 @@ pub fn view(s: &State) -> El {
 						.h(HEADING_H)
 						.px(8.0)
 						.center_y()
-						.child(ui::heading(category.title())),
+						.child(ui::heading(title(category))),
 				),
 				|group, def| group.child(entry(&s.sprites, def)),
 			);

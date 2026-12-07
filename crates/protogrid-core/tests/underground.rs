@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use protogrid_core::catalog::{
-	BuildingDef, BuildingId, Catalog, Flow, Layer, Logistics, PortDef, Side, Size,
+	BuildingDef, BuildingId, Catalog, Category, Flow, Layer, Logistics, PortDef, Side, Size,
 };
 use protogrid_core::{
 	ClipPort, ClipUnderground, ConduitId, Error, FacilityId, Op, Origin, PortRef, Rotation, Session, SheetId,
@@ -37,6 +37,7 @@ fn def(id: &str, logistics: Option<Logistics>, size: Size, ports: Vec<PortDef>) 
 			passthrough: None,
 			cache_slots: None,
 			formation_slots: None,
+			category: Category::Production,
 			sim_only: false,
 			outside_only: false,
 			logistics,
@@ -65,25 +66,25 @@ fn all_sides(flow: Flow) -> Vec<PortDef> {
 fn catalog() -> Arc<Catalog> {
 	let buildings = [
 		def(
-			"udpipe_loader_1",
+			"conduit_inlet",
 			Some(Logistics::UndergroundInlet),
 			Size { w: 3, h: 3 },
 			vec![port(Side::West, 1, Flow::Input)],
 		),
 		def(
-			"udpipe_unloader_1",
+			"conduit_outlet",
 			Some(Logistics::UndergroundOutlet),
 			Size { w: 3, h: 3 },
 			vec![port(Side::East, 1, Flow::Output)],
 		),
 		def(
-			"udpipe_loader_2",
+			"conduit_inlet_manifold",
 			Some(Logistics::UndergroundInlet),
 			Size { w: 3, h: 5 },
 			vec![port(Side::West, 3, Flow::Input), port(Side::West, 1, Flow::Input)],
 		),
 		def(
-			"udpipe_unloader_2",
+			"conduit_outlet_manifold",
 			Some(Logistics::UndergroundOutlet),
 			Size { w: 3, h: 5 },
 			vec![
@@ -148,8 +149,8 @@ fn pairs(session: &Session) -> Vec<Underground> {
 #[test]
 fn a_straight_pair_joins_inlet_and_outlet_of_one_tier() {
 	let mut session = new_session(12, 12);
-	let inlet = place(&mut session, "udpipe_loader_1", 1, 1, Rotation::Deg0);
-	let outlet = place(&mut session, "udpipe_unloader_1", 5, 1, Rotation::Deg0);
+	let inlet = place(&mut session, "conduit_inlet", 1, 1, Rotation::Deg0);
+	let outlet = place(&mut session, "conduit_outlet", 5, 1, Rotation::Deg0);
 	pair(&mut session, inlet, outlet).expect("a straight tier 1 pair");
 	assert_eq!(
 		pairs(&session),
@@ -160,8 +161,8 @@ fn a_straight_pair_joins_inlet_and_outlet_of_one_tier() {
 	);
 
 	let mut session = new_session(12, 12);
-	let inlet = place(&mut session, "udpipe_loader_2", 1, 1, Rotation::Deg0);
-	let outlet = place(&mut session, "udpipe_unloader_2", 5, 1, Rotation::Deg0);
+	let inlet = place(&mut session, "conduit_inlet_manifold", 1, 1, Rotation::Deg0);
+	let outlet = place(&mut session, "conduit_outlet_manifold", 5, 1, Rotation::Deg0);
 	pair(&mut session, inlet, outlet).expect("a straight tier 2 pair");
 	assert_eq!(
 		pairs(&session),
@@ -183,8 +184,8 @@ fn a_diagonal_pair_is_limited_by_straight_line_distance() {
 	// The tiles outside the two ports are (0, 2) and (180, 242): 180 and 240 apart, so 300 tiles in a
 	// straight line. Moving the outlet one row down makes it 180 by 241, about 300.8 tiles.
 	let mut session = new_session(200, 250);
-	let inlet = place(&mut session, "udpipe_loader_1", 1, 1, Rotation::Deg0);
-	let outlet = place(&mut session, "udpipe_unloader_1", 177, 241, Rotation::Deg0);
+	let inlet = place(&mut session, "conduit_inlet", 1, 1, Rotation::Deg0);
+	let outlet = place(&mut session, "conduit_outlet", 177, 241, Rotation::Deg0);
 	pair(&mut session, inlet, outlet).expect("a 300-tile diagonal is allowed");
 	assert_eq!(
 		pairs(&session),
@@ -195,8 +196,8 @@ fn a_diagonal_pair_is_limited_by_straight_line_distance() {
 	);
 
 	let mut session = new_session(200, 250);
-	let inlet = place(&mut session, "udpipe_loader_1", 1, 1, Rotation::Deg0);
-	let outlet = place(&mut session, "udpipe_unloader_1", 177, 242, Rotation::Deg0);
+	let inlet = place(&mut session, "conduit_inlet", 1, 1, Rotation::Deg0);
+	let outlet = place(&mut session, "conduit_outlet", 177, 242, Rotation::Deg0);
 	let err = pair(&mut session, inlet, outlet).expect_err("about 300.8 tiles");
 	assert!(
 		matches!(
@@ -220,8 +221,8 @@ fn a_diagonal_pair_is_limited_by_straight_line_distance() {
 #[test]
 fn a_pair_must_join_units_of_one_tier() {
 	let mut session = new_session(12, 12);
-	let inlet = place(&mut session, "udpipe_loader_1", 1, 1, Rotation::Deg0);
-	let outlet = place(&mut session, "udpipe_unloader_2", 5, 1, Rotation::Deg0);
+	let inlet = place(&mut session, "conduit_inlet", 1, 1, Rotation::Deg0);
+	let outlet = place(&mut session, "conduit_outlet_manifold", 5, 1, Rotation::Deg0);
 	let err = pair(&mut session, inlet, outlet).expect_err("wrong tier");
 	assert!(
 		matches!(
@@ -240,13 +241,13 @@ fn a_run_of_300_tiles_is_the_longest_and_301_is_refused() {
 	// The tile outside the inlet's port is column 0; the outlet's port sits three tiles past its
 	// west edge, so an outlet at column 297 is 300 tiles away and one at 298 is 301.
 	let mut session = new_session(400, 6);
-	let inlet = place(&mut session, "udpipe_loader_1", 1, 1, Rotation::Deg0);
-	let outlet = place(&mut session, "udpipe_unloader_1", 297, 1, Rotation::Deg0);
+	let inlet = place(&mut session, "conduit_inlet", 1, 1, Rotation::Deg0);
+	let outlet = place(&mut session, "conduit_outlet", 297, 1, Rotation::Deg0);
 	pair(&mut session, inlet, outlet).expect("300 tiles is allowed");
 
 	let mut session = new_session(400, 6);
-	let inlet = place(&mut session, "udpipe_loader_1", 1, 1, Rotation::Deg0);
-	let outlet = place(&mut session, "udpipe_unloader_1", 298, 1, Rotation::Deg0);
+	let inlet = place(&mut session, "conduit_inlet", 1, 1, Rotation::Deg0);
+	let outlet = place(&mut session, "conduit_outlet", 298, 1, Rotation::Deg0);
 	let err = pair(&mut session, inlet, outlet).expect_err("too far");
 	assert!(
 		matches!(
@@ -278,8 +279,8 @@ fn any_rotation_of_either_end_pairs() {
 	for inlet_rotation in rotations {
 		for outlet_rotation in rotations {
 			let mut session = new_session(12, 12);
-			let inlet = place(&mut session, "udpipe_loader_1", 1, 1, inlet_rotation);
-			let outlet = place(&mut session, "udpipe_unloader_1", 5, 1, outlet_rotation);
+			let inlet = place(&mut session, "conduit_inlet", 1, 1, inlet_rotation);
+			let outlet = place(&mut session, "conduit_outlet", 5, 1, outlet_rotation);
 			pair(&mut session, inlet, outlet).expect("pair");
 			assert_eq!(
 				pairs(&session),
@@ -295,8 +296,8 @@ fn any_rotation_of_either_end_pairs() {
 #[test]
 fn an_inlet_pairs_only_with_an_outlet() {
 	let mut session = new_session(12, 12);
-	let inlet = place(&mut session, "udpipe_loader_1", 1, 1, Rotation::Deg0);
-	let other = place(&mut session, "udpipe_loader_1", 5, 1, Rotation::Deg0);
+	let inlet = place(&mut session, "conduit_inlet", 1, 1, Rotation::Deg0);
+	let other = place(&mut session, "conduit_inlet", 5, 1, Rotation::Deg0);
 	let err = pair(&mut session, inlet, other).expect_err("two inlets");
 	assert!(
 		matches!(
@@ -313,9 +314,9 @@ fn an_inlet_pairs_only_with_an_outlet() {
 #[test]
 fn a_manifold_joins_one_link_only() {
 	let mut session = new_session(12, 12);
-	let inlet = place(&mut session, "udpipe_loader_2", 1, 1, Rotation::Deg0);
-	let outlet = place(&mut session, "udpipe_unloader_2", 5, 1, Rotation::Deg0);
-	let second = place(&mut session, "udpipe_unloader_2", 5, 7, Rotation::Deg0);
+	let inlet = place(&mut session, "conduit_inlet_manifold", 1, 1, Rotation::Deg0);
+	let outlet = place(&mut session, "conduit_outlet_manifold", 5, 1, Rotation::Deg0);
+	let second = place(&mut session, "conduit_outlet_manifold", 5, 7, Rotation::Deg0);
 	pair(&mut session, inlet, outlet).expect("first link");
 	let err = pair(&mut session, inlet, second).expect_err("inlet already linked");
 	assert!(
@@ -345,8 +346,8 @@ fn a_manifold_joins_one_link_only() {
 #[test]
 fn an_unaligned_rotated_manifold_pair_links_its_lanes_in_order() {
 	let mut session = new_session(20, 20);
-	let inlet = place(&mut session, "udpipe_loader_2", 1, 1, Rotation::Deg0);
-	let outlet = place(&mut session, "udpipe_unloader_2", 6, 8, Rotation::Deg90);
+	let inlet = place(&mut session, "conduit_inlet_manifold", 1, 1, Rotation::Deg0);
+	let outlet = place(&mut session, "conduit_outlet_manifold", 6, 8, Rotation::Deg90);
 	pair(&mut session, inlet, outlet).expect("a rotated manifold off the inlet's rows");
 	assert_eq!(
 		pairs(&session),
@@ -366,8 +367,8 @@ fn an_unaligned_rotated_manifold_pair_links_its_lanes_in_order() {
 #[test]
 fn unpair_removes_every_lane_of_a_manifold_link() {
 	let mut session = new_session(12, 12);
-	let inlet = place(&mut session, "udpipe_loader_2", 1, 1, Rotation::Deg0);
-	let outlet = place(&mut session, "udpipe_unloader_2", 5, 1, Rotation::Deg0);
+	let inlet = place(&mut session, "conduit_inlet_manifold", 1, 1, Rotation::Deg0);
+	let outlet = place(&mut session, "conduit_outlet_manifold", 5, 1, Rotation::Deg0);
 	pair(&mut session, inlet, outlet).expect("pair");
 	assert_eq!(pairs(&session).len(), 2);
 	session
@@ -379,8 +380,8 @@ fn unpair_removes_every_lane_of_a_manifold_link() {
 #[test]
 fn copy_and_paste_keep_a_manifold_link_whole() {
 	let mut session = new_session(20, 12);
-	let inlet = place(&mut session, "udpipe_loader_2", 1, 1, Rotation::Deg0);
-	let outlet = place(&mut session, "udpipe_unloader_2", 5, 1, Rotation::Deg0);
+	let inlet = place(&mut session, "conduit_inlet_manifold", 1, 1, Rotation::Deg0);
+	let outlet = place(&mut session, "conduit_outlet_manifold", 5, 1, Rotation::Deg0);
 	pair(&mut session, inlet, outlet).expect("pair");
 	let clip = session.copy(&[inlet, outlet]).expect("copy");
 	let paste = Op::Paste {
@@ -417,8 +418,8 @@ fn copy_and_paste_keep_a_manifold_link_whole() {
 #[test]
 fn tiles_between_a_pair_stay_free_for_conduits() {
 	let mut session = new_session(12, 12);
-	let inlet = place(&mut session, "udpipe_loader_1", 1, 1, Rotation::Deg0);
-	let outlet = place(&mut session, "udpipe_unloader_1", 5, 1, Rotation::Deg0);
+	let inlet = place(&mut session, "conduit_inlet", 1, 1, Rotation::Deg0);
+	let outlet = place(&mut session, "conduit_outlet", 5, 1, Rotation::Deg0);
 	// The gap column 4 lies between the two units; a pipe runs down it under the tunnel row.
 	let source = place(&mut session, "psrc", 4, 0, Rotation::Deg0);
 	let sink = place(&mut session, "psink", 4, 4, Rotation::Deg0);
@@ -438,8 +439,8 @@ fn tiles_between_a_pair_stay_free_for_conduits() {
 #[test]
 fn moving_one_end_is_allowed_out_of_line_but_refused_past_the_reach() {
 	let mut session = new_session(400, 12);
-	let inlet = place(&mut session, "udpipe_loader_1", 1, 1, Rotation::Deg0);
-	let outlet = place(&mut session, "udpipe_unloader_1", 5, 1, Rotation::Deg0);
+	let inlet = place(&mut session, "conduit_inlet", 1, 1, Rotation::Deg0);
+	let outlet = place(&mut session, "conduit_outlet", 5, 1, Rotation::Deg0);
 	pair(&mut session, inlet, outlet).expect("pair");
 	let aside = Op::Move {
 		facilities: vec![outlet],
@@ -480,8 +481,8 @@ fn moving_one_end_is_allowed_out_of_line_but_refused_past_the_reach() {
 #[test]
 fn unpair_and_undo_restore_the_pair() {
 	let mut session = new_session(12, 12);
-	let inlet = place(&mut session, "udpipe_loader_1", 1, 1, Rotation::Deg0);
-	let outlet = place(&mut session, "udpipe_unloader_1", 5, 1, Rotation::Deg0);
+	let inlet = place(&mut session, "conduit_inlet", 1, 1, Rotation::Deg0);
+	let outlet = place(&mut session, "conduit_outlet", 5, 1, Rotation::Deg0);
 	pair(&mut session, inlet, outlet).expect("pair");
 	let unpair = Op::Unpair { facility: outlet };
 	session
@@ -508,8 +509,8 @@ fn unpair_and_undo_restore_the_pair() {
 #[test]
 fn deleting_an_end_drops_the_pair() {
 	let mut session = new_session(12, 12);
-	let inlet = place(&mut session, "udpipe_loader_1", 1, 1, Rotation::Deg0);
-	let outlet = place(&mut session, "udpipe_unloader_1", 5, 1, Rotation::Deg0);
+	let inlet = place(&mut session, "conduit_inlet", 1, 1, Rotation::Deg0);
+	let outlet = place(&mut session, "conduit_outlet", 5, 1, Rotation::Deg0);
 	pair(&mut session, inlet, outlet).expect("pair");
 	let delete = Op::Delete {
 		facilities: vec![outlet],
@@ -522,8 +523,8 @@ fn deleting_an_end_drops_the_pair() {
 #[test]
 fn copy_and_paste_carry_a_pair_whose_ends_are_both_copied() {
 	let mut session = new_session(20, 12);
-	let inlet = place(&mut session, "udpipe_loader_1", 1, 1, Rotation::Deg0);
-	let outlet = place(&mut session, "udpipe_unloader_1", 5, 1, Rotation::Deg0);
+	let inlet = place(&mut session, "conduit_inlet", 1, 1, Rotation::Deg0);
+	let outlet = place(&mut session, "conduit_outlet", 5, 1, Rotation::Deg0);
 	pair(&mut session, inlet, outlet).expect("pair");
 
 	let clip = session.copy(&[inlet, outlet]).expect("copy");

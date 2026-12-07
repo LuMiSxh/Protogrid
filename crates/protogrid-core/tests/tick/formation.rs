@@ -9,11 +9,11 @@ use protogrid_core::{Op, Placement, TilePath};
 
 use super::*;
 
-const POWDER: &str = "item_xiranite_powder";
-const MING: &str = "item_xiranite_ming";
-const HUI: &str = "item_xiranite_hui";
-const EQUILIBRIUM: &str = "item_xiranite_enr_heng";
-const XIRAGEN: &str = "item_gas_xiranite";
+const POWDER: &str = "xiranite";
+const MING: &str = "luminarite";
+const HUI: &str = "turbidarite";
+const EQUILIBRIUM: &str = "equiranite";
+const XIRAGEN: &str = "xiragen";
 /// The catalog's ten-second formation pulse, in ticks.
 const PULSE_TICKS: u64 = 10 * TICKS_PER_SECOND as u64;
 
@@ -97,14 +97,14 @@ fn consumed(sim: &TickSim, facility: FacilityId, of: &str) -> u64 {
 /// y 13, and a Xiragen feed at six a minute when `fed`.
 fn crossing(fed: bool) -> (Rig, FacilityId, Vec<(FacilityId, &'static str, f64)>) {
 	let mut rig = Rig::new();
-	let forge = rig.place_at("magic_spawner_1", (10, 20));
-	let powder = rig.place_at("protogrid_spawner", (5, 13));
-	let loader = rig.place_at("loader_1", (18, 14));
+	let forge = rig.place_at("forge_of_luminance", (10, 20));
+	let powder = rig.place_at("spawner", (5, 13));
+	let loader = rig.place_at("depot_loader", (18, 14));
 	let to_x = outside(&rig.session, loader, 0).x;
 	straight(&mut rig.session, powder, loader, 13, to_x);
 	let mut sources = vec![(powder, POWDER, 30.0)];
 	if fed {
-		let gas = rig.place_at("protogrid_spawner", (12, 17));
+		let gas = rig.place_at("spawner", (12, 17));
 		pipe(&mut rig.session, gas, forge);
 		sources.push((gas, XIRAGEN, 6.0));
 	}
@@ -167,11 +167,11 @@ fn a_turbid_slot_converts_the_turbid_form() {
 #[test]
 fn a_turbid_stack_over_a_luminous_one_makes_an_equilibrium_array() {
 	let mut rig = Rig::new();
-	let below = rig.place_at("magic_spawner_1", (10, 20));
-	let west = rig.place("magic_spawner_1", (1, 11), Rotation::Deg90);
+	let below = rig.place_at("forge_of_luminance", (10, 20));
+	let west = rig.place("forge_of_luminance", (1, 11), Rotation::Deg90);
 	set_kind(&mut rig.session, west, 0, FormationKind::Turbid);
-	let powder = rig.place_at("protogrid_spawner", (6, 16));
-	let loader = rig.place("loader_1", (11, 5), Rotation::Deg180);
+	let powder = rig.place_at("spawner", (6, 16));
+	let loader = rig.place("depot_loader", (11, 5), Rotation::Deg180);
 	// East along y 16, then north through the area at x 12, ending on the loader's port tile.
 	let mut path = (outside(&rig.session, powder, 0).x..=12)
 		.map(|x| Tile::new(x, 16))
@@ -190,9 +190,9 @@ fn a_turbid_stack_over_a_luminous_one_makes_an_equilibrium_array() {
 		path: TilePath::new(path).expect("belt"),
 	};
 	rig.session.call(Origin::User, op).expect("belt");
-	let gas_below = rig.place_at("protogrid_spawner", (16, 18));
+	let gas_below = rig.place_at("spawner", (16, 18));
 	pipe(&mut rig.session, gas_below, below);
-	let gas_west = rig.place_at("protogrid_spawner", (8, 13));
+	let gas_west = rig.place_at("spawner", (8, 13));
 	pipe(&mut rig.session, gas_west, west);
 	let sources = vec![
 		(powder, POWDER, 30.0),
@@ -214,9 +214,9 @@ fn a_turbid_stack_over_a_luminous_one_makes_an_equilibrium_array() {
 #[test]
 fn a_belt_that_dead_ends_inside_an_array_holds_its_items_until_they_convert() {
 	let mut rig = Rig::new();
-	let forge = rig.place_at("magic_spawner_1", (10, 20));
-	let powder = rig.place_at("protogrid_spawner", (5, 13));
-	let gas = rig.place_at("protogrid_spawner", (12, 17));
+	let forge = rig.place_at("forge_of_luminance", (10, 20));
+	let powder = rig.place_at("spawner", (5, 13));
+	let gas = rig.place_at("spawner", (12, 17));
 	pipe(&mut rig.session, gas, forge);
 	// The belt ends on (14, 13), inside the area, so its items pile up there.
 	let path = TilePath::new(
@@ -320,11 +320,11 @@ fn pipe_path(session: &mut Session, from: (FacilityId, usize), to: (FacilityId, 
 
 #[test]
 fn a_pipe_conditioner_at_thirty_feeds_a_forge_thirty() {
-	for building in ["magic_spawner_1", "magic_spawner_2"] {
+	for building in ["forge_of_luminance", "bipolar_forge_of_luminance"] {
 		let mut rig = Rig::new();
 		let forge = rig.place_at(building, (10, 20));
-		let conditioner = rig.place_at("log_pipe_conditioner", (9, 17));
-		let gas = rig.place_at("protogrid_spawner", (9, 13));
+		let conditioner = rig.place_at("pipe_control_port", (9, 17));
+		let gas = rig.place_at("spawner", (9, 13));
 		let start = outside(&rig.session, gas, 1);
 		let input = outside(&rig.session, conditioner, 0);
 		pipe_path(

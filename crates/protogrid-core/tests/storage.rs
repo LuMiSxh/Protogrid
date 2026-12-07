@@ -12,9 +12,9 @@ use protogrid_core::{
 mod support;
 
 const SHEET: SheetId = SheetId(1);
-const SOLID: &str = "item_iron_powder";
-const OTHER_SOLID: &str = "item_copper_enr";
-const LIQUID: &str = "item_liquid_water";
+const SOLID: &str = "ferrium_powder";
+const OTHER_SOLID: &str = "hetonite";
+const LIQUID: &str = "clean_water";
 
 fn item(id: &str) -> ItemId {
 	ItemId(id.to_owned())
@@ -47,7 +47,7 @@ fn a_remote_stash_keeps_default_settings_out_of_the_json() {
 #[test]
 fn a_protocol_stash_takes_local_and_everything_else_stays_remote() {
 	let mut session = support::blank(20, 20);
-	let stash = place(&mut session, "storager_1", 12, 0);
+	let stash = place(&mut session, "protocol_stash", 12, 0);
 	session
 		.call(
 			Origin::User,
@@ -61,7 +61,7 @@ fn a_protocol_stash_takes_local_and_everything_else_stays_remote() {
 	session.undo().expect("undo");
 	assert_eq!(settings_of(&session, stash).storage_mode, StorageMode::Remote);
 
-	let oven = place(&mut session, "furnance_1", 0, 12);
+	let oven = place(&mut session, "refining_unit", 0, 12);
 	assert!(matches!(
 		session.call(
 			Origin::User,
@@ -78,7 +78,7 @@ fn a_protocol_stash_takes_local_and_everything_else_stays_remote() {
 #[test]
 fn each_output_port_of_a_store_takes_its_own_solid_and_clears() {
 	let mut session = support::blank(20, 20);
-	let store = place(&mut session, "sp_hub_1", 0, 0);
+	let store = place(&mut session, "automation_core", 0, 0);
 	let port_item = |port: usize, id: Option<&str>| Op::SetPortItem {
 		facility: store,
 		port,
@@ -105,8 +105,8 @@ fn each_output_port_of_a_store_takes_its_own_solid_and_clears() {
 #[test]
 fn port_items_are_only_for_depots_on_output_belt_ports_with_solids() {
 	let mut session = support::blank(20, 20);
-	let store = place(&mut session, "sp_hub_1", 0, 0);
-	let oven = place(&mut session, "furnance_1", 12, 12);
+	let store = place(&mut session, "automation_core", 0, 0);
+	let oven = place(&mut session, "refining_unit", 12, 12);
 	let set = |facility, port, id: &str| Op::SetPortItem {
 		facility,
 		port,
@@ -135,8 +135,8 @@ fn port_items_are_only_for_depots_on_output_belt_ports_with_solids() {
 #[test]
 fn storage_and_port_items_survive_save_and_share() {
 	let mut session = support::blank(20, 20);
-	let store = place(&mut session, "sp_hub_1", 0, 0);
-	let stash = place(&mut session, "storager_1", 12, 0);
+	let store = place(&mut session, "automation_core", 0, 0);
+	let stash = place(&mut session, "protocol_stash", 12, 0);
 	session
 		.call(
 			Origin::User,

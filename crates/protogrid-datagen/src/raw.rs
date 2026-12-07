@@ -76,6 +76,10 @@ pub struct Building {
 	pub range: BuildingRange,
 	pub input_ports: Vec<BuildingPort>,
 	pub output_ports: Vec<BuildingPort>,
+	/// The group the game's quick bar lists the building under, such as `source_machine`; empty for the
+	/// variants without a bar slot.
+	#[serde(default)]
+	pub quick_bar_type: String,
 }
 
 /// FactoryPowerPoleTable entry: coverage added on each side of the footprint, on the ground plane.

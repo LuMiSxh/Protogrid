@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
-use crate::catalog::{Catalog, ItemId, ItemKind};
+use crate::catalog::{Aliases, Catalog, ItemId, ItemKind};
 use crate::model::FacilityId;
 pub use tick::{
 	ArrayPulse, BELT_SPACING, BELT_SPEED, CarriedItem, ConduitTick, DepotTick, FacilityTick, PIPE_SPACING,
@@ -123,6 +123,20 @@ fn sources_or_nothing<'de, D: serde::Deserializer<'de>>(
 }
 
 impl Scenario {
+	/// Renames the item ids of primes and supply rates, adding up rates whose ids now coincide; see
+	/// [`crate::Blueprint::migrate`].
+	pub(crate) fn migrate(&mut self, aliases: &Aliases) {
+		for prime in self.primes.values_mut() {
+			aliases.rename_item(&mut prime.item);
+		}
+		let mut rates = BTreeMap::new();
+		for (mut item, rate) in std::mem::take(&mut self.supplies.rates) {
+			aliases.rename_item(&mut item);
+			*rates.entry(item).or_insert(0.0) += rate;
+		}
+		self.supplies.rates = rates;
+	}
+
 	pub fn is_empty(&self) -> bool {
 		self.sources.is_empty() && self.primes.is_empty() && self.supplies.is_default()
 	}

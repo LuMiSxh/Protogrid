@@ -5,6 +5,8 @@ use std::collections::BTreeSet;
 
 use protogrid_core::catalog::{BuildingDef, Catalog, Flow, Layer};
 
+use crate::sprite_keys::SpriteKeys;
+
 /// Directory of the game's UI sprites inside the asset repository.
 pub const UI: &str = "assets/beyond/dynamicassets/gameplay/ui/sprites/";
 /// The folders of the panel icons (building glyphs), relative to [`UI`]; the second has the few the
@@ -118,7 +120,7 @@ pub struct Wanted {
 /// Item icons the app can show, one per distinct icon key (many items share one picture), keyed by
 /// `ItemDef::icon`. The items are those of the facilities and the inputs, outputs and byproducts of
 /// the recipes.
-pub fn item_icons(catalog: &Catalog) -> Vec<Wanted> {
+pub fn item_icons(catalog: &Catalog, keys: &SpriteKeys) -> Vec<Wanted> {
 	let from_buildings = catalog.facilities().filter_map(|def| def.item.as_ref());
 	let from_recipes = catalog.recipes.values().flat_map(|recipe| {
 		let byproduct = recipe.byproduct.iter().map(|extra| &extra.item);
@@ -137,14 +139,19 @@ pub fn item_icons(catalog: &Catalog) -> Vec<Wanted> {
 		.into_iter()
 		.map(|icon| Wanted {
 			id: icon.clone(),
-			candidates: vec![format!("{UI}itemicon/{icon}.png")],
+			candidates: keys
+				.icon(icon)
+				.map(|key| format!("{UI}itemicon/{key}.png"))
+				.into_iter()
+				.collect(),
 		})
 		.collect()
 }
 
 /// One icon per facility, keyed by the facility's own id: the first of its variants. Anything that
-/// holds a variant id resolves it with `Catalog::variants(id)[0]`.
-pub fn building_icons(catalog: &Catalog) -> Vec<Wanted> {
+/// holds a variant id resolves it with `Catalog::variants(id)[0]`. The game's files are found by the
+/// game ids in `keys`.
+pub fn building_icons(catalog: &Catalog, keys: &SpriteKeys) -> Vec<Wanted> {
 	catalog
 		.facilities()
 		.filter(|def| !def.sim_only)
@@ -152,7 +159,7 @@ pub fn building_icons(catalog: &Catalog) -> Vec<Wanted> {
 			let candidates = catalog
 				.variants(&def.id)
 				.into_iter()
-				.flat_map(building_candidates)
+				.flat_map(|variant| building_candidates(catalog, keys, variant))
 				.collect();
 			Wanted {
 				id: def.id.0.clone(),
@@ -163,13 +170,19 @@ pub fn building_icons(catalog: &Catalog) -> Vec<Wanted> {
 }
 
 /// Building image, then item icon, then panel icon.
-fn building_candidates(def: &BuildingDef) -> Vec<String> {
-	let id = &def.id.0;
-	let item = def.item.iter().map(|item| format!("{UI}itemicon/{}.png", item.0));
-	[format!("{UI}factory/buildingimage/image_{id}.png")]
+fn building_candidates(catalog: &Catalog, keys: &SpriteKeys, def: &BuildingDef) -> Vec<String> {
+	let Some(art) = keys.building(&def.id) else {
+		return Vec::new();
+	};
+	let item = def
+		.item
+		.iter()
+		.filter_map(|item| keys.icon(catalog.item(item)?.icon.as_deref()?))
+		.map(|key| format!("{UI}itemicon/{key}.png"));
+	[format!("{UI}factory/buildingimage/image_{art}.png")]
 		.into_iter()
 		.chain(item)
-		.chain([format!("{UI}factory/buildingpanelicon/icon_{id}.png")])
+		.chain([format!("{UI}factory/buildingpanelicon/icon_{art}.png")])
 		.collect()
 }
 
@@ -209,7 +222,7 @@ pub fn formation_zones() -> Vec<Wanted> {
 }
 
 /// File names of the panel icon (a white silhouette, the glyph the game draws in the middle of a
-/// building) of building `id`, best first. The game's file names abbreviate some ids and misspell
+/// building) of the building with game id `id`, best first. The game's file names abbreviate some ids and misspell
 /// udpipe as `pot`; the fluid marker and the generation suffix are dropped as for the body piece.
 pub fn glyph_candidates(id: &str) -> Vec<String> {
 	const ABBREVIATIONS: [(&str, &str); 8] = [
@@ -262,7 +275,7 @@ pub fn lacks_inputs(name: &str) -> bool {
 	PIECES_WITHOUT_INPUTS.contains(&name)
 }
 
-/// The listed piece that is the body of building `id`: its own bg_machine piece, with the fluid
+/// The listed piece that is the body of the building with game id `id`: its own bg_machine piece, with the fluid
 /// marker and the generation suffix dropped if need be, or its bg_logistic_log piece.
 pub fn body_piece<'a>(id: &str, pieces: &'a [String]) -> Option<&'a str> {
 	let plain = id.replace("_nop", "");

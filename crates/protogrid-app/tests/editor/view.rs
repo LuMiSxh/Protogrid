@@ -153,7 +153,7 @@ fn a_furnaces_arrows_ring_its_footprint_and_point_with_their_flows() {
 	let ed = editor();
 	let def = ed
 		.catalog()
-		.building(&building("furnance_1"))
+		.building(&building("refining_unit"))
 		.expect("the catalog has a refining unit");
 	assert_eq!(
 		building_arrows(def, Tile::new(4, 5), Rotation::Deg0),
@@ -201,8 +201,8 @@ fn arming_a_draw_tool_shows_a_crosshair() {
 #[test]
 fn a_connected_port_arrow_is_marked_wired() {
 	let mut ed = editor();
-	place_building(&mut ed, "grinder_1", 10, 10);
-	place_building(&mut ed, "log_splitter", 10, 12);
+	place_building(&mut ed, "shredding_unit", 10, 10);
+	place_building(&mut ed, "splitter", 10, 12);
 	click(&mut ed, 10, 10, NONE);
 
 	assert!(

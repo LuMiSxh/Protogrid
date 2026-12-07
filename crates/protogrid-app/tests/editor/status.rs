@@ -26,9 +26,9 @@ fn the_status_names_route_and_follows_the_medium_it_is_switched_to() {
 #[test]
 fn a_consumer_outside_every_pylon_is_unpowered_until_one_covers_it() {
 	let mut ed = editor();
-	place_building(&mut ed, "furnance_1", 10, 10);
+	place_building(&mut ed, "refining_unit", 10, 10);
 	assert_eq!(unpowered(&ed), vec![A]);
-	place_building(&mut ed, "power_diffuser_1", 15, 10);
+	place_building(&mut ed, "electric_pylon", 15, 10);
 	assert_eq!(unpowered(&ed), Vec::<FacilityId>::new());
 	assert_eq!(
 		ed.scene().coverage().collect::<Vec<_>>(),
@@ -39,8 +39,8 @@ fn a_consumer_outside_every_pylon_is_unpowered_until_one_covers_it() {
 #[test]
 fn a_facility_without_its_recipe_is_warned_about_and_a_bare_pylon_is_not() {
 	let mut ed = editor();
-	place_building(&mut ed, "furnance_1", 10, 10);
-	place_building(&mut ed, "power_diffuser_1", 20, 10);
+	place_building(&mut ed, "refining_unit", 10, 10);
+	place_building(&mut ed, "electric_pylon", 20, 10);
 	assert_eq!(warned(&ed), vec![A]);
 }
 
@@ -60,7 +60,7 @@ fn the_sheet_report_is_built_once_per_revision_and_sheet() {
 		"another frame on the same revision reuses it"
 	);
 
-	place_building(&mut ed, "power_diffuser_1", 15, 10);
+	place_building(&mut ed, "electric_pylon", 15, 10);
 	assert!(cache.refresh(&ed), "an edit rebuilds it");
 	assert_eq!(
 		cache.report().expect("report").power.unpowered.len(),
@@ -87,12 +87,12 @@ fn the_sheet_tab_lists_a_warning_with_the_facilities_it_names() {
 fn a_simulation_warning_appears_in_the_sheet_report() {
 	let mut ed = editor();
 	place_building(&mut ed, OVEN, 10, 10);
-	place_building(&mut ed, "power_diffuser_1", 15, 10);
+	place_building(&mut ed, "electric_pylon", 15, 10);
 	command(
 		&mut ed,
 		Command::SetRecipe {
 			facility: A,
-			recipe: recipe("xiranite_oven_xiranite_powder_1"),
+			recipe: recipe("xiranite_from_stabilized_carbon_and_clean_water"),
 		},
 	);
 	command(&mut ed, Command::ToggleSimulate);
@@ -108,8 +108,8 @@ fn a_simulation_warning_appears_in_the_sheet_report() {
 #[test]
 fn a_rejected_edit_exposes_targets_and_a_hint() {
 	let mut ed = editor();
-	place_building(&mut ed, "furnance_1", 10, 10);
-	place_building(&mut ed, "furnance_1", 11, 11);
+	place_building(&mut ed, "refining_unit", 10, 10);
+	place_building(&mut ed, "refining_unit", 11, 11);
 	let info = ed.error_info().expect("the overlap is rejected");
 	assert_eq!(info.code, "Overlap");
 	assert_eq!(info.hint, Some("Move one of them or route around the tile."));

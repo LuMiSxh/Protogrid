@@ -95,9 +95,9 @@ fn a_share_code_names_the_protogrid_and_catalog_versions() {
 	let code = codec::encode(&session.document()).expect("encodes");
 	let payload = payload_of(&code);
 
-	assert_eq!(payload["format"], json!(1));
+	assert_eq!(payload["format"], json!(2));
 	assert_eq!(payload["app"], json!(env!("CARGO_PKG_VERSION")));
-	assert_eq!(payload["document"]["version"], json!(1));
+	assert_eq!(payload["document"]["version"], json!(2));
 	assert_eq!(payload["document"]["catalog_version"], json!("1.7.2@12286495-6"));
 	assert_eq!(
 		payload["document"]["blueprint"]["scenario"]["sources"],
@@ -105,7 +105,7 @@ fn a_share_code_names_the_protogrid_and_catalog_versions() {
 	);
 	assert_eq!(
 		payload["document"]["blueprint"]["scenario"]["primes"],
-		json!({"6": {"item": "item_liquid_water", "count": 25}})
+		json!({"6": {"item": "clean_water", "count": 25}})
 	);
 }
 
@@ -139,16 +139,16 @@ fn a_code_from_another_tool_is_refused_by_name() {
 fn a_newer_share_format_is_refused_with_both_versions() {
 	let session = rich_session();
 	let payload = json!({
-		"format": 2,
+		"format": 3,
 		"app": "9.9.9",
 		"document": session.document(),
 	});
 	let error = decode_error(&share_code(&payload.to_string()));
-	assert!(matches!(error, CodecError::UnsupportedFormat { found: 2, .. }));
+	assert!(matches!(error, CodecError::UnsupportedFormat { found: 3, .. }));
 	assert_eq!(
 		error.to_string(),
 		format!(
-			"share code format 2 cannot be read by Protogrid {}; it was made by Protogrid 9.9.9",
+			"share code format 3 cannot be read by Protogrid {}; it was made by Protogrid 9.9.9",
 			env!("CARGO_PKG_VERSION")
 		)
 	);
@@ -157,7 +157,7 @@ fn a_newer_share_format_is_refused_with_both_versions() {
 #[test]
 fn a_newer_document_format_is_refused_with_both_versions() {
 	let payload = json!({
-		"format": 1,
+		"format": 2,
 		"app": "0.3.2",
 		"document": {
 			"version": 99,
@@ -170,7 +170,7 @@ fn a_newer_document_format_is_refused_with_both_versions() {
 	assert_eq!(
 		error.to_string(),
 		format!(
-			"share code holds document format 99, but Protogrid {} reads 1",
+			"share code holds document format 99, but Protogrid {} reads 2",
 			env!("CARGO_PKG_VERSION")
 		)
 	);

@@ -83,7 +83,73 @@ impl Blueprint {
 	}
 }
 
+impl Blueprint {
+	/// Refuses `next` when a Depot Bus Section that is new or moved since `self` has no chain to a
+	/// Depot Bus Port. A section that loses its chain by an edit elsewhere is left to the
+	/// [`Warning::DepotSectionOrphan`](crate::analysis::Warning) review instead.
+	pub(crate) fn check_new_sections(&self, next: &Blueprint, catalog: &Catalog) -> Result<()> {
+		for (id, sheet) in &next.sheets {
+			let before = self.sheets.get(id);
+			let unplaced = sheet.orphan_sections(catalog).into_iter().find(|section| {
+				let placed = &sheet.facilities[section];
+				!before
+					.and_then(|old| old.facilities.get(section))
+					.is_some_and(|old| {
+						(&old.building, old.at, old.rotation)
+							== (&placed.building, placed.at, placed.rotation)
+					})
+			});
+			if let Some(facility) = unplaced {
+				return Err(Error::DepotSectionNeedsLink { facility });
+			}
+		}
+		Ok(())
+	}
+}
+
 impl Sheet {
+	/// The Depot Bus Sections with no chain to a Depot Bus Port, in id order. A section chains when
+	/// it shares a tile edge with a port or with a section that chains.
+	///
+	/// Assumption (not in aefo's game-rules.md): "touching" is a shared tile edge on any side of
+	/// the footprint; a corner contact does not count.
+	pub(crate) fn orphan_sections(&self, catalog: &Catalog) -> Vec<FacilityId> {
+		let mut reached: HashSet<Tile> = HashSet::new();
+		let mut pending: Vec<(FacilityId, HashSet<Tile>)> = Vec::new();
+		for (&id, facility) in &self.facilities {
+			let Some(def) = catalog.building(&facility.building) else {
+				continue;
+			};
+			let tiles: HashSet<Tile> = Placement {
+				def,
+				at: facility.at,
+				rotation: facility.rotation,
+			}
+			.footprint()
+			.tiles()
+			.collect();
+			match def.depot {
+				Some(Depot::Port) => reached.extend(tiles),
+				Some(Depot::Section) => pending.push((id, tiles)),
+				_ => {}
+			}
+		}
+		loop {
+			let (chained, rest): (Vec<_>, Vec<_>) = pending.into_iter().partition(|(_, tiles)| {
+				tiles.iter().any(|tile| {
+					Side::ALL
+						.iter()
+						.any(|side| reached.contains(&tile.neighbor(*side)))
+				})
+			});
+			pending = rest;
+			if chained.is_empty() {
+				return pending.into_iter().map(|(id, _)| id).collect();
+			}
+			reached.extend(chained.into_iter().flat_map(|(_, tiles)| tiles));
+		}
+	}
+
 	fn validate(&self, id: SheetId, catalog: &Catalog) -> Result<()> {
 		let solid = self.validate_facilities(id, catalog)?;
 		self.validate_direct_contacts(catalog)?;
@@ -191,9 +257,8 @@ impl Sheet {
 		}
 	}
 
-	/// A Depot Bus Section must touch a Depot Bus Port or another section. A Depot Loader or Unloader
-	/// only attaches to a bus: one of its edge tiles must touch the bus footprint, and none of its
-	/// ports may open into the bus.
+	/// A Depot Loader or Unloader only attaches to a bus: one of its edge tiles must touch the bus
+	/// footprint, and none of its ports may open into the bus.
 	fn validate_depots(&self, catalog: &Catalog) -> Result<()> {
 		let mut ports: HashSet<Tile> = HashSet::new();
 		let mut sections: Vec<(FacilityId, HashSet<Tile>)> = Vec::new();
@@ -238,20 +303,6 @@ impl Sheet {
 			}
 			if placement.ports().any(|port| bus.contains(&port.outside())) {
 				return Err(Error::DepotFacesBus { facility: id });
-			}
-		}
-		for (id, tiles) in &sections {
-			let touches = tiles.iter().any(|tile| {
-				Side::ALL.iter().any(|side| {
-					let neighbor = tile.neighbor(*side);
-					ports.contains(&neighbor)
-						|| sections
-							.iter()
-							.any(|(other, other_tiles)| other != id && other_tiles.contains(&neighbor))
-				})
-			});
-			if !touches {
-				return Err(Error::DepotSectionNeedsLink { facility: *id });
 			}
 		}
 		Ok(())
@@ -410,12 +461,10 @@ impl Sheet {
 				expected: Logistics::UndergroundOutlet,
 			});
 		}
-		match (
-			underground_tier(&inlet_unit.id),
-			underground_tier(&outlet_unit.id),
-		) {
-			(Some(inlet_tier), Some(outlet_tier)) if inlet_tier == outlet_tier => Ok(()),
-			_ => Err(Error::UndergroundTier { inlet, outlet }),
+		if underground_tier(&inlet_unit.id) == underground_tier(&outlet_unit.id) {
+			Ok(())
+		} else {
+			Err(Error::UndergroundTier { inlet, outlet })
 		}
 	}
 

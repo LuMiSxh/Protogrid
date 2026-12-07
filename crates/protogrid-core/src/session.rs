@@ -64,7 +64,7 @@ impl Session {
 				expected: catalog.version.clone(),
 			});
 		}
-		document.blueprint.migrate();
+		document.upgrade()?;
 		let lenient = document.blueprint.validate(&catalog).is_err();
 		let mut session = Self::with_blueprint(catalog, document.blueprint);
 		session.lenient = lenient;
@@ -155,11 +155,9 @@ impl Session {
 			if !self.lenient {
 				match work.validate(&self.catalog) {
 					Ok(()) => pending = None,
-					Err(
-						error @ (Error::DepotNeedsBus { .. }
-						| Error::DepotFacesBus { .. }
-						| Error::DepotSectionNeedsLink { .. }),
-					) => pending = Some(error.in_batch(index)),
+					Err(error @ (Error::DepotNeedsBus { .. } | Error::DepotFacesBus { .. })) => {
+						pending = Some(error.in_batch(index))
+					}
 					Err(error) => return Err(E::from(error.in_batch(index))),
 				}
 			}
@@ -169,6 +167,7 @@ impl Session {
 		if let Some(error) = pending {
 			return Err(E::from(error));
 		}
+		self.blueprint.check_new_sections(&work, &self.catalog)?;
 		Ok((work, outcome, applied))
 	}
 
@@ -187,11 +186,7 @@ impl Session {
 					if !self.lenient {
 						match work.validate(&self.catalog) {
 							Ok(()) => pending = None,
-							Err(
-								error @ (Error::DepotNeedsBus { .. }
-								| Error::DepotFacesBus { .. }
-								| Error::DepotSectionNeedsLink { .. }),
-							) => {
+							Err(error @ (Error::DepotNeedsBus { .. } | Error::DepotFacesBus { .. })) => {
 								pending = Some(error.in_batch(index));
 							}
 							Err(error) => return Err(error.in_batch(index)),
@@ -212,6 +207,7 @@ impl Session {
 				outcome
 			}
 		};
+		self.blueprint.check_new_sections(&work, &self.catalog)?;
 		Ok((work, outcome))
 	}
 

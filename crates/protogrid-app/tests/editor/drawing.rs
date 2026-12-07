@@ -50,8 +50,8 @@ fn dragging_from_a_port_to_a_port_commits_one_routed_conduit() {
 #[test]
 fn the_belt_key_draws_a_belt_with_a_corner_from_anywhere_on_a_port_tile() {
 	let mut ed = editor();
-	place_building(&mut ed, "miner_2", 5, 5);
-	place_building(&mut ed, "loader_1", 12, 12);
+	place_building(&mut ed, "electric_mining_rig", 5, 5);
+	place_building(&mut ed, "depot_loader", 12, 12);
 	key(&mut ed, Key::Char('f'), NONE);
 	assert!(ed.draw_armed(Layer::Belt));
 
@@ -114,7 +114,7 @@ fn a_run_dragged_from_bare_ground_onto_an_output_port_keeps_its_direction() {
 #[test]
 fn a_belt_dragged_from_a_bridge_side_flows_away_from_it() {
 	let mut ed = editor();
-	place_building(&mut ed, "log_connector", 6, 10);
+	place_building(&mut ed, "belt_bridge", 6, 10);
 	command(&mut ed, Command::ArmDraw(Layer::Belt));
 	let bridge = FacilityId(2);
 	press(&mut ed, px(3, 10), Button::Primary, NONE);
@@ -249,7 +249,7 @@ fn escape_and_releasing_on_open_ground_cancel_the_draft_and_a_pan_press_is_ignor
 #[test]
 fn releasing_on_an_incompatible_port_connects_nothing_and_says_why() {
 	let mut ed = pump_and_loader();
-	place_building(&mut ed, "pump_1", 5, 12); // C: its output tile is (6, 12)
+	place_building(&mut ed, "fluid_pump", 5, 12); // C: its output tile is (6, 12)
 	press(&mut ed, PUMP_PORT, Button::Primary, NONE);
 	hover(&mut ed, 6, 12);
 	assert_eq!(
@@ -405,7 +405,7 @@ fn drawing_across_a_belt_places_a_bridge_on_the_crossed_tile() {
 		.expect("a bridge on the crossing");
 	assert_eq!(
 		ed.scene().get(bridge).map(|f| f.building.as_str()),
-		Some("log_connector")
+		Some("belt_bridge")
 	);
 	command(&mut ed, Command::Undo);
 	assert_eq!(ed.scene().conduits().len(), 1);
@@ -419,7 +419,7 @@ fn dropping_a_splitter_on_a_belt_splits_it_and_joins_both_halves_to_its_ports() 
 	draw_run(&mut ed, (6, 2), (6, 8));
 	command(&mut ed, Command::Cancel);
 
-	command(&mut ed, Command::Arm(building("log_splitter")));
+	command(&mut ed, Command::Arm(building("splitter")));
 	click(&mut ed, 6, 5, NONE);
 
 	let runs: Vec<Vec<Tile>> = ed
@@ -443,7 +443,7 @@ fn a_splitter_dropped_on_a_pipe_is_placed_beside_it_and_leaves_the_pipe_whole() 
 	draw_run(&mut ed, (6, 2), (6, 8));
 	command(&mut ed, Command::Cancel);
 
-	command(&mut ed, Command::Arm(building("log_splitter")));
+	command(&mut ed, Command::Arm(building("splitter")));
 	click(&mut ed, 6, 5, NONE);
 
 	assert!(matches!(last_op(&ed), Some(Op::Place { .. })));
@@ -468,7 +468,7 @@ fn a_pipe_dragged_from_port_to_port_bridges_a_pipe_it_crosses() {
 		.expect("a bridge on the crossing");
 	assert_eq!(
 		ed.scene().get(bridge).map(|f| f.building.as_str()),
-		Some("log_pipe_connector")
+		Some("pipe_bridge")
 	);
 	command(&mut ed, Command::Undo);
 	assert_eq!(ed.scene().conduits().len(), 1);
@@ -687,14 +687,14 @@ fn dragging_across_a_belt_previews_the_bridge_and_release_builds_it() {
 	let bridge = ed.scene().facility_at(Tile::new(6, 3)).expect("a bridge");
 	assert_eq!(
 		ed.scene().get(bridge).map(|f| f.building.as_str()),
-		Some("log_connector")
+		Some("belt_bridge")
 	);
 }
 
 #[test]
 fn a_one_tile_run_between_two_ports_of_one_bridge_draws_its_tile() {
 	let mut ed = editor();
-	place_building(&mut ed, "log_connector", 20, 20);
+	place_building(&mut ed, "belt_bridge", 20, 20);
 	key(&mut ed, Key::Char('f'), NONE);
 	// Out of the east output and released on the east input: a one-tile run beside the bridge.
 	press(&mut ed, [335.0, 328.0], Button::Primary, NONE);
@@ -706,7 +706,7 @@ fn a_one_tile_run_between_two_ports_of_one_bridge_draws_its_tile() {
 #[test]
 fn a_run_from_an_output_port_back_over_its_own_bridge_draws_every_tile() {
 	let mut ed = editor();
-	place_building(&mut ed, "log_connector", 5, 5);
+	place_building(&mut ed, "belt_bridge", 5, 5);
 	key(&mut ed, Key::Char('f'), NONE);
 	// Out of the east output, then back west across the bridge: the router jumps the bridge tile,
 	// which is also the port's tile.
@@ -753,7 +753,7 @@ fn dropping_a_splitter_on_a_run_draws_both_halves() {
 	key(&mut ed, Key::Char('f'), NONE);
 	draw_run(&mut ed, (6, 2), (6, 8));
 	command(&mut ed, Command::Cancel);
-	command(&mut ed, Command::Arm(building("log_splitter")));
+	command(&mut ed, Command::Arm(building("splitter")));
 	click(&mut ed, 6, 5, NONE);
 	assert_eq!(ghost_tiles(&ed), []);
 	command(&mut ed, Command::Undo);
@@ -763,7 +763,7 @@ fn dropping_a_splitter_on_a_run_draws_both_halves() {
 #[test]
 fn copying_a_bridge_with_its_run_pastes_two_drawn_runs() {
 	let mut ed = editor();
-	place_building(&mut ed, "log_connector", 5, 5);
+	place_building(&mut ed, "belt_bridge", 5, 5);
 	key(&mut ed, Key::Char('f'), NONE);
 	press(&mut ed, [95.0, 88.0], Button::Primary, NONE);
 	hover(&mut ed, 3, 5);

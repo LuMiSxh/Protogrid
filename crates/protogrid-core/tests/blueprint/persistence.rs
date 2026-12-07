@@ -21,7 +21,7 @@ fn save_and_load_round_trip() {
 
 	let json = session.document().to_json().expect("save");
 	let document = Document::from_json(&json).expect("load");
-	assert_eq!(document.version, 1);
+	assert_eq!(document.version, 2);
 	assert_eq!(&document.blueprint, session.blueprint());
 
 	let mut reopened = Session::open(catalog(), document).expect("open");
@@ -138,41 +138,12 @@ fn a_sheet_depot_flag_survives_save_and_load() {
 }
 
 #[test]
-fn an_unpowered_protocol_stash_opens_as_the_powered_one() {
-	let catalog = std::sync::Arc::new(Catalog::bundled().expect("bundled catalog"));
-	let mut session = Session::new(std::sync::Arc::clone(&catalog));
-	session
-		.call(
-			Origin::User,
-			Op::AddSheet {
-				name: "main".to_owned(),
-				w: 10,
-				h: 10,
-				margin: None,
-			},
-		)
-		.expect("add sheet");
-	session
-		.call(Origin::User, place_op("storager_1", 2, 2))
-		.expect("place the stash");
-	let json = session.document().to_json().expect("save");
-	let json = json.replace("storager_1", "storager_nop_1");
-	let document = Document::from_json(&json).expect("load");
-	let reopened = Session::open(catalog, document).expect("open the old variant");
-	let (_, placed) = reopened
-		.blueprint()
-		.facility(FacilityId(2))
-		.expect("the stash survives");
-	assert_eq!(placed.building.0, "storager_1");
-}
-
-#[test]
 fn load_rejects_unknown_versions_and_foreign_catalogs() {
 	assert_matches!(
-		Document::from_json(r#"{"version": 2, "unrelated": true}"#),
+		Document::from_json(r#"{"version": 3, "unrelated": true}"#),
 		Err(Error::UnsupportedVersion {
-			found: 2,
-			supported: 1
+			found: 3,
+			supported: 2
 		})
 	);
 	let document = Document {

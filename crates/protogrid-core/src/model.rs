@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::catalog::{BuildingId, Catalog, FormationKind, ItemId, Layer, RecipeId};
+use crate::catalog::{Aliases, BuildingId, Catalog, FormationKind, ItemId, Layer, RecipeId};
 use serde::{Deserialize, Serialize};
 
 use crate::error::Error;
@@ -263,16 +263,29 @@ impl Blueprint {
 		self.sheets.get(&id)
 	}
 
-	/// Renames building ids retired from the catalog to their replacement. The old unpowered
-	/// Protocol Stash is the same facility as the powered one, so a save that carries it opens.
-	pub(crate) fn migrate(&mut self) {
-		for sheet in self.sheets.values_mut() {
-			for facility in sheet.facilities.values_mut() {
-				if facility.building.0 == "storager_nop_1" {
-					facility.building = BuildingId("storager_1".to_owned());
-				}
-			}
+	/// Renames every building, item and recipe id of a save made before the catalog used display-name
+	/// ids, and of a later one whose id a game update renamed, to the id that replaced it.
+	pub(crate) fn migrate(&mut self, aliases: &Aliases) {
+		for facility in self
+			.sheets
+			.values_mut()
+			.flat_map(|sheet| sheet.facilities.values_mut())
+		{
+			aliases.rename_building(&mut facility.building);
+			facility
+				.recipe
+				.iter_mut()
+				.chain(&mut facility.extra_recipes)
+				.for_each(|recipe| aliases.rename_recipe(recipe));
+			let settings = &mut facility.settings;
+			settings
+				.item
+				.iter_mut()
+				.chain(&mut settings.environment)
+				.chain(settings.port_items.values_mut())
+				.for_each(|item| aliases.rename_item(item));
 		}
+		self.scenario.migrate(aliases);
 	}
 
 	/// The facility and the sheet holding it.

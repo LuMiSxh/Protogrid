@@ -53,7 +53,7 @@
 - `protogrid-core` and `protogrid-mcp` stay free of Rune and UI dependencies.
 - `SharedSession::lock` covers one synchronous session call and is never held across an `.await`; do not copy the inner `Session` or take a second lock inside a tool.
 - Game facts come from AKEData via datagen, or from aefo's `game-rules.md`; record an unverified assumption beside the code or data it affects.
-- Solid/fluid duplicates (e.g. `furnance_1` / `furnance_nop_1`) are one facility, and the recipe picks the variant.
+- Solid/fluid duplicates (e.g. `refining_unit` / `refining_unit_solid`) are one facility, and the recipe picks the variant.
 
 ## Code style
 

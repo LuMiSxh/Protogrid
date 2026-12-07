@@ -24,6 +24,7 @@ use crate::colour;
 use crate::compose::{self, Body, Pieces};
 use crate::conduit_tile;
 use crate::palette;
+use crate::sprite_keys::SpriteKeys;
 use crate::sprite_plan::{self, BLUEPRINT_DIR, CONDUIT_TILES, GLYPH_DIRS, PORT_MARKS, SWAP_ICON, UI, Wanted};
 
 const REPO: &str = "555me/EndfieldAssets";
@@ -146,18 +147,19 @@ pub fn run(root: &Path) -> Result<()> {
 	let text =
 		fs::read_to_string(&catalog_path).with_context(|| format!("reading {}", catalog_path.display()))?;
 	let catalog = Catalog::from_json(&text).context("parsing the catalog")?;
+	let keys = SpriteKeys::read(&root.join("data/sprite-keys.json"))?;
 	let mut cache = Cache::at(root);
 	let out = root.join("assets/sprites");
 
 	let items = write_icons(
 		&mut cache,
-		&sprite_plan::item_icons(&catalog),
+		&sprite_plan::item_icons(&catalog, &keys),
 		&out.join("items"),
 		ICON_SIZE,
 	)?;
 	let buildings = write_icons(
 		&mut cache,
-		&sprite_plan::building_icons(&catalog),
+		&sprite_plan::building_icons(&catalog, &keys),
 		&out.join("buildings"),
 		ICON_SIZE,
 	)?;
@@ -165,7 +167,7 @@ pub fn run(root: &Path) -> Result<()> {
 	let pieces = sprite_plan::blueprint_pieces(&listing);
 	let blueprint = write_blueprint(&out.join("blueprint"))?;
 	let zones = write_zones(&mut cache, &sprite_plan::formation_zones(), &out.join("zones"))?;
-	let composed = write_composed(&mut cache, &catalog, &pieces, &out)?;
+	let composed = write_composed(&mut cache, &catalog, &keys, &pieces, &out)?;
 	write_marks(&mut cache, &out.join("marks"))?;
 	let icons = write_status_icons(&mut cache, &out.join("icons"))?;
 
@@ -360,6 +362,7 @@ fn write_webp(path: &Path, image: &RgbaImage) -> Result<()> {
 fn write_composed(
 	cache: &mut Cache,
 	catalog: &Catalog,
+	keys: &SpriteKeys,
 	names: &[String],
 	out: &Path,
 ) -> Result<BTreeMap<String, String>> {
@@ -378,7 +381,10 @@ fn write_composed(
 				continue;
 			}
 			let id = &def.id.0;
-			let own = sprite_plan::body_piece(id, names);
+			let art = keys
+				.building(&def.id)
+				.with_context(|| format!("{id} has no game art id"))?;
+			let own = sprite_plan::body_piece(art, names);
 			let body = match own {
 				Some(name) if sprite_plan::lacks_inputs(name) => Body::PieceWithoutInputs(&pieces[name]),
 				Some(name) => Body::Piece(&pieces[name]),
@@ -386,7 +392,7 @@ fn write_composed(
 			};
 			let image = compose::compose(def, &body, &pieces).with_context(|| format!("composing {id}"))?;
 			write_composed_webp(&out.join("composed").join(format!("{id}.webp")), image)?;
-			if let Some(glyph) = glyph_of(cache, def)? {
+			if let Some(glyph) = glyph_of(cache, def, art)? {
 				let image = compose::glyph_sprite(def, &glyph);
 				write_composed_webp(&out.join("glyphs").join(format!("{id}.webp")), image)?;
 				glyphs.insert(id.clone());
@@ -462,17 +468,17 @@ fn write_composed_webp(path: &Path, mut image: RgbaImage) -> Result<()> {
 
 /// The panel icon of the building, which the game draws as a glyph in its middle; none for the
 /// logistics pieces, which are drawn whole.
-fn glyph_of(cache: &mut Cache, def: &BuildingDef) -> Result<Option<RgbaImage>> {
-	if def.id.0.starts_with("log_") {
+fn glyph_of(cache: &mut Cache, def: &BuildingDef, art: &str) -> Result<Option<RgbaImage>> {
+	if art.starts_with("log_") {
 		return Ok(None);
 	}
 	if matches!(
-		def.id.0.as_str(),
+		art,
 		"power_diffuser_1" | "power_diffuser_2" | "power_pole_2" | "power_pole_3"
 	) {
 		return Ok(Some(power_pole_glyph()));
 	}
-	let names = sprite_plan::glyph_candidates(&def.id.0);
+	let names = sprite_plan::glyph_candidates(art);
 	let candidates: Vec<String> = GLYPH_DIRS
 		.iter()
 		.flat_map(|dir| names.iter().map(move |name| format!("{UI}{dir}/{name}")))

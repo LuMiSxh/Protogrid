@@ -105,8 +105,8 @@ fn place(session: &mut Session, building: &str, recipe: &str, x: i32) -> Facilit
 fn facilities_report_their_per_minute_flows() {
 	let mut session = session();
 	// Refining Unit: 1 iron ore becomes 1 iron nugget in 2 s, so 30 runs a minute.
-	let furnace = place(&mut session, "furnance_1", "furnance_iron_nugget_1", 0);
-	let grinder = place(&mut session, "grinder_1", "grinder_iron_powder_1", 10);
+	let furnace = place(&mut session, "refining_unit", "ferrium_from_ferrium_ore", 0);
+	let grinder = place(&mut session, "shredding_unit", "ferrium_powder", 10);
 	let throughput = sheet_throughput(
 		session.blueprint().sheet(SHEET).expect("sheet"),
 		session.catalog(),
@@ -116,25 +116,21 @@ fn facilities_report_their_per_minute_flows() {
 		vec![
 			FacilityRate {
 				facility: furnace,
-				recipe: recipe("furnance_iron_nugget_1"),
-				inputs: rates(&[("item_iron_ore", 30.0)]),
-				outputs: rates(&[("item_iron_nugget", 30.0)]),
+				recipe: recipe("ferrium_from_ferrium_ore"),
+				inputs: rates(&[("ferrium_ore", 30.0)]),
+				outputs: rates(&[("ferrium", 30.0)]),
 			},
 			FacilityRate {
 				facility: grinder,
-				recipe: recipe("grinder_iron_powder_1"),
-				inputs: rates(&[("item_iron_nugget", 30.0)]),
-				outputs: rates(&[("item_iron_powder", 30.0)]),
+				recipe: recipe("ferrium_powder"),
+				inputs: rates(&[("ferrium", 30.0)]),
+				outputs: rates(&[("ferrium_powder", 30.0)]),
 			},
 		]
 	);
 	assert_eq!(
 		throughput.net(),
-		rates(&[
-			("item_iron_ore", -30.0),
-			("item_iron_nugget", 0.0),
-			("item_iron_powder", 30.0),
-		])
+		rates(&[("ferrium_ore", -30.0), ("ferrium", 0.0), ("ferrium_powder", 30.0),])
 	);
 }
 
@@ -142,7 +138,12 @@ fn facilities_report_their_per_minute_flows() {
 fn a_second_output_shows_as_surplus() {
 	let mut session = session();
 	// Separating Unit: 1 bottle becomes 1 copper bottle and 1 acid in 2 s.
-	place(&mut session, "dismantler_1", "dismantler_copper_acid_1", 0);
+	place(
+		&mut session,
+		"separating_unit",
+		"cuprium_bottle_from_cuprium_bottle_precipitation_acid",
+		0,
+	);
 	let throughput = sheet_throughput(
 		session.blueprint().sheet(SHEET).expect("sheet"),
 		session.catalog(),
@@ -150,9 +151,9 @@ fn a_second_output_shows_as_surplus() {
 	assert_eq!(
 		throughput.net(),
 		rates(&[
-			("item_fbottle_copper_acid", -30.0),
-			("item_copper_bottle", 30.0),
-			("item_liquid_acid", 30.0),
+			("cuprium_bottle_precipitation_acid", -30.0),
+			("cuprium_bottle", 30.0),
+			("precipitation_acid", 30.0),
 		])
 	);
 }
@@ -163,8 +164,8 @@ fn a_byproduct_counts_at_its_expected_rate() {
 	// Gas Reactor: 2 s per run, and half the runs also make 2 turbid gas, so 1 a run on average.
 	let reactor = place(
 		&mut session,
-		"gas_reactor_1",
-		"gas_reactor_gas_copper_bright_clear_1",
+		"gas_reactor_globe",
+		"clean_lucidolite_gas_from_equprium_gas_and_equiragen",
 		0,
 	);
 	let throughput = sheet_throughput(
@@ -175,15 +176,9 @@ fn a_byproduct_counts_at_its_expected_rate() {
 		throughput.facilities,
 		vec![FacilityRate {
 			facility: reactor,
-			recipe: recipe("gas_reactor_gas_copper_bright_clear_1"),
-			inputs: rates(&[
-				("item_gas_copper_enr_heng", 30.0),
-				("item_gas_xiranite_enr_heng", 30.0),
-			]),
-			outputs: rates(&[
-				("item_gas_copper_bright_clear", 60.0),
-				("item_gas_copper_bright_turbid", 30.0),
-			]),
+			recipe: recipe("clean_lucidolite_gas_from_equprium_gas_and_equiragen"),
+			inputs: rates(&[("equprium_gas", 30.0), ("equiragen", 30.0),]),
+			outputs: rates(&[("clean_lucidolite_gas", 60.0), ("turbid_lucidolite_gas", 30.0),]),
 		}]
 	);
 }
@@ -194,59 +189,59 @@ fn a_plan_names_each_step_with_its_building_and_exact_flows() {
 	let cases = [
 		// 135 flour a minute is 45 runs of 3 flour; each run takes 2 s, so 1.5 machines.
 		(
-			target("item_Ingredient_flour_1", 135.0),
+			target("flour", 135.0),
 			InputPolicy::AllRaw,
 			vec![PlanStep {
-				recipe: recipe("grinder_Ingredient_flour_1"),
-				inputs: rates(&[("item_plant_sp_1", 45.0)]),
-				outputs: rates(&[("item_Ingredient_flour_1", 135.0)]),
-				building: BuildingId("grinder_1".to_owned()),
+				recipe: recipe("flour"),
+				inputs: rates(&[("reed_rye", 45.0)]),
+				outputs: rates(&[("flour", 135.0)]),
+				building: BuildingId("shredding_unit".to_owned()),
 				runs_per_minute: 45.0,
 				machines: 1.5,
 				machines_rounded_up: 2,
 			}],
-			rates(&[("item_plant_sp_1", 45.0)]),
+			rates(&[("reed_rye", 45.0)]),
 		),
 		// Iron powder needs iron nugget, which needs iron ore: the consumer runs first.
 		(
-			target("item_iron_powder", 45.0),
+			target("ferrium_powder", 45.0),
 			InputPolicy::AllRaw,
 			vec![
 				PlanStep {
-					recipe: recipe("grinder_iron_powder_1"),
-					inputs: rates(&[("item_iron_nugget", 45.0)]),
-					outputs: rates(&[("item_iron_powder", 45.0)]),
-					building: BuildingId("grinder_1".to_owned()),
+					recipe: recipe("ferrium_powder"),
+					inputs: rates(&[("ferrium", 45.0)]),
+					outputs: rates(&[("ferrium_powder", 45.0)]),
+					building: BuildingId("shredding_unit".to_owned()),
 					runs_per_minute: 45.0,
 					machines: 1.5,
 					machines_rounded_up: 2,
 				},
 				PlanStep {
-					recipe: recipe("furnance_iron_nugget_1"),
-					inputs: rates(&[("item_iron_ore", 45.0)]),
-					outputs: rates(&[("item_iron_nugget", 45.0)]),
-					building: BuildingId("furnance_1".to_owned()),
+					recipe: recipe("ferrium_from_ferrium_ore"),
+					inputs: rates(&[("ferrium_ore", 45.0)]),
+					outputs: rates(&[("ferrium", 45.0)]),
+					building: BuildingId("refining_unit".to_owned()),
 					runs_per_minute: 45.0,
 					machines: 1.5,
 					machines_rounded_up: 2,
 				},
 			],
-			rates(&[("item_iron_ore", 45.0)]),
+			rates(&[("ferrium_ore", 45.0)]),
 		),
 		// Iron nugget is supplied, so the plan stops there instead of tracing it back to iron ore.
 		(
-			target("item_iron_powder", 60.0),
-			only(&["item_iron_nugget"]),
+			target("ferrium_powder", 60.0),
+			only(&["ferrium"]),
 			vec![PlanStep {
-				recipe: recipe("grinder_iron_powder_1"),
-				inputs: rates(&[("item_iron_nugget", 60.0)]),
-				outputs: rates(&[("item_iron_powder", 60.0)]),
-				building: BuildingId("grinder_1".to_owned()),
+				recipe: recipe("ferrium_powder"),
+				inputs: rates(&[("ferrium", 60.0)]),
+				outputs: rates(&[("ferrium_powder", 60.0)]),
+				building: BuildingId("shredding_unit".to_owned()),
 				runs_per_minute: 60.0,
 				machines: 2.0,
 				machines_rounded_up: 2,
 			}],
-			rates(&[("item_iron_nugget", 60.0)]),
+			rates(&[("ferrium", 60.0)]),
 		),
 	];
 	for (goal, policy, steps, raw_inputs) in cases {
@@ -263,25 +258,28 @@ fn the_bottle_loop_plans_from_a_supplied_bottle() {
 	// filling recipe that would make it back is never picked and the plan is acyclic.
 	let result = plan(
 		&Catalog::bundled().expect("bundled catalog"),
-		&[target("item_copper_bottle", 60.0)],
+		&[target("cuprium_bottle", 60.0)],
 		&RecipeChoices::new(),
-		&only(&["item_fbottle_copper_acid"]),
+		&only(&["cuprium_bottle_precipitation_acid"]),
 	)
 	.expect("plan");
 	assert_eq!(
 		result.steps,
 		vec![PlanStep {
-			recipe: recipe("dismantler_copper_acid_1"),
-			inputs: rates(&[("item_fbottle_copper_acid", 60.0)]),
-			outputs: rates(&[("item_copper_bottle", 60.0), ("item_liquid_acid", 60.0)]),
-			building: BuildingId("dismantler_1".to_owned()),
+			recipe: recipe("cuprium_bottle_from_cuprium_bottle_precipitation_acid"),
+			inputs: rates(&[("cuprium_bottle_precipitation_acid", 60.0)]),
+			outputs: rates(&[("cuprium_bottle", 60.0), ("precipitation_acid", 60.0)]),
+			building: BuildingId("separating_unit".to_owned()),
 			runs_per_minute: 60.0,
 			machines: 2.0,
 			machines_rounded_up: 2,
 		}]
 	);
-	assert_eq!(result.raw_inputs, rates(&[("item_fbottle_copper_acid", 60.0)]));
-	assert_eq!(result.byproducts, rates(&[("item_liquid_acid", 60.0)]));
+	assert_eq!(
+		result.raw_inputs,
+		rates(&[("cuprium_bottle_precipitation_acid", 60.0)])
+	);
+	assert_eq!(result.byproducts, rates(&[("precipitation_acid", 60.0)]));
 }
 
 #[test]
@@ -289,13 +287,13 @@ fn pumped_water_is_a_base_material_not_something_to_make() {
 	// Water is also made by dismantling bottles, which need water to fill them. A pump supplies it.
 	let result = plan(
 		&bundled(),
-		&[target("item_liquid_water", 60.0)],
+		&[target("clean_water", 60.0)],
 		&RecipeChoices::new(),
 		&InputPolicy::AllRaw,
 	)
 	.expect("plan");
 	assert!(result.steps.is_empty());
-	assert_eq!(result.raw_inputs, rates(&[("item_liquid_water", 60.0)]));
+	assert_eq!(result.raw_inputs, rates(&[("clean_water", 60.0)]));
 }
 
 #[test]
@@ -312,22 +310,16 @@ fn a_seed_loop_plans_its_steps_and_draws_only_what_it_cannot_return() {
 	);
 	let cases: [SeedCase; 2] = [
 		(
-			"item_plant_moss_1",
-			&[
-				("seedcollector_plant_moss_1_1", 2, 60.0),
-				("planter_plant_moss_1_1", 4, 120.0),
-			],
+			"buckflower",
+			&[("buckflower_seed", 2, 60.0), ("buckflower", 4, 120.0)],
 			Rates::new(),
-			BTreeSet::from([item("item_plant_moss_seed_1")]),
+			BTreeSet::from([item("buckflower_seed")]),
 		),
 		(
-			"item_plant_grass_1",
-			&[
-				("seedcollector_plant_grass_1_1", 2, 60.0),
-				("planter_plant_grass_1_1", 2, 60.0),
-			],
-			rates(&[("item_liquid_water", 60.0)]),
-			BTreeSet::from([item("item_plant_grass_1")]),
+			"jincao",
+			&[("jincao_seed", 2, 60.0), ("jincao", 2, 60.0)],
+			rates(&[("clean_water", 60.0)]),
+			BTreeSet::from([item("jincao")]),
 		),
 	];
 	for (product, steps, raw_inputs, seeded) in cases {
@@ -350,7 +342,7 @@ fn a_bottled_liquid_takes_a_new_bottle_and_the_pumped_liquid() {
 	// Copper bottles are shaped from 2 nuggets each; acid is pumped. Nothing returns a bottle here.
 	let result = plan(
 		&bundled(),
-		&[target("item_fbottle_copper_acid", 60.0)],
+		&[target("cuprium_bottle_precipitation_acid", 60.0)],
 		&RecipeChoices::new(),
 		&InputPolicy::AllRaw,
 	)
@@ -358,20 +350,20 @@ fn a_bottled_liquid_takes_a_new_bottle_and_the_pumped_liquid() {
 	assert_steps(
 		&result,
 		&[
-			("filling_bottled_copper_acid", 2, 60.0),
-			("shaper_copper_bottle_1", 2, 60.0),
-			("furnance_copper_nugget_1", 4, 120.0),
+			("cuprium_bottle_precipitation_acid", 2, 60.0),
+			("cuprium_bottle_from_cuprium", 2, 60.0),
+			("cuprium_from_cuprium_ore_and_clean_water", 4, 120.0),
 		],
 	);
 	assert_eq!(
 		result.raw_inputs,
 		rates(&[
-			("item_copper_ore", 120.0),
-			("item_liquid_acid", 60.0),
-			("item_liquid_water", 120.0),
+			("cuprium_ore", 120.0),
+			("precipitation_acid", 60.0),
+			("clean_water", 120.0),
 		])
 	);
-	assert_eq!(result.byproducts, rates(&[("item_liquid_sewage", 120.0)]));
+	assert_eq!(result.byproducts, rates(&[("sewage", 120.0)]));
 }
 
 #[test]
@@ -379,7 +371,7 @@ fn a_deep_chain_runs_from_base_materials_through_a_seed_loop() {
 	// Battery Mk VI needs originium powder, xiranite gas and moss powder from a moss seed loop.
 	let result = plan(
 		&bundled(),
-		&[target("item_proc_battery_6", 60.0)],
+		&[target("hc_wuling_battery", 60.0)],
 		&RecipeChoices::new(),
 		&InputPolicy::AllRaw,
 	)
@@ -390,24 +382,24 @@ fn a_deep_chain_runs_from_base_materials_through_a_seed_loop() {
 			.map(|(recipe, machines, _)| (recipe.as_str(), *machines))
 			.collect::<Vec<_>>(),
 		[
-			("tools_proc_battery_6_1", 10),
+			("hc_wuling_battery", 10),
+			("dense_originium_powder", 40),
 			// A forge turns five per craft now, so the same 300 Equiranite a minute takes a tenth
 			// of the machines the one-a-craft game recipe needed.
-			("formation_magic_heng_item_xiranite_enr_heng_1", 10),
-			("thickener_originium_enr_powder_1", 40),
-			("grinder_originium_powder_1", 80),
-			("grinder_plant_moss_powder_3_1", 14),
-			("liquid_transmuter_2_solid_xiranite_powder_1", 10),
-			("seedcollector_plant_moss_3_1", 14),
-			("planter_plant_moss_3_1", 27),
+			("equiranite_from_xiranite_and_xiragen", 10),
+			("originium_powder", 80),
+			("sandleaf_powder", 14),
+			("sandleaf_seed", 14),
+			("sandleaf", 27),
+			("xiranite_from_xiragen", 10),
 		]
 	);
 	assert_close(
 		&result.raw_inputs,
 		// Ten forges sip six Xiragen a minute each, on top of the 300 the transmuter takes.
-		&rates(&[("item_gas_xiranite", 360.0), ("item_originium_ore", 2400.0)]),
+		&rates(&[("xiragen", 360.0), ("originium_ore", 2400.0)]),
 	);
-	assert_eq!(result.seeded, BTreeSet::from([item("item_plant_moss_seed_3")]));
+	assert_eq!(result.seeded, BTreeSet::from([item("sandleaf_seed")]));
 }
 
 #[test]
@@ -438,12 +430,12 @@ fn every_item_a_recipe_makes_plans_from_base_materials() {
 		result.seeded,
 		BTreeSet::from(
 			[
-				"item_plant_bbflower_seed_1",
-				"item_plant_grass_1",
-				"item_plant_grass_2",
-				"item_plant_moss_seed_1",
-				"item_plant_moss_seed_2",
-				"item_plant_moss_seed_3",
+				"aketine_seed",
+				"jincao",
+				"yazhen",
+				"buckflower_seed",
+				"citrome_seed",
+				"sandleaf_seed",
 			]
 			.map(item)
 		)
@@ -454,19 +446,22 @@ fn every_item_a_recipe_makes_plans_from_base_materials() {
 fn a_loop_that_returns_no_more_than_it_takes_cannot_settle() {
 	// Forcing copper bottles out of dismantled water bottles, which are filled with those bottles,
 	// is a loop with no surplus: it can only run if something outside starts and refills it.
-	let choices = RecipeChoices::from([(item("item_copper_bottle"), recipe("dismantler_copper_water_1"))]);
+	let choices = RecipeChoices::from([(
+		item("cuprium_bottle"),
+		recipe("cuprium_bottle_from_cuprium_bottle_clean_water"),
+	)]);
 	let result = plan(
 		&bundled(),
-		&[target("item_copper_bottle", 60.0)],
+		&[target("cuprium_bottle", 60.0)],
 		&choices,
-		&only(&["item_liquid_water", "item_copper_nugget"]),
+		&only(&["clean_water", "cuprium"]),
 	);
 	assert_eq!(
 		result,
 		Err(CalcError::Cycle(vec![
-			recipe("dismantler_copper_water_1"),
-			recipe("filling_bottled_copper_water"),
-			recipe("dismantler_copper_water_1"),
+			recipe("cuprium_bottle_clean_water"),
+			recipe("cuprium_bottle_from_cuprium_bottle_clean_water"),
+			recipe("cuprium_bottle_clean_water"),
 		]))
 	);
 }
@@ -476,31 +471,33 @@ fn an_only_set_that_cannot_make_the_target_is_a_typed_error() {
 	// Nothing is supplied: iron powder needs a nugget, which needs iron ore, which no recipe makes.
 	let result = plan(
 		&Catalog::bundled().expect("bundled catalog"),
-		&[target("item_iron_powder", 60.0)],
+		&[target("ferrium_powder", 60.0)],
 		&RecipeChoices::new(),
 		&only(&[]),
 	);
-	assert_eq!(result, Err(CalcError::Unsupplied(vec![item("item_iron_ore")])));
+	assert_eq!(result, Err(CalcError::Unsupplied(vec![item("ferrium_ore")])));
 }
 
 #[test]
 fn an_expanded_crucible_groups_two_half_machines_into_one_footprint() {
 	let catalog = Catalog::bundled().expect("bundled catalog");
-	let targets = [
-		target("item_Ingredient_oil_1", 15.0),
-		target("item_ranch_fodder_1", 15.0),
-	];
+	let targets = [target("seed_oil", 15.0), target("yummy_feed", 15.0)];
 	let choices = RecipeChoices::from([
-		(item("item_Ingredient_oil_1"), recipe("pool_Ingredient_oil_1")),
-		(item("item_ranch_fodder_1"), recipe("pool_ranch_fodder_1")),
+		(
+			item("seed_oil"),
+			recipe("seed_oil_from_oilseed_bloom_and_clean_water_in_reactor_crucible"),
+		),
+		(
+			item("yummy_feed"),
+			recipe("yummy_feed_from_pingtuber_leaf_powder_and_clean_water_in_reactor_crucible"),
+		),
 	]);
-	let policy = only(&[
-		"item_corp_canolaflower_1",
-		"item_liquid_water",
-		"item_byproduct_potato_moss_1",
-	]);
+	let policy = only(&["oilseed_bloom", "clean_water", "pingtuber_leaf_powder"]);
 	let plan = plan(&catalog, &targets, &choices, &policy).expect("plan");
-	assert_eq!(plan.hosts.get(&BuildingId("mix_pool_2".to_owned())), Some(&1));
+	assert_eq!(
+		plan.hosts.get(&BuildingId("expanded_crucible".to_owned())),
+		Some(&1)
+	);
 	let totals = plan.totals(&catalog);
 	assert_eq!(
 		(totals.power_draw, totals.footprint_tiles),
@@ -511,18 +508,21 @@ fn an_expanded_crucible_groups_two_half_machines_into_one_footprint() {
 
 #[test]
 fn a_choice_must_name_a_recipe_that_makes_the_item() {
-	let choices = RecipeChoices::from([(item("item_iron_nugget"), recipe("pool_copper_enr_1"))]);
+	let choices = RecipeChoices::from([(
+		item("ferrium"),
+		recipe("hetonite_from_hetonite_solution_and_ferrium_powder_in_reactor_crucible"),
+	)]);
 	let result = plan(
 		&Catalog::bundled().expect("bundled catalog"),
-		&[target("item_iron_nugget", 60.0)],
+		&[target("ferrium", 60.0)],
 		&choices,
 		&InputPolicy::AllRaw,
 	);
 	assert_eq!(
 		result,
 		Err(CalcError::InvalidChoice {
-			item: item("item_iron_nugget"),
-			recipe: recipe("pool_copper_enr_1"),
+			item: item("ferrium"),
+			recipe: recipe("hetonite_from_hetonite_solution_and_ferrium_powder_in_reactor_crucible"),
 		})
 	);
 }

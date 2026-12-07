@@ -70,7 +70,7 @@ impl Error {
 				Some("Place the depot part beside a Depot Bus with its belt port clear of the bus.")
 			}
 			Self::DepotSectionNeedsLink { .. } => {
-				Some("Place a Depot Bus Port, or touch another Depot Bus Section.")
+				Some("Touch a Depot Bus Port, or a Depot Bus Section that chains back to one.")
 			}
 			Self::WrongFlow { .. }
 			| Self::WrongLayer { .. }

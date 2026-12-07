@@ -41,7 +41,7 @@ mod underground;
 mod view;
 
 const SHEET: SheetId = SheetId(1);
-const IRON_ORE: &str = "item_iron_ore";
+const IRON_ORE: &str = "ferrium_ore";
 const NONE: Mods = Mods {
 	shift: false,
 	alt: false,
@@ -150,7 +150,7 @@ fn command(ed: &mut Editor, command: Command) {
 
 /// Places a 3x3 refining unit centred on tile `(x, y)`, so it covers `x-1..=x+1` by `y-1..=y+1`.
 fn place_unit(ed: &mut Editor, x: i32, y: i32) {
-	command(ed, Command::Arm(building("furnance_nop_1")));
+	command(ed, Command::Arm(building("refining_unit_solid")));
 	click(ed, x, y, NONE);
 }
 
@@ -179,7 +179,7 @@ fn shown(rect: Rect, id: &str) -> Shown {
 }
 
 fn furnace(rect: Rect) -> Shown {
-	shown(rect, "furnance_nop_1")
+	shown(rect, "refining_unit_solid")
 }
 
 fn ghost_rects(ed: &Editor) -> Option<Vec<Rect>> {
@@ -235,7 +235,7 @@ fn place_building(ed: &mut Editor, id: &str, x: i32, y: i32) {
 			},
 			Op::Place {
 				sheet,
-				building: building("log_hongs_bus_source"),
+				building: building("depot_bus_port"),
 				at: bus_at,
 				rotation: Rotation::Deg0,
 				recipe: None,
@@ -310,8 +310,8 @@ fn bus_spots(def: &BuildingDef, at: Tile, rotation: Rotation) -> Vec<Tile> {
 /// (12, 5): its pipe input sits on tile (11, 5), outside (10, 5).
 fn pump_and_loader() -> Editor {
 	let mut ed = editor();
-	place_building(&mut ed, "pump_1", 5, 5);
-	place_building(&mut ed, "udpipe_loader_1", 12, 5);
+	place_building(&mut ed, "fluid_pump", 5, 5);
+	place_building(&mut ed, "conduit_inlet", 12, 5);
 	ed
 }
 
@@ -345,8 +345,8 @@ fn connect_pump_to_loader(ed: &mut Editor) {
 }
 
 /// The oven with four recipes, and its powder recipe: 2 carbon and 1 water every 2 seconds.
-const OVEN: &str = "xiranite_oven_1";
-const POWDER: &str = "xiranite_oven_xiranite_powder_1";
+const OVEN: &str = "forge_of_the_sky";
+const POWDER: &str = "xiranite_from_stabilized_carbon_and_clean_water";
 
 fn unpowered(ed: &Editor) -> Vec<FacilityId> {
 	ed.scene().unpowered().map(|placed| placed.id).collect()
@@ -380,9 +380,9 @@ fn note_texts(ed: &Editor) -> Vec<(CommentId, Tile, String)> {
 /// A tier-1 loader at (5, 5), a tier-1 unloader at (20, 5) and a tier-2 one at (30, 5).
 fn underground_row() -> Editor {
 	let mut ed = editor();
-	place_building(&mut ed, "udpipe_loader_1", 5, 5);
-	place_building(&mut ed, "udpipe_unloader_1", 20, 5);
-	place_building(&mut ed, "udpipe_unloader_2", 30, 5);
+	place_building(&mut ed, "conduit_inlet", 5, 5);
+	place_building(&mut ed, "conduit_outlet", 20, 5);
+	place_building(&mut ed, "conduit_outlet_manifold", 30, 5);
 	ed
 }
 
@@ -457,8 +457,7 @@ fn camera_after_agent_places(follow: bool) -> Camera {
 	}
 	let agent = AgentTools::new(ed.shared().clone());
 	let mut state = State::with_editor(ed, changes);
-	let place =
-		json!({"ops": [{"op": "place", "sheet": 1, "building": "furnance_nop_1", "at": {"x": 50, "y": 30}}]});
+	let place = json!({"ops": [{"op": "place", "sheet": 1, "building": "refining_unit_solid", "at": {"x": 50, "y": 30}}]});
 	agent.call("apply_ops", place).expect("agent applies");
 	assert!(state.follow_agents());
 	state.editor().camera()

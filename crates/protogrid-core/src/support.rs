@@ -81,12 +81,9 @@ pub(crate) fn passes(
 /// revisit this constant if either proves wrong.
 pub(crate) const UNDERGROUND_MAX_LENGTH: u32 = 300;
 
-/// The tier of an underground unit, the number ending its building id: `udpipe_loader_2` is tier 2.
-pub(crate) fn underground_tier(building: &BuildingId) -> Option<u8> {
-	building
-		.0
-		.rsplit_once('_')
-		.and_then(|(_, tier)| tier.parse().ok())
+/// The tier of an underground unit: 2 for the manifold units, 1 for the others.
+pub(crate) fn underground_tier(building: &BuildingId) -> u8 {
+	if building.0.ends_with("_manifold") { 2 } else { 1 }
 }
 
 /// Whether `to` lies within `UNDERGROUND_MAX_LENGTH` tiles of `from` in a straight line. Compares

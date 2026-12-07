@@ -16,13 +16,17 @@ use flate2::read::DeflateDecoder;
 use flate2::write::DeflateEncoder;
 use serde::{Deserialize, Serialize};
 
-use crate::document::{Document, FORMAT_VERSION};
+use crate::document::{Document, FORMAT_VERSION, OLDEST_FORMAT};
 
 const PREFIX: &str = "protogrid.";
 /// A code gameheads wrote, which Protogrid no longer reads.
 const GAMEHEADS_PREFIX: &str = "efp5.";
-/// The share payload shape; bump when an older Protogrid could no longer read a new code.
-pub const SHARE_VERSION: u32 = 1;
+/// The share payload shape; bump when an older Protogrid could no longer read a new code. Version 2
+/// carries display-name ids; version 1 codes are still read.
+pub const SHARE_VERSION: u32 = 2;
+
+/// The oldest share payload that is still read.
+const OLDEST_SHARE: u32 = 1;
 /// The Protogrid release that writes and reads this build's codes.
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -99,7 +103,7 @@ pub fn decode(code: &str) -> Result<Document, CodecError> {
 	};
 	let json = inflate(&URL_SAFE_NO_PAD.decode(body)?)?;
 	let header: Header = serde_json::from_slice(&json)?;
-	if header.format != SHARE_VERSION {
+	if !(OLDEST_SHARE..=SHARE_VERSION).contains(&header.format) {
 		return Err(CodecError::UnsupportedFormat {
 			found: header.format,
 			current: APP_VERSION,
@@ -107,7 +111,7 @@ pub fn decode(code: &str) -> Result<Document, CodecError> {
 		});
 	}
 	let share: ShareIn = serde_json::from_slice(&json)?;
-	if share.document.version != FORMAT_VERSION {
+	if !(OLDEST_FORMAT..=FORMAT_VERSION).contains(&share.document.version) {
 		return Err(CodecError::UnsupportedDocument {
 			found: share.document.version,
 			current: APP_VERSION,

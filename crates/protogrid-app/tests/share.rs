@@ -14,7 +14,7 @@ fn a_share_code_reads_back_as_the_same_blueprint() {
 	let (mut session, sheet) = bundled_session().expect("bundled catalog starts a session");
 	let pump = Op::Place {
 		sheet,
-		building: BuildingId("pump_1".to_owned()),
+		building: BuildingId("fluid_pump".to_owned()),
 		at: Tile::new(4, 4),
 		rotation: Rotation::Deg0,
 		recipe: None,

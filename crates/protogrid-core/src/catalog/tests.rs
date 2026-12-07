@@ -13,11 +13,11 @@ fn count(def: &BuildingDef, flow: Flow, layer: Layer) -> usize {
 fn bundled_catalog_matches_the_pinned_game_data() {
 	let catalog = Catalog::bundled().expect("bundled catalog parses");
 	assert_eq!(catalog.version, "1.7.2@12286495-6");
-	assert_eq!(catalog.buildings.len(), 63);
+	assert_eq!(catalog.buildings.len(), 61);
 	assert_eq!(catalog.facilities().count(), 60);
 
 	let furnace = catalog
-		.building(&BuildingId("furnance_1".into()))
+		.building(&BuildingId("refining_unit".into()))
 		.expect("refining unit");
 	assert_eq!(furnace.name, "Refining Unit");
 	assert_eq!(furnace.size, Size { w: 3, h: 3 });
@@ -41,12 +41,12 @@ fn bundled_catalog_matches_the_pinned_game_data() {
 fn the_relays_the_automation_cores_and_the_stashes_have_their_placement_and_storage() {
 	let catalog = Catalog::bundled().expect("bundled catalog parses");
 	let cases = [
-		("power_pole_2", true, None, None),
-		("power_pole_3", true, None, None),
-		("power_diffuser_1", false, None, None),
-		("sp_hub_1", false, Some(Depot::Store), None),
-		("sp_sub_hub_1", false, Some(Depot::Store), None),
-		("storager_1", false, None, Some(Storage::Protocol)),
+		("relay_tower", true, None, None),
+		("xiranite_relay", true, None, None),
+		("electric_pylon", false, None, None),
+		("automation_core", false, Some(Depot::Store), None),
+		("sub_pac", false, Some(Depot::Store), None),
+		("protocol_stash", false, None, Some(Storage::Protocol)),
 	];
 	for (id, outside_only, depot, storage) in cases {
 		let building = catalog
@@ -58,12 +58,6 @@ fn the_relays_the_automation_cores_and_the_stashes_have_their_placement_and_stor
 			"{id}"
 		);
 	}
-	assert_eq!(
-		catalog
-			.building(&BuildingId("storager_nop_1".into()))
-			.map(|building| building.name.as_str()),
-		None
-	);
 }
 
 #[test]
@@ -85,12 +79,12 @@ fn filterable_items_keep_filled_containers_and_drop_placing_items() {
 			.find(|item| item.id.0 == id)
 			.map(|item| item.name.as_str())
 	};
-	assert_eq!(name_of("item_copper_bottle"), Some("Cuprium Bottle"));
+	assert_eq!(name_of("cuprium_bottle"), Some("Cuprium Bottle"));
 	assert_eq!(
-		name_of("item_fbottle_copper_water"),
+		name_of("cuprium_bottle_clean_water"),
 		Some("Cuprium Bottle (Clean Water)")
 	);
-	assert_eq!(name_of("item_port_loader_1"), None);
-	assert_eq!(name_of("item_port_travel_pole_1"), None);
-	assert_eq!(name_of("item_port_travel_pole_nop_1"), None);
+	assert_eq!(name_of("depot_loader"), None);
+	assert_eq!(name_of("zipline_pylon"), None);
+	assert_eq!(name_of("zipline_pylon"), None);
 }

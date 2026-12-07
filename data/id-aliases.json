@@ -50,6 +50,7 @@
     "squirter_1": "sprinkler",
     "squirter_nop_1": "sprinkler",
     "storager_1": "protocol_stash",
+    "storager_nop_1": "protocol_stash",
     "thickener_1": "grinding_unit",
     "tools_assebling_mc_1": "packaging_unit",
     "transmuter_1": "fluid_gas_transmuting_unit",

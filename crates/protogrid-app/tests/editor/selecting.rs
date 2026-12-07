@@ -42,7 +42,7 @@ fn right_click_selects_what_is_under_it_and_cancels_an_armed_tool_instead_of_a_m
 	assert!(ed.secondary_click(px(10, 10)));
 	assert_eq!(selected(&ed), [A]);
 
-	command(&mut ed, Command::Arm(building("dismantler_1")));
+	command(&mut ed, Command::Arm(building("separating_unit")));
 	assert!(!ed.secondary_click(px(10, 10)));
 	assert_eq!(
 		ed.cues().iter().map(|cue| cue.does.as_str()).collect::<Vec<_>>(),
@@ -179,7 +179,7 @@ fn drawing_placing_and_pairing_turn_a_hidden_layer_back_on() {
 	assert!(ed.shows(Overlay::Belts));
 
 	command(&mut ed, Command::Toggle(Overlay::Facilities));
-	place_building(&mut ed, "furnance_1", 15, 15);
+	place_building(&mut ed, "refining_unit", 15, 15);
 	assert!(ed.shows(Overlay::Facilities));
 
 	command(&mut ed, Command::Toggle(Overlay::Underground));

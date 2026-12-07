@@ -32,7 +32,7 @@ fn fixture() -> Fixture {
 }
 
 fn place(sheet: u64, x: i32, y: i32) -> Value {
-	json!({"op": "place", "sheet": sheet, "building": "furnance_1", "at": {"x": x, "y": y}})
+	json!({"op": "place", "sheet": sheet, "building": "refining_unit", "at": {"x": x, "y": y}})
 }
 
 fn blueprint(tools: &AgentTools) -> Value {
@@ -64,7 +64,7 @@ fn apply_reads_back_and_journals_as_one_agent_step() {
 	assert_eq!(sheet["name"], "main");
 	assert_eq!(
 		sheet["facilities"]["2"],
-		json!({"building": "furnance_1", "at": {"x": 0, "y": 0}, "rotation": 0})
+		json!({"building": "refining_unit", "at": {"x": 0, "y": 0}, "rotation": 0})
 	);
 
 	let log = journal(&fx.tools, 0);
@@ -204,9 +204,9 @@ fn catalog_search_finds_items_recipes_and_buildings() {
 		.expect("search");
 	assert_eq!(hits["version"], "1.7.2@12286495-6");
 	assert_eq!(hits["buildings"].as_array().map(Vec::len), Some(1));
-	assert_eq!(hits["buildings"][0]["id"], "furnance_nop_1");
-	assert_eq!(hits["buildings"][0]["variants"][1]["id"], "furnance_1");
-	assert_eq!(hits["items"][0]["id"], "item_port_furnance_1");
+	assert_eq!(hits["buildings"][0]["id"], "refining_unit_solid");
+	assert_eq!(hits["buildings"][0]["variants"][1]["id"], "refining_unit");
+	assert_eq!(hits["items"][0]["id"], "refining_unit");
 	assert_eq!(hits["items"][0]["placeable"], true);
 	assert_eq!(hits["recipes"], json!([]));
 	let powder = fx
@@ -216,13 +216,13 @@ fn catalog_search_finds_items_recipes_and_buildings() {
 	assert!(
 		powder["items"]
 			.as_array()
-			.is_some_and(|items| items.iter().any(|item| item["id"] == "item_iron_powder")),
+			.is_some_and(|items| items.iter().any(|item| item["id"] == "ferrium_powder")),
 		"the item is found by its display name"
 	);
 	assert!(
-		powder["recipes"].as_array().is_some_and(|recipes| recipes
-			.iter()
-			.any(|recipe| recipe["id"] == "grinder_iron_powder_1")),
+		powder["recipes"]
+			.as_array()
+			.is_some_and(|recipes| recipes.iter().any(|recipe| recipe["id"] == "ferrium_powder")),
 		"the recipe that makes the item matches through its output"
 	);
 	let all = fx.tools.call("list_catalog", json!({})).expect("list");
@@ -232,8 +232,7 @@ fn catalog_search_finds_items_recipes_and_buildings() {
 /// Sheet 1 with a Mix Pool (facility 3) at (10, 10) and no recipe.
 fn with_one_pool() -> Fixture {
 	let fx = with_one_facility();
-	let ops =
-		json!({"ops": [{"op": "place", "sheet": 1, "building": "mix_pool_2", "at": {"x": 10, "y": 10}}]});
+	let ops = json!({"ops": [{"op": "place", "sheet": 1, "building": "expanded_crucible", "at": {"x": 10, "y": 10}}]});
 	fx.tools.call("apply_ops", ops).expect("apply");
 	fx
 }
@@ -244,12 +243,18 @@ fn set_recipes_hosts_two_recipes_on_an_expanded_crucible() {
 	let ops = json!({"ops": [{
 		"op": "set_recipes",
 		"facility": 3,
-		"recipes": ["pool_copper_enr_1", "pool_liquid_copper_1"]
+		"recipes": ["hetonite_from_hetonite_solution_and_ferrium_powder_in_reactor_crucible", "cuprium_solution_from_cuprium_powder_and_precipitation_acid_in_reactor_crucible"]
 	}]});
 	fx.tools.call("apply_ops", ops).expect("set both recipes");
 	let facility = &sheets_of(&fx.tools)["1"]["facilities"]["3"];
-	assert_eq!(facility["recipe"], "pool_copper_enr_1");
-	assert_eq!(facility["extra_recipes"], json!(["pool_liquid_copper_1"]));
+	assert_eq!(
+		facility["recipe"],
+		"hetonite_from_hetonite_solution_and_ferrium_powder_in_reactor_crucible"
+	);
+	assert_eq!(
+		facility["extra_recipes"],
+		json!(["cuprium_solution_from_cuprium_powder_and_precipitation_acid_in_reactor_crucible"])
+	);
 }
 
 #[test]
@@ -257,9 +262,9 @@ fn a_spawner_is_placed_set_to_an_item_and_a_rate_and_stays_within_its_lane() {
 	let fx = fixture();
 	let setup = json!({"ops": [
 		{"op": "add_sheet", "name": "main", "w": 20, "h": 20},
-		{"op": "place", "sheet": 1, "building": "protogrid_spawner", "at": {"x": 4, "y": 4}},
-		{"op": "place", "sheet": 1, "building": "liquid_storager_1", "at": {"x": 10, "y": 4}},
-		{"op": "configure", "facility": 2, "settings": {"item": "item_liquid_water"}},
+		{"op": "place", "sheet": 1, "building": "spawner", "at": {"x": 4, "y": 4}},
+		{"op": "place", "sheet": 1, "building": "fluid_tank", "at": {"x": 10, "y": 4}},
+		{"op": "configure", "facility": 2, "settings": {"item": "clean_water"}},
 	]});
 	fx.tools.call("apply_ops", setup).expect("setup");
 	let port = |facility: u64, port: u64| json!({"facility": facility, "port": port});
@@ -273,7 +278,7 @@ fn a_spawner_is_placed_set_to_an_item_and_a_rate_and_stays_within_its_lane() {
 
 	fx.tools.call("tick_reset", json!({})).expect("reset");
 	let entered = |state: &Value| {
-		state["conduits"]["4"]["entered"]["item_liquid_water"]
+		state["conduits"]["4"]["entered"]["clean_water"]
 			.as_u64()
 			.unwrap_or(0)
 	};
@@ -302,7 +307,7 @@ fn a_spawner_is_placed_set_to_an_item_and_a_rate_and_stays_within_its_lane() {
 #[test]
 fn configure_sets_a_control_ports_item_and_limit_and_names_the_rule_it_breaks() {
 	let fx = with_one_facility();
-	let place = json!({"ops": [{"op": "place", "sheet": 1, "building": "log_conditioner", "at": {"x": 10, "y": 10}}]});
+	let place = json!({"ops": [{"op": "place", "sheet": 1, "building": "item_control_port", "at": {"x": 10, "y": 10}}]});
 	fx.tools.call("apply_ops", place).expect("place");
 	let configure =
 		|settings: Value| json!({"ops": [{"op": "configure", "facility": 3, "settings": settings}]});
@@ -316,12 +321,12 @@ fn configure_sets_a_control_ports_item_and_limit_and_names_the_rule_it_breaks() 
 	fx.tools
 		.call(
 			"apply_ops",
-			configure(json!({"item": "item_iron_powder", "limit": 12})),
+			configure(json!({"item": "ferrium_powder", "limit": 12})),
 		)
 		.expect("configure");
 	assert_eq!(
 		sheets_of(&fx.tools)["1"]["facilities"]["3"]["settings"],
-		json!({"item": "item_iron_powder", "limit": 12})
+		json!({"item": "ferrium_powder", "limit": 12})
 	);
 }
 
@@ -332,38 +337,50 @@ fn set_recipe_attaches_a_recipe_its_building_runs_and_clears_it() {
 
 	let err = fx
 		.tools
-		.call("apply_ops", set(2, json!("pool_copper_enr_2")))
+		.call(
+			"apply_ops",
+			set(
+				2,
+				json!("hetonite_from_hetonite_solution_and_ferrium_powder_in_expanded_crucible"),
+			),
+		)
 		.expect_err("a furnace runs no pool recipe");
 	assert_eq!(
 		(err.kind.as_str(), err.message.as_str()),
 		(
 			"RecipeNotForBuilding",
-			r#"facility FacilityId(2) is a BuildingId("furnance_1"), which does not run recipe RecipeId("pool_copper_enr_2")"#
+			r#"facility FacilityId(2) is a BuildingId("refining_unit"), which does not run recipe RecipeId("hetonite_from_hetonite_solution_and_ferrium_powder_in_expanded_crucible")"#
 		)
 	);
 
 	fx.tools
-		.call("apply_ops", set(3, json!("pool_copper_enr_2")))
+		.call(
+			"apply_ops",
+			set(
+				3,
+				json!("hetonite_from_hetonite_solution_and_ferrium_powder_in_expanded_crucible"),
+			),
+		)
 		.expect("attach");
 	assert_eq!(
 		sheets_of(&fx.tools)["1"]["facilities"]["3"]["recipe"],
-		"pool_copper_enr_2"
+		"hetonite_from_hetonite_solution_and_ferrium_powder_in_expanded_crucible"
 	);
 	fx.tools.call("apply_ops", set(3, Value::Null)).expect("clear");
 	assert_eq!(
 		sheets_of(&fx.tools)["1"]["facilities"]["3"],
-		json!({"building": "mix_pool_2", "at": {"x": 10, "y": 10}, "rotation": 0})
+		json!({"building": "expanded_crucible", "at": {"x": 10, "y": 10}, "rotation": 0})
 	);
 }
 
 #[test]
 fn place_attaches_the_recipe_its_building_runs() {
 	let fx = with_one_facility();
-	let place = json!({"ops": [{"op": "place", "sheet": 1, "building": "mix_pool_2", "at": {"x": 10, "y": 10}, "recipe": "pool_copper_enr_2"}]});
+	let place = json!({"ops": [{"op": "place", "sheet": 1, "building": "expanded_crucible", "at": {"x": 10, "y": 10}, "recipe": "hetonite_from_hetonite_solution_and_ferrium_powder_in_expanded_crucible"}]});
 	fx.tools.call("apply_ops", place).expect("place");
 	assert_eq!(
 		sheets_of(&fx.tools)["1"]["facilities"]["3"],
-		json!({"building": "mix_pool_2", "at": {"x": 10, "y": 10}, "rotation": 0, "recipe": "pool_copper_enr_2"})
+		json!({"building": "expanded_crucible", "at": {"x": 10, "y": 10}, "rotation": 0, "recipe": "hetonite_from_hetonite_solution_and_ferrium_powder_in_expanded_crucible"})
 	);
 }
 
@@ -377,7 +394,7 @@ fn apply_ops_refuses_a_bad_op_with_its_error_kind() {
 			"UnknownComment",
 		),
 		(
-			json!({"op": "place", "sheet": 1, "building": "furnance_1", "at": {"x": 10, "y": 10}, "recipe": "pool_copper_enr_2"}),
+			json!({"op": "place", "sheet": 1, "building": "refining_unit", "at": {"x": 10, "y": 10}, "recipe": "hetonite_from_hetonite_solution_and_ferrium_powder_in_expanded_crucible"}),
 			"RecipeNotForBuilding",
 		),
 	];
@@ -543,7 +560,7 @@ fn set_formation_kind_sets_a_slot_and_analyze_lists_the_arrays() {
 	let fx = fixture();
 	let setup = json!({"ops": [
 		{"op": "add_sheet", "name": "main", "w": 60, "h": 60},
-		{"op": "place", "sheet": 1, "building": "magic_spawner_2", "at": {"x": 10, "y": 15}},
+		{"op": "place", "sheet": 1, "building": "bipolar_forge_of_luminance", "at": {"x": 10, "y": 15}},
 	]});
 	fx.tools.call("apply_ops", setup).expect("apply");
 
@@ -591,10 +608,7 @@ fn overview_maps_a_fed_belt_and_links_both_ports() {
 	assert_eq!(view["area"], json!({"x": 9, "y": 0, "w": 9, "h": 10}));
 	assert_eq!(view["legend"][0]["glyph"], "A");
 	assert_eq!(view["legend"][0]["facility"], 2);
-	assert_eq!(
-		view["legend"][0]["settings"]["port_items"]["0"],
-		"item_iron_powder"
-	);
+	assert_eq!(view["legend"][0]["settings"]["port_items"]["0"], "ferrium_powder");
 	assert_eq!(
 		view["legend"][0]["ports"][0]["link"],
 		json!({"kind": "conduit", "conduit": 6, "other": {"facility": 3, "port": 0}})
@@ -609,7 +623,7 @@ fn overview_maps_a_fed_belt_and_links_both_ports() {
 			view["legend"][2]["facility"].as_u64(),
 			view["legend"][2]["building"].as_str()
 		),
-		(Some("C"), Some(4), Some("log_hongs_bus_source"))
+		(Some("C"), Some(4), Some("depot_bus_port"))
 	);
 	assert_eq!(
 		(
@@ -617,7 +631,7 @@ fn overview_maps_a_fed_belt_and_links_both_ports() {
 			view["legend"][3]["facility"].as_u64(),
 			view["legend"][3]["building"].as_str()
 		),
-		(Some("D"), Some(5), Some("log_hongs_bus_source"))
+		(Some("D"), Some(5), Some("depot_bus_port"))
 	);
 	assert_eq!(
 		view["connections"],
@@ -647,10 +661,10 @@ fn overview_maps_a_fed_belt_and_links_both_ports() {
 			" 8 | ....DDDD.\n",
 			" 9 | .........\n",
 			"legend:\n",
-			"  A  #2  Depot Unloader (unloader_1)  3x1 at (10,2) rot 0\n",
-			"  B  #3  Depot Loader (loader_1)  3x1 at (10,6) rot 0\n",
-			"  C  #4  Depot Bus Port (log_hongs_bus_source)  4x4 at (13,1) rot 0\n",
-			"  D  #5  Depot Bus Port (log_hongs_bus_source)  4x4 at (13,5) rot 0\n",
+			"  A  #2  Depot Unloader (depot_unloader)  3x1 at (10,2) rot 0\n",
+			"  B  #3  Depot Loader (depot_loader)  3x1 at (10,6) rot 0\n",
+			"  C  #4  Depot Bus Port (depot_bus_port)  4x4 at (13,1) rot 0\n",
+			"  D  #5  Depot Bus Port (depot_bus_port)  4x4 at (13,5) rot 0\n",
 			"  belt: > < ^ v (flow)  pipe: - | +  belt and pipe on a tile: *  comment: #  empty: .\n",
 		)
 	);
@@ -689,10 +703,10 @@ fn overview_defaults_to_the_picture_and_full_adds_the_json_detail() {
 				" 8 | ....DDDD.\n",
 				" 9 | .........\n",
 				"legend:\n",
-				"  A  #2  Depot Unloader (unloader_1)  3x1 at (10,2) rot 0\n",
-				"  B  #3  Depot Loader (loader_1)  3x1 at (10,6) rot 0\n",
-				"  C  #4  Depot Bus Port (log_hongs_bus_source)  4x4 at (13,1) rot 0\n",
-				"  D  #5  Depot Bus Port (log_hongs_bus_source)  4x4 at (13,5) rot 0\n",
+				"  A  #2  Depot Unloader (depot_unloader)  3x1 at (10,2) rot 0\n",
+				"  B  #3  Depot Loader (depot_loader)  3x1 at (10,6) rot 0\n",
+				"  C  #4  Depot Bus Port (depot_bus_port)  4x4 at (13,1) rot 0\n",
+				"  D  #5  Depot Bus Port (depot_bus_port)  4x4 at (13,5) rot 0\n",
 				"  belt: > < ^ v (flow)  pipe: - | +  belt and pipe on a tile: *  comment: #  empty: .\n",
 			),
 		})
@@ -797,10 +811,10 @@ fn overview_reports_a_direct_port_touch_and_an_underground_pair() {
 	let fx = fixture();
 	let setup = json!({"ops": [
 		{"op": "add_sheet", "name": "main", "w": 20, "h": 20},
-		{"op": "place", "sheet": 1, "building": "furnance_1", "at": {"x": 5, "y": 5}},
-		{"op": "place", "sheet": 1, "building": "log_conditioner", "at": {"x": 5, "y": 4}},
-		{"op": "place", "sheet": 1, "building": "udpipe_loader_1", "at": {"x": 12, "y": 2}},
-		{"op": "place", "sheet": 1, "building": "udpipe_unloader_1", "at": {"x": 16, "y": 2}},
+		{"op": "place", "sheet": 1, "building": "refining_unit", "at": {"x": 5, "y": 5}},
+		{"op": "place", "sheet": 1, "building": "item_control_port", "at": {"x": 5, "y": 4}},
+		{"op": "place", "sheet": 1, "building": "conduit_inlet", "at": {"x": 12, "y": 2}},
+		{"op": "place", "sheet": 1, "building": "conduit_outlet", "at": {"x": 16, "y": 2}},
 		{"op": "pair_underground", "inlet": 4, "outlet": 5},
 	]});
 	fx.tools.call("apply_ops", setup).expect("setup");
@@ -872,10 +886,10 @@ fn with_a_crossing() -> Fixture {
 	let across: Vec<Value> = (12..=18).map(|x| json!({"x": x, "y": 4})).collect();
 	let setup = json!({"ops": [
 		{"op": "add_sheet", "name": "main", "w": 30, "h": 20},
-		unit("unloader_1", 12, 2),
-		unit("loader_1", 12, 6),
-		unit("log_hongs_bus_source", 8, 1),
-		unit("log_hongs_bus_source", 8, 5),
+		unit("depot_unloader", 12, 2),
+		unit("depot_loader", 12, 6),
+		unit("depot_bus_port", 8, 1),
+		unit("depot_bus_port", 8, 5),
 		{"op": "draw", "sheet": 1, "layer": "Belt", "path": across},
 	]});
 	fx.tools.call("apply_ops", setup).expect("setup");
@@ -943,22 +957,22 @@ fn plan_production_gives_the_steps_names_and_totals() {
 		.tools
 		.call(
 			"plan_production",
-			json!({"targets": [{"item": "item_Ingredient_flour_1", "per_minute": 135.0}], "inputs": "all_base"}),
+			json!({"targets": [{"item": "flour", "per_minute": 135.0}], "inputs": "all_base"}),
 		)
 		.expect("plan");
 	assert_eq!(
 		plan,
 		json!({
 			"steps": [{
-				"recipe": "grinder_Ingredient_flour_1",
-				"building": {"id": "grinder_1", "name": "Shredding Unit"},
+				"recipe": "flour",
+				"building": {"id": "shredding_unit", "name": "Shredding Unit"},
 				"runs_per_minute": 45.0,
 				"machines": 1.5,
 				"machines_rounded_up": 2,
-				"inputs_per_minute": [{"item": "item_plant_sp_1", "name": "Reed Rye", "per_minute": 45.0}],
-				"outputs_per_minute": [{"item": "item_Ingredient_flour_1", "name": "Flour", "per_minute": 135.0}],
+				"inputs_per_minute": [{"item": "reed_rye", "name": "Reed Rye", "per_minute": 45.0}],
+				"outputs_per_minute": [{"item": "flour", "name": "Flour", "per_minute": 135.0}],
 			}],
-			"raw_inputs": [{"item": "item_plant_sp_1", "name": "Reed Rye", "per_minute": 45.0}],
+			"raw_inputs": [{"item": "reed_rye", "name": "Reed Rye", "per_minute": 45.0}],
 			"byproducts": [],
 			"seeded": [],
 			"power_draw": 10,
@@ -974,22 +988,22 @@ fn plan_production_stops_at_the_inputs_it_is_given() {
 		.tools
 		.call(
 			"plan_production",
-			json!({"targets": [{"item": "item_iron_powder", "per_minute": 60.0}], "inputs": ["item_iron_nugget"]}),
+			json!({"targets": [{"item": "ferrium_powder", "per_minute": 60.0}], "inputs": ["ferrium"]}),
 		)
 		.expect("plan");
 	assert_eq!(
 		plan,
 		json!({
 			"steps": [{
-				"recipe": "grinder_iron_powder_1",
-				"building": {"id": "grinder_1", "name": "Shredding Unit"},
+				"recipe": "ferrium_powder",
+				"building": {"id": "shredding_unit", "name": "Shredding Unit"},
 				"runs_per_minute": 60.0,
 				"machines": 2.0,
 				"machines_rounded_up": 2,
-				"inputs_per_minute": [{"item": "item_iron_nugget", "name": "Ferrium", "per_minute": 60.0}],
-				"outputs_per_minute": [{"item": "item_iron_powder", "name": "Ferrium Powder", "per_minute": 60.0}],
+				"inputs_per_minute": [{"item": "ferrium", "name": "Ferrium", "per_minute": 60.0}],
+				"outputs_per_minute": [{"item": "ferrium_powder", "name": "Ferrium Powder", "per_minute": 60.0}],
 			}],
-			"raw_inputs": [{"item": "item_iron_nugget", "name": "Ferrium", "per_minute": 60.0}],
+			"raw_inputs": [{"item": "ferrium", "name": "Ferrium", "per_minute": 60.0}],
 			"byproducts": [],
 			"seeded": [],
 			"power_draw": 10,
@@ -1005,12 +1019,12 @@ fn plan_production_names_the_inputs_it_lacks() {
 		.tools
 		.call(
 			"plan_production",
-			json!({"targets": [{"item": "item_iron_powder", "per_minute": 60.0}], "inputs": []}),
+			json!({"targets": [{"item": "ferrium_powder", "per_minute": 60.0}], "inputs": []}),
 		)
 		.expect_err("unsupplied");
 	assert_eq!(
 		(err.kind.as_str(), err.message.as_str()),
-		("Unsupplied", "the inputs lack item_iron_ore")
+		("Unsupplied", "the inputs lack ferrium_ore")
 	);
 }
 
@@ -1021,10 +1035,10 @@ fn with_a_fed_belt() -> Fixture {
 	let unit = |building: &str, x: i32, y: i32| json!({"op": "place", "sheet": 1, "building": building, "at": {"x": x, "y": y}});
 	let setup = json!({"ops": [
 		{"op": "add_sheet", "name": "main", "w": 20, "h": 20},
-		unit("unloader_1", 10, 2),
-		unit("loader_1", 10, 6),
-		unit("log_hongs_bus_source", 13, 1),
-		unit("log_hongs_bus_source", 13, 5),
+		unit("depot_unloader", 10, 2),
+		unit("depot_loader", 10, 6),
+		unit("depot_bus_port", 13, 1),
+		unit("depot_bus_port", 13, 5),
 	]});
 	fx.tools.call("apply_ops", setup).expect("setup");
 	let port = |facility: u64| json!({"facility": facility, "port": 0});
@@ -1034,8 +1048,8 @@ fn with_a_fed_belt() -> Fixture {
 		.expect("route");
 	let connect =
 		json!({"op": "connect", "layer": "Belt", "from": port(2), "to": port(3), "path": route["path"]});
-	let item = json!({"op": "set_port_item", "facility": 2, "port": 0, "item": "item_iron_powder"});
-	let supply = json!({"op": "set_supply", "item": "item_iron_powder", "rate": 16});
+	let item = json!({"op": "set_port_item", "facility": 2, "port": 0, "item": "ferrium_powder"});
+	let supply = json!({"op": "set_supply", "item": "ferrium_powder", "rate": 16});
 	fx.tools
 		.call("apply_ops", json!({"ops": [connect, item, supply]}))
 		.expect("connect and fill the depot");
@@ -1047,9 +1061,9 @@ fn a_batch_can_refer_to_what_its_earlier_ops_created() {
 	let fx = fixture();
 	let batch = json!({"ops": [
 		{"op": "add_sheet", "name": "main", "w": 30, "h": 20},
-		{"op": "place", "sheet": 1, "building": "protogrid_spawner", "at": {"x": 2, "y": 2}, "ref": "src"},
-		{"op": "place", "sheet": 1, "building": "furnance_1", "at": {"x": 2, "y": 6}, "ref": "machine"},
-		{"op": "configure", "facility": "src", "settings": {"item": "item_iron_powder"}},
+		{"op": "place", "sheet": 1, "building": "spawner", "at": {"x": 2, "y": 2}, "ref": "src"},
+		{"op": "place", "sheet": 1, "building": "refining_unit", "at": {"x": 2, "y": 6}, "ref": "machine"},
+		{"op": "configure", "facility": "src", "settings": {"item": "ferrium_powder"}},
 		{"op": "set_source_rate", "facility": "src", "rate": 30},
 		{"op": "auto_connect", "from": {"facility": "src", "port": 0}, "to": {"facility": "machine", "port": 0}, "ref": "belt"},
 		{"op": "delete", "conduits": ["belt"]},
@@ -1061,7 +1075,7 @@ fn a_batch_can_refer_to_what_its_earlier_ops_created() {
 	assert_eq!(applied["revision"], 1);
 
 	let sheet = &sheets_of(&fx.tools)["1"];
-	assert_eq!(sheet["facilities"]["2"]["settings"]["item"], "item_iron_powder");
+	assert_eq!(sheet["facilities"]["2"]["settings"]["item"], "ferrium_powder");
 	assert_eq!(
 		sheet["conduits"],
 		json!({}),
@@ -1125,7 +1139,7 @@ fn auto_connect_places_the_bridges_and_the_connection_in_one_op() {
 		.as_object()
 		.expect("facilities");
 	assert!(facilities.values().any(|facility| {
-		facility["building"] == "log_connector" && facility["at"] == json!({"x": 13, "y": 4})
+		facility["building"] == "belt_bridge" && facility["at"] == json!({"x": 13, "y": 4})
 	}));
 }
 
@@ -1146,8 +1160,8 @@ fn overview_and_get_blueprint_crop_to_a_rectangle() {
 	let fx = fixture();
 	let ops = json!({"ops": [
 		{"op": "add_sheet", "name": "main", "w": 20, "h": 20},
-		{"op": "place", "sheet": 1, "building": "furnance_1", "at": {"x": 0, "y": 0}},
-		{"op": "place", "sheet": 1, "building": "furnance_1", "at": {"x": 15, "y": 15}},
+		{"op": "place", "sheet": 1, "building": "refining_unit", "at": {"x": 0, "y": 0}},
+		{"op": "place", "sheet": 1, "building": "refining_unit", "at": {"x": 15, "y": 15}},
 	]});
 	fx.tools.call("apply_ops", ops).expect("setup");
 
@@ -1178,7 +1192,7 @@ fn a_large_view_groups_glyphs_by_building_type() {
 		ops.push(json!({
 			"op": "place",
 			"sheet": 1,
-			"building": "power_pole_2",
+			"building": "relay_tower",
 			"at": {"x": (index % 8) * 4, "y": (index / 8) * 4},
 		}));
 	}
@@ -1221,16 +1235,10 @@ fn the_tick_tools_reset_run_and_read_a_compact_state() {
 	assert_eq!(played["seconds"], 30.0);
 	assert_eq!(
 		played["facilities"]["2"]["released"],
-		json!({"item_iron_powder": 13})
+		json!({"ferrium_powder": 13})
 	);
-	assert_eq!(
-		played["facilities"]["3"]["stored"],
-		json!({"item_iron_powder": 10})
-	);
-	assert_eq!(
-		played["conduits"]["6"]["entered"],
-		json!({"item_iron_powder": 13})
-	);
+	assert_eq!(played["facilities"]["3"]["stored"], json!({"ferrium_powder": 10}));
+	assert_eq!(played["conduits"]["6"]["entered"], json!({"ferrium_powder": 13}));
 	assert_eq!(played["conduits"]["6"]["items"], 3);
 	assert_eq!(fx.tools.call("tick_state", json!({})).expect("state"), played);
 }
@@ -1268,14 +1276,14 @@ fn a_ui_edit_between_two_tick_runs_reaches_the_simulation() {
 	let before = fx.tools.call("tick_run", json!({"ticks": 400})).expect("run");
 
 	let stop: protogrid_core::Op = serde_json::from_value(json!(
-		{"op": "set_supply", "item": "item_iron_powder", "rate": 0}
+		{"op": "set_supply", "item": "ferrium_powder", "rate": 0}
 	))
 	.expect("op");
 	fx.shared.lock().call(Origin::User, stop).expect("ui edit");
 	let after = fx.tools.call("tick_run", json!({"ticks": 400})).expect("run on");
 
 	assert_eq!(after["tick"], 800);
-	let supplied = |state: &Value| state["depots"]["1"]["supplied"]["item_iron_powder"].clone();
+	let supplied = |state: &Value| state["depots"]["1"]["supplied"]["ferrium_powder"].clone();
 	assert_eq!(supplied(&before), json!(2.133333333333342));
 	assert_eq!(
 		supplied(&after),
@@ -1368,11 +1376,11 @@ fn a_summary_adds_a_compact_summary_per_sheet() {
 		json!({
 			"1": {
 				"statuses": {"clogged": 1, "idle": 2, "running": 1},
-				"stock": {"item_copper_ore": 500, "item_iron_ore": 500, "item_originium_ore": 500, "item_quartz_sand": 500, "item_iron_powder": 5},
+				"stock": {"cuprium_ore": 500, "ferrium_ore": 500, "originium_ore": 500, "amethyst_ore": 500, "ferrium_powder": 5},
 			},
 			"7": {
 				"statuses": {"unpowered": 1},
-				"stock": {"item_copper_ore": 500, "item_iron_ore": 500, "item_originium_ore": 500, "item_quartz_sand": 500, "item_iron_powder": 8},
+				"stock": {"cuprium_ore": 500, "ferrium_ore": 500, "originium_ore": 500, "amethyst_ore": 500, "ferrium_powder": 8},
 			},
 		})
 	);
@@ -1391,7 +1399,7 @@ fn a_summary_counts_statuses_by_name_and_keeps_only_whole_stock() {
 		played["sheets"]["1"],
 		json!({
 			"statuses": {"idle": 2, "running": 1, "starved": 1},
-			"stock": {"item_copper_ore": 166, "item_iron_ore": 166, "item_originium_ore": 166, "item_quartz_sand": 166},
+			"stock": {"cuprium_ore": 166, "ferrium_ore": 166, "originium_ore": 166, "amethyst_ore": 166},
 		})
 	);
 }
@@ -1430,7 +1438,7 @@ fn apply_ops_duplicates_a_sheet_copies_an_area_and_moves_a_facility() {
 
 	let sheets = sheets_of(&fx.tools);
 	let facility =
-		|at: Value, rotation: u32| json!({"building": "furnance_1", "at": at, "rotation": rotation});
+		|at: Value, rotation: u32| json!({"building": "refining_unit", "at": at, "rotation": rotation});
 	assert_eq!(
 		sheets["1"]["facilities"]["2"],
 		facility(json!({"x": 6, "y": 6}), 90)

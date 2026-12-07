@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use protogrid_core::catalog::{
-	BuildingDef, BuildingId, Catalog, Flow, Layer, Logistics, PortDef, Side, Size,
+	BuildingDef, BuildingId, Catalog, Category, Flow, Layer, Logistics, PortDef, Side, Size,
 };
 use protogrid_core::{Error, FacilityId, Op, Origin, PortRef, Rotation, Session, SheetId, Tile, TilePath};
 
@@ -44,6 +44,7 @@ fn def(id: &str, logistics: Option<Logistics>, ports: Vec<PortDef>) -> (Building
 			passthrough: None,
 			cache_slots: None,
 			formation_slots: None,
+			category: Category::Production,
 			sim_only: false,
 			outside_only: false,
 			logistics,
@@ -101,7 +102,7 @@ fn catalog() -> Arc<Catalog> {
 		def("psink", None, all_sides(Flow::Input, Layer::Pipe)),
 		def("wall", None, vec![port(Side::North, Flow::Input, Layer::Belt)]),
 		def(
-			"log_conditioner",
+			"item_control_port",
 			None,
 			vec![
 				port(N, Flow::Input, Layer::Belt),
@@ -308,14 +309,14 @@ fn a_belt_and_a_pipe_share_a_free_tile() {
 
 #[test]
 fn a_pipe_runs_over_belt_units_straight_and_bent() {
-	for unit in ["bridge", "splitter", "converger", "log_conditioner"] {
+	for unit in ["bridge", "splitter", "converger", "item_control_port"] {
 		let mut world = World::new();
 		let (psrc, psink) = (world.place("psrc", 3, 5), world.place("psink", 7, 5));
 		world.place(unit, 5, 5);
 		let straight = world.connect(Layer::Pipe, (psrc, E), (psink, W), &[(4, 5), (5, 5), (6, 5)]);
 		assert_matches!(straight, Ok(()));
 	}
-	for unit in ["bridge", "splitter", "converger", "log_conditioner"] {
+	for unit in ["bridge", "splitter", "converger", "item_control_port"] {
 		let mut world = World::new();
 		let (psrc, psink) = (world.place("psrc", 3, 5), world.place("psink", 5, 7));
 		world.place(unit, 5, 5);
@@ -451,7 +452,7 @@ fn link(facility: FacilityId, port: usize) -> Option<PortRef> {
 #[test]
 fn a_control_port_dropped_on_a_belt_joins_both_halves_along_the_flow() {
 	let (mut world, unit, [src, sink], before) =
-		drop_on_run(Layer::Belt, ("src", "sink"), ((3, 7), "log_conditioner"));
+		drop_on_run(Layer::Belt, ("src", "sink"), ((3, 7), "item_control_port"));
 	assert_eq!(
 		pieces(&world),
 		[
@@ -593,14 +594,17 @@ fn the_bundled_catalog_marks_the_logistics_units() {
 			.unwrap_or_else(|| panic!("{id} in catalog"))
 			.logistics
 	};
-	assert_eq!(role("log_connector"), Some(Logistics::Bridge));
-	assert_eq!(role("log_pipe_connector"), Some(Logistics::Bridge));
-	assert_eq!(role("log_splitter"), Some(Logistics::Splitter));
-	assert_eq!(role("log_pipe_splitter"), Some(Logistics::Splitter));
-	assert_eq!(role("log_converger"), Some(Logistics::Converger));
-	assert_eq!(role("log_pipe_converger"), Some(Logistics::Converger));
-	assert_eq!(role("udpipe_loader_1"), Some(Logistics::UndergroundInlet));
-	assert_eq!(role("udpipe_unloader_2"), Some(Logistics::UndergroundOutlet));
-	assert_eq!(role("log_conditioner"), None);
-	assert_eq!(role("furnance_1"), None);
+	assert_eq!(role("belt_bridge"), Some(Logistics::Bridge));
+	assert_eq!(role("pipe_bridge"), Some(Logistics::Bridge));
+	assert_eq!(role("splitter"), Some(Logistics::Splitter));
+	assert_eq!(role("pipe_splitter"), Some(Logistics::Splitter));
+	assert_eq!(role("converger"), Some(Logistics::Converger));
+	assert_eq!(role("pipe_converger"), Some(Logistics::Converger));
+	assert_eq!(role("conduit_inlet"), Some(Logistics::UndergroundInlet));
+	assert_eq!(
+		role("conduit_outlet_manifold"),
+		Some(Logistics::UndergroundOutlet)
+	);
+	assert_eq!(role("item_control_port"), None);
+	assert_eq!(role("refining_unit"), None);
 }

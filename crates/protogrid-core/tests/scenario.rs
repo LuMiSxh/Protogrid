@@ -13,8 +13,8 @@ use serde_json::json;
 mod support;
 use support::{BUS, SHEET, place};
 
-const IRON: &str = "item_iron_powder";
-const CARBON: &str = "item_carbon_enr_powder";
+const IRON: &str = "ferrium_powder";
+const CARBON: &str = "dense_carbon_powder";
 
 fn item(id: &str) -> ItemId {
 	ItemId(id.to_owned())
@@ -121,10 +121,10 @@ fn a_rate_needs_a_facility_and_a_sane_number() {
 #[test]
 fn a_source_with_a_rate_in_the_game_data_takes_none_from_the_scenario() {
 	let (mut session, _) = session_with_source();
-	let rig = place(&mut session, SHEET, "miner_2", (10, 2));
+	let rig = place(&mut session, SHEET, "electric_mining_rig", (10, 2));
 	let result = session.call(Origin::User, rate(rig, Some(5.0)));
 	assert!(matches!(result, Err(Error::RateFromData(rejected)) if rejected == rig));
-	let pump = place(&mut session, SHEET, "pump_1", (8, 8));
+	let pump = place(&mut session, SHEET, "fluid_pump", (8, 8));
 	session
 		.call(Origin::User, rate(pump, Some(5.0)))
 		.expect("the data has no rate for a pump");
@@ -234,7 +234,7 @@ fn removing_a_sheet_drops_its_rates_and_undo_restores_them() {
 		margin: None,
 	};
 	let second = session.call(Origin::User, add).expect("add sheet").sheets[0];
-	let doomed = place(&mut session, second, "unloader_1", (3, 3));
+	let doomed = place(&mut session, second, "depot_unloader", (3, 3));
 	session.call(Origin::User, rate(kept, Some(1.0))).expect("kept");
 	session
 		.call(Origin::User, rate(doomed, Some(2.0)))
@@ -287,24 +287,24 @@ fn an_item_is_rejected_on_a_building_that_is_neither_a_source_nor_a_control_port
 		Err(Error::NotConfigurable(rejected)) if rejected == source
 	));
 	// A belt source takes no fluid.
-	let fluid = session.call(Origin::User, set_item(source, "item_liquid_water"));
+	let fluid = session.call(Origin::User, set_item(source, "clean_water"));
 	assert!(matches!(fluid, Err(Error::ItemNotForLayer { .. })));
 }
 
 #[test]
 fn a_mining_rig_or_pump_takes_only_what_its_data_lists() {
 	let (mut session, _) = session_with_source();
-	let rig = place(&mut session, SHEET, "miner_1", (10, 2));
-	let pump = place(&mut session, SHEET, "pump_1", (8, 8));
+	let rig = place(&mut session, SHEET, "portable_originium_rig", (10, 2));
+	let pump = place(&mut session, SHEET, "fluid_pump", (8, 8));
 	session
-		.call(Origin::User, set_item(rig, "item_originium_ore"))
-		.expect("miner_1 mines originium ore");
-	let iron = session.call(Origin::User, set_item(rig, "item_iron_ore"));
+		.call(Origin::User, set_item(rig, "originium_ore"))
+		.expect("portable_originium_rig mines originium ore");
+	let iron = session.call(Origin::User, set_item(rig, "ferrium_ore"));
 	assert!(matches!(iron, Err(Error::ItemNotExtractable { facility, .. }) if facility == rig));
 	session
-		.call(Origin::User, set_item(pump, "item_liquid_water"))
-		.expect("pump_1 pumps water");
-	let acid = session.call(Origin::User, set_item(pump, "item_liquid_acid"));
+		.call(Origin::User, set_item(pump, "clean_water"))
+		.expect("fluid_pump pumps water");
+	let acid = session.call(Origin::User, set_item(pump, "precipitation_acid"));
 	assert!(matches!(acid, Err(Error::ItemNotExtractable { .. })));
 }
 
@@ -318,8 +318,8 @@ fn a_save_from_before_scenarios_opens_with_an_empty_one() {
 			"sheets": {"1": {
 				"name": "main", "w": 20, "h": 20,
 				"facilities": {
-					"2": {"building": "unloader_1", "at": {"x": 2, "y": 2}, "rotation": 0},
-					"3": {"building": "log_hongs_bus_source", "at": {"x": 5, "y": 1}, "rotation": 0}
+					"2": {"building": "depot_unloader", "at": {"x": 2, "y": 2}, "rotation": 0},
+					"3": {"building": "depot_bus_port", "at": {"x": 5, "y": 1}, "rotation": 0}
 				},
 				"conduits": {}, "comments": {}
 			}},
@@ -346,14 +346,14 @@ fn a_scenario_that_listed_a_rate_per_item_opens_without_that_entry() {
 			"sheets": {"1": {
 				"name": "main", "w": 20, "h": 20,
 				"facilities": {
-					"2": {"building": "unloader_1", "at": {"x": 2, "y": 2}, "rotation": 0},
-					"3": {"building": "unloader_1", "at": {"x": 10, "y": 2}, "rotation": 0},
-					"4": {"building": "log_hongs_bus_source", "at": {"x": 5, "y": 1}, "rotation": 0},
-					"5": {"building": "log_hongs_bus_source", "at": {"x": 13, "y": 1}, "rotation": 0}
+					"2": {"building": "depot_unloader", "at": {"x": 2, "y": 2}, "rotation": 0},
+					"3": {"building": "depot_unloader", "at": {"x": 10, "y": 2}, "rotation": 0},
+					"4": {"building": "depot_bus_port", "at": {"x": 5, "y": 1}, "rotation": 0},
+					"5": {"building": "depot_bus_port", "at": {"x": 13, "y": 1}, "rotation": 0}
 				},
 				"conduits": {}, "comments": {}
 			}},
-			"scenario": {"sources": {"2": {"item_iron_powder": 12.5}, "3": 7.5}},
+			"scenario": {"sources": {"2": {"ferrium_powder": 12.5}, "3": 7.5}},
 			"next_id": 5
 		}
 	}"#
@@ -367,13 +367,10 @@ fn a_scenario_that_listed_a_rate_per_item_opens_without_that_entry() {
 fn supplies_default_extracted_solids_to_a_thousand_and_fluids_and_gases_to_zero() {
 	let catalog = Catalog::bundled().expect("bundled catalog");
 	let supplies = Supplies::default();
-	assert_eq!(supplies.rate(&catalog, &item("item_iron_ore")), DEFAULT_SUPPLY);
-	assert_eq!(
-		supplies.rate(&catalog, &item("item_originium_ore")),
-		DEFAULT_SUPPLY
-	);
-	assert_eq!(supplies.rate(&catalog, &item("item_liquid_water")), 0.0);
-	assert_eq!(supplies.rate(&catalog, &item("item_gas_inert")), 0.0);
+	assert_eq!(supplies.rate(&catalog, &item("ferrium_ore")), DEFAULT_SUPPLY);
+	assert_eq!(supplies.rate(&catalog, &item("originium_ore")), DEFAULT_SUPPLY);
+	assert_eq!(supplies.rate(&catalog, &item("clean_water")), 0.0);
+	assert_eq!(supplies.rate(&catalog, &item("inergen")), 0.0);
 	assert_eq!(
 		supplies.rate(&catalog, &item(IRON)),
 		0.0,
@@ -400,26 +397,26 @@ fn an_explicit_supply_overrides_the_default_and_zero_disables_it() {
 	);
 
 	session
-		.call(Origin::User, supply("item_iron_ore", Some(0.0)))
+		.call(Origin::User, supply("ferrium_ore", Some(0.0)))
 		.expect("turn the default off");
 	assert_eq!(
 		session
 			.blueprint()
 			.scenario()
 			.supplies
-			.rate(&catalog, &item("item_iron_ore")),
+			.rate(&catalog, &item("ferrium_ore")),
 		0.0
 	);
 
 	session
-		.call(Origin::User, supply("item_iron_ore", None))
+		.call(Origin::User, supply("ferrium_ore", None))
 		.expect("remove the override");
 	assert_eq!(
 		session
 			.blueprint()
 			.scenario()
 			.supplies
-			.rate(&catalog, &item("item_iron_ore")),
+			.rate(&catalog, &item("ferrium_ore")),
 		DEFAULT_SUPPLY
 	);
 }
@@ -442,7 +439,7 @@ fn a_supply_needs_a_catalog_item_and_a_sane_number() {
 			session.call(
 				Origin::User,
 				Op::SetSupply {
-					item: item("item_iron_ore"),
+					item: item("ferrium_ore"),
 					rate: Some(bad),
 				}
 			),
@@ -455,7 +452,7 @@ fn a_supply_needs_a_catalog_item_and_a_sane_number() {
 #[test]
 fn supplies_survive_save_and_share() {
 	let (mut session, _) = session_with_source();
-	for (id, rate) in [("item_iron_ore", 0.0), ("item_liquid_water", 25.0)] {
+	for (id, rate) in [("ferrium_ore", 0.0), ("clean_water", 25.0)] {
 		session
 			.call(
 				Origin::User,
@@ -466,7 +463,7 @@ fn supplies_survive_save_and_share() {
 			)
 			.expect("supply");
 	}
-	let expected = BTreeMap::from([(item("item_iron_ore"), 0.0), (item("item_liquid_water"), 25.0)]);
+	let expected = BTreeMap::from([(item("ferrium_ore"), 0.0), (item("clean_water"), 25.0)]);
 
 	let json = session.document().to_json().expect("save");
 	let document = Document::from_json(&json).expect("load");
@@ -492,10 +489,7 @@ fn a_share_code_keeps_a_spawner_with_its_rate_and_run() {
 		.values()
 		.map(|facility| facility.building.0.as_str())
 		.collect();
-	assert_eq!(
-		buildings,
-		["protogrid_spawner", "loader_1", "log_hongs_bus_source"]
-	);
+	assert_eq!(buildings, ["spawner", "depot_loader", "depot_bus_port"]);
 	assert_eq!(sheet.conduits.len(), 1);
 	assert_eq!(
 		decoded.blueprint.scenario().sources,

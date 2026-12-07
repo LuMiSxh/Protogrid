@@ -88,12 +88,12 @@ fn a_clogged_splitter_output_fills_its_stacks_and_passes_its_share_to_the_other(
 fn a_jam_before_a_filtering_port_stops_that_run() {
 	let mut rig = Rig::new();
 	let (source, unloaders) = mixed_source(&mut rig, (21, 7), &[POWDER, IRON]);
-	let splitter = rig.place_at("log_splitter", (21, 9));
-	let port = rig.place("log_conditioner", (26, 9), Rotation::Deg270);
+	let splitter = rig.place_at("splitter", (21, 9));
+	let port = rig.place("item_control_port", (26, 9), Rotation::Deg270);
 	rig.filter(port, POWDER);
 	let (east_sink, west_sink) = (
-		rig.place_at("loader_1", (28, 12)),
-		rig.place_at("loader_1", (15, 12)),
+		rig.place_at("depot_loader", (28, 12)),
+		rig.place_at("depot_loader", (15, 12)),
 	);
 	rig.link((source, CONVERGER_OUT), (splitter, UNIT_IN));
 	rig.link((splitter, SPLITTER_E), (port, UNIT_IN));
@@ -119,7 +119,7 @@ fn a_jam_before_a_filtering_port_stops_that_run() {
 /// A converger at `(x, y)` fed from the north and west by one spawner for each of `items`, the way a
 /// source that delivers several items looks. Returns the converger and the spawners in item order.
 fn mixed_source(rig: &mut Rig, (x, y): (i32, i32), items: &[&str]) -> (FacilityId, Vec<FacilityId>) {
-	let converger = rig.place_at("log_converger", (x, y));
+	let converger = rig.place_at("converger", (x, y));
 	let feeds = [(x, y - 3), (x - 7, y - 1)];
 	let spawners = feeds
 		.into_iter()
@@ -127,7 +127,7 @@ fn mixed_source(rig: &mut Rig, (x, y): (i32, i32), items: &[&str]) -> (FacilityI
 		.enumerate()
 		.map(|(index, at)| {
 			let port = if index == 0 { CONVERGER_N } else { CONVERGER_W };
-			let spawner = rig.place("protogrid_spawner", at, Rotation::Deg90);
+			let spawner = rig.place("spawner", at, Rotation::Deg90);
 			rig.link((spawner, UNLOADER_OUT), (converger, port));
 			spawner
 		})
@@ -142,10 +142,10 @@ fn mixed_source(rig: &mut Rig, (x, y): (i32, i32), items: &[&str]) -> (FacilityI
 fn items_arriving_in_lockstep_lock_to_one_output_each() {
 	let mut rig = Rig::new();
 	let (source, unloaders) = mixed_source(&mut rig, (21, 7), &[POWDER, IRON]);
-	let splitter = rig.place_at("log_splitter", (21, 9));
+	let splitter = rig.place_at("splitter", (21, 9));
 	let (east_sink, west_sink) = (
-		rig.place_at("loader_1", (28, 12)),
-		rig.place_at("loader_1", (15, 12)),
+		rig.place_at("depot_loader", (28, 12)),
+		rig.place_at("depot_loader", (15, 12)),
 	);
 	rig.link((source, CONVERGER_OUT), (splitter, UNIT_IN));
 	rig.link((splitter, SPLITTER_E), (east_sink, LOADER_IN));

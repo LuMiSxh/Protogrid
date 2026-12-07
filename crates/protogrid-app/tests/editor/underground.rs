@@ -66,7 +66,7 @@ fn the_pair_drag_marks_the_units_the_core_would_refuse_and_says_why() {
 #[test]
 fn the_pair_tool_ignores_other_buildings_and_releasing_on_open_ground() {
 	let mut ed = underground_row();
-	place_building(&mut ed, "pump_1", 40, 20);
+	place_building(&mut ed, "fluid_pump", 40, 20);
 	command(&mut ed, Command::ArmPair);
 	click(&mut ed, 40, 20, NONE);
 	assert!(ed.error().is_some_and(|error| error.contains("underground")));

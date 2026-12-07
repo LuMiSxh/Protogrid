@@ -8,32 +8,27 @@ fn id(item: &str) -> ItemId {
 #[test]
 fn the_prompt_names_target_rate_inputs_and_sheet() {
 	let catalog = Catalog::bundled().expect("bundled catalog parses");
-	let all = Form::new(Some(id("item_iron_nugget")), "7.5", false, BTreeSet::new());
+	let all = Form::new(Some(id("ferrium")), "7.5", false, BTreeSet::new());
 	assert_eq!(
 		prompt(&all, &catalog, SheetId(3), "Main").as_deref(),
 		Some(
 			"Build 7.5 Ferrium per minute on sheet \"Main\" (sheet 3) in protogrid. \
 			 Draw on the base materials (inputs: \"all_base\"). \
-			 Call plan_production with targets [{\"item\": \"item_iron_nugget\", \"per_minute\": 7.5}] and those inputs, \
+			 Call plan_production with targets [{\"item\": \"ferrium\", \"per_minute\": 7.5}] and those inputs, \
 			 then place and connect the machines on that sheet with check_ops and apply_ops, \
 			 and finish with analyze to confirm it has no warnings."
 		)
 	);
-	let only = Form::new(
-		Some(id("item_iron_nugget")),
-		"60",
-		true,
-		[id("item_iron_ore")].into(),
-	);
+	let only = Form::new(Some(id("ferrium")), "60", true, [id("ferrium_ore")].into());
 	let prompt = prompt(&only, &catalog, SheetId(1), "A").expect("target and rate are set");
-	assert!(prompt.contains("only these items (inputs: [\"item_iron_ore\"])"));
+	assert!(prompt.contains("only these items (inputs: [\"ferrium_ore\"])"));
 }
 
 fn step(recipe: &str, inputs: &[&str], outputs: &[&str]) -> PlanStep {
 	let rates = |items: &[&str]| items.iter().map(|item| (id(item), 30.0)).collect();
 	PlanStep {
 		recipe: protogrid_core::catalog::RecipeId(recipe.to_owned()),
-		building: protogrid_core::catalog::BuildingId("grinder_1".to_owned()),
+		building: protogrid_core::catalog::BuildingId("shredding_unit".to_owned()),
 		runs_per_minute: 1.0,
 		inputs: rates(inputs),
 		outputs: rates(outputs),
@@ -89,12 +84,12 @@ fn item_search_leaves_out_items_the_sprite_set_cannot_draw() {
 	assert_eq!(
 		ids("xiranite"),
 		[
-			"item_fbottle_glass_xiranite_lowpoly",
-			"item_fbottle_glass_xiranite_enr",
-			"item_fbottle_glass_xiranite",
-			"item_fbottle_glass_xiranite_poly",
-			"item_muck_xiranite_1",
-			"item_fbottle_glassenr_xiranite_lowpoly",
+			"amethyst_bottle_liquid_heavy_xiranite",
+			"amethyst_bottle_liquid_xiranite",
+			"cryston_bottle_liquid_heavy_xiranite",
+			"cryston_bottle_liquid_xiranite",
+			"cuprium_bottle_liquid_heavy_xiranite",
+			"cuprium_bottle_liquid_xiranite",
 		]
 	);
 }
@@ -103,7 +98,7 @@ fn item_search_leaves_out_items_the_sprite_set_cannot_draw() {
 fn no_prompt_without_a_target_or_a_valid_rate() {
 	let catalog = Catalog::bundled().expect("bundled catalog parses");
 	let none = Form::new(None, "60", false, BTreeSet::new());
-	let zero = Form::new(Some(id("item_iron_nugget")), "0", false, BTreeSet::new());
+	let zero = Form::new(Some(id("ferrium")), "0", false, BTreeSet::new());
 	assert_eq!(prompt(&none, &catalog, SheetId(1), "A"), None);
 	assert_eq!(prompt(&zero, &catalog, SheetId(1), "A"), None);
 }

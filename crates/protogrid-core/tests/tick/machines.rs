@@ -8,10 +8,10 @@ use protogrid_core::sim::{Prime, Status};
 #[test]
 fn a_primed_machine_starts_from_the_item_it_holds() {
 	let mut rig = Rig::new();
-	let furnace = rig.place_at("furnance_1", (10, 6));
+	let furnace = rig.place_at("refining_unit", (10, 6));
 	rig.run(furnace, RECIPE);
-	rig.place_at("power_pole_2", (14, 6));
-	let sink = rig.place_at("loader_1", (9, 11));
+	rig.place_at("relay_tower", (14, 6));
+	let sink = rig.place_at("depot_loader", (9, 11));
 	rig.link((furnace, MACHINE_OUT), (sink, LOADER_IN));
 
 	let mut scenario = Scenario::default();
@@ -91,10 +91,10 @@ fn a_starved_machine_runs_at_half_speed() {
 #[test]
 fn a_machine_short_of_one_input_is_starved_for_only_that_item() {
 	let mut rig = Rig::new();
-	let source = rig.place_at("protogrid_spawner", (10, 2));
-	let furnace = rig.place_at("furnance_1", (10, 6));
+	let source = rig.place_at("spawner", (10, 2));
+	let furnace = rig.place_at("refining_unit", (10, 6));
 	rig.run(furnace, COPPER_RECIPE);
-	rig.place_at("power_pole_2", (14, 6));
+	rig.place_at("relay_tower", (14, 6));
 	rig.link((source, UNLOADER_OUT), (furnace, MACHINE_IN));
 	let ore = ItemId(COPPER_ORE.to_owned());
 	let water = ItemId(WATER.to_owned());

@@ -606,6 +606,7 @@ pub(crate) fn facilities_named(warning: &Warning) -> Vec<FacilityId> {
 		| Warning::OutsideEnvironment { facility, .. }
 		| Warning::EnvironmentUnfed { facility }
 		| Warning::MissingActivation { facility }
+		| Warning::DepotSectionOrphan { facility }
 		| Warning::FacilityOutsideAic { facility } => {
 			vec![*facility]
 		}

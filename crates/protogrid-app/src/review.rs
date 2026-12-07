@@ -141,6 +141,9 @@ fn describe(warning: &Warning, sheet: &Sheet, catalog: &Catalog) -> String {
 		),
 		Warning::ConduitOutsideAic { .. } => "A belt runs outside the AIC area".to_owned(),
 		Warning::FacilityOutsideAic { facility } => format!("{} is outside the AIC area", name(facility)),
+		Warning::DepotSectionOrphan { facility } => {
+			format!("{} has no chain back to a Depot Bus Port", name(facility))
+		}
 	}
 }
 

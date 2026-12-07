@@ -34,7 +34,7 @@ fn switching_sheets_shows_only_the_facilities_of_the_chosen_one() {
 	let second = ed.sheet();
 	let pump = Op::Place {
 		sheet: FIRST,
-		building: BuildingId("pump_1".to_owned()),
+		building: BuildingId("fluid_pump".to_owned()),
 		at: Tile::new(4, 4),
 		rotation: Rotation::Deg0,
 		recipe: None,

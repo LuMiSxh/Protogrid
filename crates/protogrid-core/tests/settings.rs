@@ -8,8 +8,8 @@ use protogrid_core::sim::Prime;
 use protogrid_core::{Document, Error, FacilityId, Op, Origin, Rotation, Session, Settings, SheetId, Tile};
 
 const SHEET: SheetId = SheetId(1);
-const SOLID: &str = "item_iron_powder";
-const LIQUID: &str = "item_liquid_copper";
+const SOLID: &str = "ferrium_powder";
+const LIQUID: &str = "cuprium_solution";
 
 fn session_with(building: &str) -> (Session, FacilityId) {
 	session_at(building, Tile::new(3, 3), 10)
@@ -57,7 +57,7 @@ fn settings_of(session: &Session, facility: FacilityId) -> Settings {
 
 #[test]
 fn a_control_port_takes_a_matching_item_and_a_legal_limit_and_undoes() {
-	let (mut session, port) = session_with("log_conditioner");
+	let (mut session, port) = session_with("item_control_port");
 
 	configure(&mut session, port, settings(Some(SOLID), Some(18))).expect("configures");
 	assert_eq!(settings_of(&session, port), settings(Some(SOLID), Some(18)));
@@ -77,14 +77,14 @@ fn the_limits_come_in_sixes_up_to_the_lane_maximum() {
 
 #[test]
 fn rejects_an_illegal_limit_with_the_rule_it_breaks() {
-	let (mut session, belt) = session_with("log_conditioner");
+	let (mut session, belt) = session_with("item_control_port");
 	for limit in [0, 7, 36] {
 		assert!(matches!(
 			configure(&mut session, belt, settings(None, Some(limit))),
 			Err(Error::IllegalLimit { limit: l, step: 6, max: 30, .. }) if l == limit
 		));
 	}
-	let (mut session, pipe) = session_with("log_pipe_conditioner");
+	let (mut session, pipe) = session_with("pipe_control_port");
 	configure(&mut session, pipe, settings(None, Some(60))).expect("60 is the pipe maximum");
 	assert!(matches!(
 		configure(&mut session, pipe, settings(None, Some(66))),
@@ -94,25 +94,25 @@ fn rejects_an_illegal_limit_with_the_rule_it_breaks() {
 
 #[test]
 fn a_disperser_takes_an_environment_but_a_plain_machine_does_not() {
-	let (mut session, disperser) = session_with("vaporizer_1");
+	let (mut session, disperser) = session_with("gas_dispersing_unit");
 	let environment = |gas: &str| Settings {
 		environment: Some(ItemId(gas.to_owned())),
 		..Settings::default()
 	};
-	configure(&mut session, disperser, environment("item_gas_acid")).expect("acid fits the area");
+	configure(&mut session, disperser, environment("acridgen")).expect("acid fits the area");
 	assert_eq!(
 		settings_of(&session, disperser).environment,
-		Some(ItemId("item_gas_acid".to_owned()))
+		Some(ItemId("acridgen".to_owned()))
 	);
 	assert!(matches!(
 		configure(&mut session, disperser, environment(LIQUID)),
 		Err(Error::NotAGas(_))
 	));
 
-	for building in ["furnance_1", "gas_reactor_1"] {
+	for building in ["refining_unit", "gas_reactor_globe"] {
 		let (mut session, facility) = session_with(building);
 		assert!(matches!(
-			configure(&mut session, facility, environment("item_gas_inert")),
+			configure(&mut session, facility, environment("inergen")),
 			Err(Error::EnvironmentNotForFacility { .. })
 		));
 	}
@@ -120,7 +120,7 @@ fn a_disperser_takes_an_environment_but_a_plain_machine_does_not() {
 
 #[test]
 fn rejects_an_item_that_does_not_travel_on_the_layer() {
-	let (mut session, belt) = session_with("log_conditioner");
+	let (mut session, belt) = session_with("item_control_port");
 	assert!(matches!(
 		configure(&mut session, belt, settings(Some(LIQUID), None)),
 		Err(Error::ItemNotForLayer {
@@ -128,7 +128,7 @@ fn rejects_an_item_that_does_not_travel_on_the_layer() {
 			..
 		})
 	));
-	let (mut session, pipe) = session_with("log_pipe_conditioner");
+	let (mut session, pipe) = session_with("pipe_control_port");
 	assert!(matches!(
 		configure(&mut session, pipe, settings(Some(SOLID), None)),
 		Err(Error::ItemNotForLayer {
@@ -145,7 +145,7 @@ fn rejects_an_item_that_does_not_travel_on_the_layer() {
 
 #[test]
 fn only_control_ports_are_configurable() {
-	let (mut session, splitter) = session_with("log_splitter");
+	let (mut session, splitter) = session_with("splitter");
 
 	assert!(matches!(
 		configure(&mut session, splitter, settings(Some(SOLID), None)),
@@ -156,7 +156,7 @@ fn only_control_ports_are_configurable() {
 
 #[test]
 fn a_copy_carries_the_settings() {
-	let (mut session, port) = session_with("log_conditioner");
+	let (mut session, port) = session_with("item_control_port");
 	configure(&mut session, port, settings(Some(SOLID), Some(12))).expect("configures");
 
 	let clip = session.copy(&[port]).expect("copies");
@@ -190,7 +190,7 @@ fn prime(item: &str, count: u32) -> Op {
 
 #[test]
 fn a_prime_holds_one_to_fifty_items() {
-	let (mut session, _) = session_with("log_conditioner");
+	let (mut session, _) = session_with("item_control_port");
 	for count in [0, 51] {
 		assert!(matches!(
 			session.call(Origin::User, prime(SOLID, count)),
@@ -207,7 +207,7 @@ fn a_prime_holds_one_to_fifty_items() {
 
 #[test]
 fn a_supply_may_be_zero_but_not_negative() {
-	let (mut session, _) = session_with("log_conditioner");
+	let (mut session, _) = session_with("item_control_port");
 	let supply = |rate| Op::SetSupply {
 		item: ItemId(SOLID.to_owned()),
 		rate: Some(rate),
@@ -223,7 +223,7 @@ fn a_supply_may_be_zero_but_not_negative() {
 
 #[test]
 fn a_source_rate_is_positive_and_up_to_the_lane() {
-	let (mut session, spawner) = session_with("protogrid_spawner");
+	let (mut session, spawner) = session_with("spawner");
 	configure(&mut session, spawner, settings(Some(SOLID), None)).expect("item");
 	let rate = |rate| Op::SetSourceRate {
 		facility: spawner,
@@ -244,7 +244,7 @@ fn a_source_rate_is_positive_and_up_to_the_lane() {
 
 #[test]
 fn a_forge_takes_no_more_formation_kinds_than_it_has_slots() {
-	let (mut session, forge) = session_at("magic_spawner_1", Tile::new(10, 20), 40);
+	let (mut session, forge) = session_at("forge_of_luminance", Tile::new(10, 20), 40);
 	let kinds = |kinds: &[FormationKind]| Settings {
 		formation: kinds.to_vec(),
 		..Settings::default()
@@ -269,7 +269,7 @@ fn validate_edited(session: &Session, edit: impl FnOnce(&mut serde_json::Value))
 
 #[test]
 fn a_saved_negative_supply_does_not_open() {
-	let (mut session, _) = session_with("log_conditioner");
+	let (mut session, _) = session_with("item_control_port");
 	let supply = Op::SetSupply {
 		item: ItemId(SOLID.to_owned()),
 		rate: Some(2.0),
@@ -286,7 +286,7 @@ fn a_saved_negative_supply_does_not_open() {
 
 #[test]
 fn a_saved_source_rate_of_zero_does_not_open() {
-	let (mut session, spawner) = session_with("protogrid_spawner");
+	let (mut session, spawner) = session_with("spawner");
 	configure(&mut session, spawner, settings(Some(SOLID), None)).expect("item");
 	let rate = Op::SetSourceRate {
 		facility: spawner,

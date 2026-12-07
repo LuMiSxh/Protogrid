@@ -6,12 +6,12 @@ use super::*;
 #[test]
 fn arming_from_the_palette_again_resets_the_rotation() {
 	let mut ed = editor();
-	command(&mut ed, Command::Arm(building("dismantler_1")));
+	command(&mut ed, Command::Arm(building("separating_unit")));
 	hover(&mut ed, 10, 10);
 	key(&mut ed, Key::Char('r'), NONE);
 	assert_eq!(ghost_rects(&ed), Some(vec![tile_rect(8, 7, 4, 6)]));
 
-	command(&mut ed, Command::Arm(building("dismantler_1")));
+	command(&mut ed, Command::Arm(building("separating_unit")));
 	assert_eq!(ghost_rects(&ed), Some(vec![tile_rect(7, 8, 6, 4)]));
 }
 
@@ -128,7 +128,7 @@ fn losing_focus_releases_the_held_space_key() {
 #[test]
 fn clicking_with_a_building_armed_places_it_centred_on_the_cursor_and_disarms() {
 	let mut ed = editor();
-	command(&mut ed, Command::Arm(building("furnance_nop_1")));
+	command(&mut ed, Command::Arm(building("refining_unit_solid")));
 	hover(&mut ed, 10, 10);
 	assert_eq!(
 		ed.ghost(),
@@ -147,7 +147,7 @@ fn clicking_with_a_building_armed_places_it_centred_on_the_cursor_and_disarms() 
 		last_op(&ed),
 		Some(Op::Place {
 			sheet: SHEET,
-			building: building("furnance_nop_1"),
+			building: building("refining_unit_solid"),
 			at: Tile::new(9, 9),
 			rotation: Rotation::Deg0,
 			recipe: None,
@@ -162,7 +162,7 @@ fn clicking_with_a_building_armed_places_it_centred_on_the_cursor_and_disarms() 
 #[test]
 fn r_turns_the_ghost_and_shift_keeps_it_armed() {
 	let mut ed = editor();
-	command(&mut ed, Command::Arm(building("dismantler_1")));
+	command(&mut ed, Command::Arm(building("separating_unit")));
 	hover(&mut ed, 10, 10);
 	assert_eq!(ghost_rects(&ed), Some(vec![tile_rect(7, 8, 6, 4)]));
 
@@ -174,7 +174,7 @@ fn r_turns_the_ghost_and_shift_keeps_it_armed() {
 		last_op(&ed),
 		Some(Op::Place {
 			sheet: SHEET,
-			building: building("dismantler_1"),
+			building: building("separating_unit"),
 			at: Tile::new(8, 7),
 			rotation: Rotation::Deg90,
 			recipe: None,
@@ -187,7 +187,7 @@ fn r_turns_the_ghost_and_shift_keeps_it_armed() {
 #[test]
 fn a_rejected_placement_shows_the_error_and_keeps_the_tool_armed() {
 	let mut ed = editor();
-	command(&mut ed, Command::Arm(building("furnance_nop_1")));
+	command(&mut ed, Command::Arm(building("refining_unit_solid")));
 	hover(&mut ed, 0, 0);
 	assert_eq!(ed.ghost().map(|g| g.valid), Some(false));
 
@@ -207,7 +207,7 @@ fn a_rejected_placement_shows_the_error_and_keeps_the_tool_armed() {
 #[test]
 fn the_placement_ghost_marks_the_ports_it_would_take() {
 	let mut ed = editor();
-	command(&mut ed, Command::Arm(building("furnance_nop_1")));
+	command(&mut ed, Command::Arm(building("refining_unit_solid")));
 	hover(&mut ed, 10, 10);
 	assert!(port_arrows(&ed).is_empty());
 	let tiles: Vec<_> = ed

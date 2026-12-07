@@ -76,7 +76,7 @@ fn populate(session: &mut Session, sheet: SheetId) -> BenchResult<()> {
 	let mut previous = None;
 	for i in 0..16 {
 		let x = 5 * i;
-		let tank = place(session, sheet, "liquid_storager_1", x, 0)?;
+		let tank = place(session, sheet, "fluid_tank", x, 0)?;
 		if let Some(before) = previous {
 			let ends = (port(before, 1), port(tank, 0));
 			connect(session, Layer::Pipe, ends, [(x - 2, 1), (x - 1, 1)])?;
@@ -87,9 +87,9 @@ fn populate(session: &mut Session, sheet: SheetId) -> BenchResult<()> {
 	for y in (5..=75).step_by(5) {
 		for (column, slot) in above.iter_mut().enumerate() {
 			let x = 3 * column as i32;
-			let unit = place(session, sheet, "furnance_nop_1", x, y)?;
+			let unit = place(session, sheet, "refining_unit_solid", x, y)?;
 			if let Some(upstream) = *slot {
-				place(session, sheet, "log_conditioner", x + 1, y - 2)?;
+				place(session, sheet, "item_control_port", x + 1, y - 2)?;
 				let ends = (port(upstream, 3), port(unit, 0));
 				connect(session, Layer::Belt, ends, [(x, y - 2), (x, y - 1)])?;
 			}
