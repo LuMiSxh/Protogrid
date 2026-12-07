@@ -181,7 +181,7 @@ pub fn view(s: &State) -> El {
 		col().key("palette-list"),
 		|list, (category, defs)| {
 			let group = defs.into_iter().fold(
-				col().child(
+				col().key(format!("palette-group-{}", title(category))).child(
 					row()
 						.h(HEADING_H)
 						.px(8.0)

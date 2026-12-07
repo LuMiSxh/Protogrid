@@ -172,6 +172,29 @@ impl Shell {
 	pub fn over_shell(&self) -> bool {
 		self.hover.any()
 	}
+
+	/// Whether `at` (window points) lies on a docked surface. A palette drag captures the pointer,
+	/// so Rune keeps the row hovered and the hover flags above still name the palette; this answers
+	/// from the dock geometry instead, for the release that decides where the building lands.
+	pub fn covers(&self, at: [f32; 2], viewport: [f32; 2]) -> bool {
+		let [x, y] = at;
+		if y < topbar::HEIGHT || (self.status && y > viewport[1] - STATUS_H) {
+			return true;
+		}
+		let (top, bottom) = (self::top(), viewport[1] - self::bottom());
+		if !(top..=bottom).contains(&y) {
+			return false;
+		}
+		if (MARGIN..MARGIN + RAIL_W).contains(&x) {
+			return true;
+		}
+		let palette_left = MARGIN + RAIL_W + MARGIN;
+		if self.palette && (palette_left..palette_left + PALETTE_W).contains(&x) {
+			return true;
+		}
+		let panel_left = viewport[0] - MARGIN - RIGHT_W;
+		self.panel && (panel_left..=viewport[0] - MARGIN).contains(&x)
+	}
 }
 
 /// The docked chrome, drawn over the canvas: the rail, the docks that are expanded, and the status

@@ -144,6 +144,14 @@ fn shift_f_arms_the_focus_tool_and_escape_stops_it() {
 }
 
 #[test]
+fn dropping_a_palette_row_back_on_the_palette_places_nothing() {
+	let mut rt = runtime();
+	let from = palette_row(&rt, "refining_unit_solid");
+	drag(&mut rt, PointerButton::Primary, from, (100.0, 300.0));
+	assert_eq!(facilities(&rt), 0);
+}
+
+#[test]
 fn place_from_the_palette_then_undo_and_redo() {
 	let mut rt = runtime();
 	place(&mut rt, "refining_unit_solid", 20, 20);

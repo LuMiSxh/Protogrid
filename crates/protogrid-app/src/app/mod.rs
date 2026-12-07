@@ -529,7 +529,11 @@ impl State {
 			Phase::Move => {
 				self.feed([Event::Move { at }], tx);
 			}
-			Phase::Up if !d.cancelled() && self.editor.armed() && self.over_canvas() => {
+			Phase::Up
+				if !d.cancelled()
+					&& self.editor.armed()
+					&& !self.shell.covers(at, self.editor.viewport()) =>
+			{
 				self.feed(
 					[
 						Event::Move { at },
@@ -830,7 +834,7 @@ pub(crate) fn key_of(ev: &KeyEvent) -> Option<(Key, Mods)> {
 
 /// The app the desktop binary and the browser entrypoint both run.
 pub fn application() -> rune::App<State> {
-	let app = rune::App::new(rune::AppSpec {
+	rune::App::new(rune::AppSpec {
 		on_key: Some(global_key),
 		setup: Some(setup),
 		poll: Some(poll),
@@ -843,13 +847,7 @@ pub fn application() -> rune::App<State> {
 		)
 	})
 	.on_close_request(close_request)
-	.on_quit_request(quit_request);
-	// Rune's web WebGPU frame pass rejects Metal's BGRA8 canvas against its RGBA8 pipeline in this
-	// rev, which draws a black page; the 2D CPU canvas renders the editor correctly until the
-	// upstream fix lands.
-	#[cfg(target_arch = "wasm32")]
-	let app = app.cpu_first(rune::CpuFirst::Only);
-	app
+	.on_quit_request(quit_request)
 }
 
 pub fn view(s: &State, _: &mut Cx<State>) -> El {
