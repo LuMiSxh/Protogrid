@@ -33,7 +33,7 @@
 | Need                                                         | File                                                          |
 | ------------------------------------------------------------ | ------------------------------------------------------------- |
 | Game rules (bridges, splitters, underground, power, filters) | `../aefo/docs/game-rules.md`                                  |
-| Rune views and headless tooling                              | `~/.cargo/git/checkouts/rune-*/46ec775/crates/rune/README.md` |
+| Rune views and headless tooling                              | `~/.cargo/git/checkouts/rune-*/*/crates/rune/README.md` |
 
 ## Conventions
 
