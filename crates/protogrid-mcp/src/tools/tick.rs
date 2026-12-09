@@ -30,13 +30,13 @@ struct Snapshot {
 /// The tick simulation, empty until `tick_reset`.
 pub(super) type TickSlot = Arc<Mutex<Option<TickRun>>>;
 
-/// Most ticks one `tick_run` call plays: one day of game time at 50 ticks a second.
-pub(super) const MAX_RUN_TICKS: u64 = 4_320_000;
+/// Most ticks one `tick_run` call plays: seven days of game time at 50 ticks a second.
+pub(super) const MAX_RUN_TICKS: u64 = 30_240_000;
 
 /// Keeps a drawn seed within the integers a JSON number carries exactly.
 const RANDOM_SEED_MASK: u64 = (1 << 53) - 1;
 
-/// Ticks played between two looks at the session: about 0.2 s on a 230-facility blueprint in a release
+/// Ticks played between two looks at the session: about 0.1 s on a 230-facility blueprint in a release
 /// build. A blueprint edit made during a long run reaches the simulation at the next chunk, and
 /// `tick_state` can answer between chunks.
 const RUN_CHUNK_TICKS: u64 = 25_000;

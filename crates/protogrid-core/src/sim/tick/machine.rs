@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 //! A machine with input buffers, a craft timer and an output buffer.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::VecDeque;
 
 use super::formation::Roll;
 use super::track::{HandOut, Track, hand_out};
@@ -10,14 +10,25 @@ use crate::catalog::{ItemId, Layer, RecipeDef};
 use crate::sim::Status;
 use crate::sim::graph::{Lane, Node};
 
+/// One product a machine can hold: its item, the belt or pipe that carries it, how many the queue
+/// holds, and how many one craft adds.
+#[derive(Debug)]
+struct Held {
+	item: ItemId,
+	layer: Layer,
+	count: u32,
+	per_craft: u32,
+}
+
 #[derive(Debug)]
 pub(super) struct Machine {
 	recipe: RecipeDef,
-	layers: BTreeMap<ItemId, Layer>,
-	/// The aggregated product counts a craft adds when its chance byproduct does not replace them.
-	makes: Vec<(ItemId, u32)>,
-	pub inputs: BTreeMap<ItemId, u32>,
-	pub outputs: VecDeque<ItemId>,
+	/// The products this recipe can hold, indexed by the output queue.
+	held: Vec<Held>,
+	/// Held inputs, parallel to `recipe.inputs`.
+	inputs: Vec<u32>,
+	/// The held-product indices waiting to leave, oldest first.
+	pub outputs: VecDeque<usize>,
 	duration: u32,
 	/// Ticks the running craft has taken.
 	crafting: Option<u32>,
@@ -36,18 +47,42 @@ impl Machine {
 		let duration = (recipe.duration_seconds * f64::from(TICKS_PER_SECOND))
 			.round()
 			.max(1.0) as u32;
-		let mut makes: BTreeMap<ItemId, u32> = BTreeMap::new();
-		for stack in &recipe.outputs {
-			*makes.entry(stack.item.clone()).or_default() += stack.count;
-		}
-		Self {
-			layers: outputs
+		let layer_of = |item: &ItemId| {
+			outputs
 				.iter()
-				.map(|lane| (lane.item.clone(), lane.layer))
-				.collect(),
-			makes: makes.into_iter().collect(),
+				.find(|lane| lane.item == *item)
+				.map_or(Layer::Belt, |lane| lane.layer)
+		};
+		let mut held: Vec<Held> = Vec::new();
+		for stack in &recipe.outputs {
+			if let Some(held) = held.iter_mut().find(|held| held.item == stack.item) {
+				held.per_craft += stack.count;
+			} else {
+				held.push(Held {
+					item: stack.item.clone(),
+					layer: layer_of(&stack.item),
+					count: 0,
+					per_craft: stack.count,
+				});
+			}
+		}
+		if let Some(extra) = &recipe.byproduct {
+			if let Some(held) = held.iter_mut().find(|held| held.item == extra.item) {
+				held.per_craft = held.per_craft.max(extra.count);
+			} else {
+				held.push(Held {
+					item: extra.item.clone(),
+					layer: layer_of(&extra.item),
+					count: 0,
+					per_craft: extra.count,
+				});
+			}
+		}
+		let input_slots = recipe.inputs.len();
+		Self {
 			recipe,
-			inputs: BTreeMap::new(),
+			held,
+			inputs: vec![0; input_slots],
 			outputs: VecDeque::new(),
 			duration,
 			crafting: None,
@@ -62,12 +97,29 @@ impl Machine {
 		&self.recipe.id
 	}
 
+	/// The held input counts, paired with the recipe's input items.
+	pub(super) fn inputs(&self) -> impl Iterator<Item = (&ItemId, u32)> {
+		self.recipe
+			.inputs
+			.iter()
+			.map(|stack| &stack.item)
+			.zip(self.inputs.iter().copied())
+	}
+
+	/// The queued products, one entry per item.
+	pub(super) fn outputs(&self) -> impl Iterator<Item = (&ItemId, u32)> {
+		self.outputs.iter().map(|&index| (&self.held[index].item, 1))
+	}
+
 	/// Puts `count` of `item` into the input buffer when the recipe takes it, as a primed start.
 	pub(super) fn prime(&mut self, item: &ItemId, count: u32) {
-		if self.recipe.inputs.iter().any(|stack| stack.item == *item) {
-			let held = self.inputs.entry(item.clone()).or_default();
-			*held = (*held).max(count.min(STACK_SIZE));
+		if let Some(index) = self.index_of(item) {
+			self.inputs[index] = self.inputs[index].max(count.min(STACK_SIZE));
 		}
+	}
+
+	fn index_of(&self, item: &ItemId) -> Option<usize> {
+		self.recipe.inputs.iter().position(|stack| stack.item == *item)
 	}
 
 	/// How far the running craft is, `0..=1`.
@@ -79,28 +131,31 @@ impl Machine {
 	/// Takes over `old`'s buffers, clamped to the stacks of this recipe, and its craft in progress when
 	/// the recipe is the same; a changed recipe starts its craft over.
 	pub(super) fn inherit(&mut self, old: &Machine) {
-		self.inputs = old
+		self.inputs = self
+			.recipe
 			.inputs
 			.iter()
-			.filter(|(item, _)| self.recipe.inputs.iter().any(|stack| stack.item == **item))
-			.map(|(item, &count)| (item.clone(), count.min(STACK_SIZE)))
+			.map(|stack| {
+				old.index_of(&stack.item)
+					.map_or(0, |index| old.inputs[index].min(STACK_SIZE))
+			})
 			.collect();
-		let keeps = |item: &ItemId| {
-			self.recipe.outputs.iter().any(|stack| stack.item == *item)
-				|| self
-					.recipe
-					.byproduct
-					.as_ref()
-					.is_some_and(|extra| extra.item == *item)
-		};
-		let mut seen: BTreeMap<ItemId, u32> = BTreeMap::new();
+		for held in &mut self.held {
+			held.count = 0;
+		}
 		self.outputs = old
 			.outputs
 			.iter()
-			.filter_map(|item| {
-				let count = seen.entry(item.clone()).or_default();
-				*count += 1;
-				(keeps(item) && *count <= STACK_SIZE).then(|| item.clone())
+			.filter_map(|&old_index| {
+				let item = &old.held[old_index].item;
+				let index = self.held.iter().position(|held| held.item == *item)?;
+				let held = &mut self.held[index];
+				if held.count < STACK_SIZE {
+					held.count += 1;
+					Some(index)
+				} else {
+					None
+				}
 			})
 			.collect();
 		if self.recipe.id == old.recipe.id {
@@ -139,11 +194,7 @@ impl Machine {
 	}
 
 	fn held_in(&self, item: &ItemId) -> u32 {
-		self.inputs.get(item).copied().unwrap_or(0)
-	}
-
-	fn held_out(&self, item: &ItemId) -> u32 {
-		self.outputs.iter().filter(|held| *held == item).count() as u32
+		self.index_of(item).map_or(0, |index| self.inputs[index])
 	}
 
 	/// Whether every input item is there for a craft.
@@ -151,7 +202,8 @@ impl Machine {
 		self.recipe
 			.inputs
 			.iter()
-			.all(|stack| self.held_in(&stack.item) >= stack.count)
+			.zip(&self.inputs)
+			.all(|(stack, held)| *held >= stack.count)
 	}
 
 	/// Whether a full stack of an input waits while the machine could still start a craft.
@@ -161,28 +213,23 @@ impl Machine {
 				.recipe
 				.inputs
 				.iter()
-				.any(|stack| self.held_in(&stack.item) >= STACK_SIZE)
+				.zip(&self.inputs)
+				.any(|(_, held)| *held >= STACK_SIZE)
 	}
 
 	/// Whether either outcome of the next craft still fits its stacks. The byproduct replaces the
 	/// outputs, but the roll only comes when the craft ends, so both are checked at their full counts
 	/// and a machine blocks as soon as either one could overflow.
 	fn room(&self) -> bool {
-		let fits = |item: &ItemId, count: u32| self.held_out(item) + count <= STACK_SIZE;
-		self.makes.iter().all(|(item, count)| fits(item, *count))
-			&& self
-				.recipe
-				.byproduct
-				.as_ref()
-				.is_none_or(|extra| fits(&extra.item, extra.count))
+		self.held
+			.iter()
+			.all(|held| held.count + held.per_craft <= STACK_SIZE)
 	}
 
 	/// Whether an item of the recipe's inputs has room for one more on its stack.
 	pub(super) fn wants(&self, item: &ItemId) -> bool {
-		self.recipe
-			.inputs
-			.iter()
-			.any(|stack| stack.item == *item && self.held_in(item) < STACK_SIZE)
+		self.index_of(item)
+			.is_some_and(|index| self.inputs[index] < STACK_SIZE)
 	}
 
 	/// Takes what it can, advances its craft and hands its products out.
@@ -195,19 +242,36 @@ impl Machine {
 		environment_ready: bool,
 	) {
 		self.environment_ready = environment_ready;
-		self.take_in(node, tracks);
+		let took = self.take_in(node, tracks);
+		if !took
+			&& self.crafting.is_none()
+			&& self.inputs.iter().all(|held| *held == 0)
+			&& self.outputs.is_empty()
+			&& !self.recipe.inputs.is_empty()
+		{
+			self.shortage = self.shortage.saturating_add(1);
+			return;
+		}
 		self.craft(tally);
 		self.give_out(node, tracks, next);
 	}
 
-	fn take_in(&mut self, node: &Node, tracks: &mut [Track]) {
+	fn take_in(&mut self, node: &Node, tracks: &mut [Track]) -> bool {
+		let mut took = false;
 		for &(_, wire) in node.ins() {
-			if tracks[wire].head().is_some_and(|item| self.wants(item))
-				&& let Some(item) = tracks[wire].pop_head()
-			{
-				*self.inputs.entry(item).or_default() += 1;
+			let Some(item) = tracks[wire].head().cloned() else {
+				continue;
+			};
+			let Some(index) = self.index_of(&item) else {
+				continue;
+			};
+			if self.inputs[index] < STACK_SIZE {
+				tracks[wire].pop_head();
+				self.inputs[index] += 1;
+				took = true;
 			}
 		}
+		took
 	}
 
 	fn craft(&mut self, tally: &mut Tally) {
@@ -218,18 +282,11 @@ impl Machine {
 				self.finish(tally);
 			}
 		}
-		if self.crafting.is_none() && self.environment_ready && self.can_start() {
+		let fed = self.fed();
+		if self.crafting.is_none() && self.environment_ready && fed && self.room() {
 			self.start(tally);
 		}
-		self.track_shortage();
-	}
-
-	/// Counts the ticks spent waiting for an input while no craft runs; starting a craft or holding
-	/// every input clears it, so only a feed that stays short reaches [`STARVE_AFTER_TICKS`]. A missing
-	/// environment does not pause the count: the input is just as short, and its status only takes
-	/// precedence while the gas is off.
-	fn track_shortage(&mut self) {
-		let waiting = self.crafting.is_none() && !self.fed();
+		let waiting = self.crafting.is_none() && !fed;
 		self.shortage = if waiting {
 			self.shortage.saturating_add(1)
 		} else {
@@ -242,11 +299,9 @@ impl Machine {
 	}
 
 	fn start(&mut self, tally: &mut Tally) {
-		for stack in &self.recipe.inputs {
-			if let Some(held) = self.inputs.get_mut(&stack.item) {
-				*held -= stack.count;
-			}
-			*tally.consumed.entry(stack.item.clone()).or_default() += u64::from(stack.count);
+		for (stack, held) in self.recipe.inputs.iter().zip(&mut self.inputs) {
+			*held -= stack.count;
+			tally.consume(&stack.item, u64::from(stack.count));
 		}
 		self.crafting = Some(0);
 	}
@@ -259,18 +314,33 @@ impl Machine {
 			.byproduct
 			.as_ref()
 			.filter(|extra| self.roll.percent(extra.chance_percent));
-		let made: Vec<(ItemId, u32)> = match replaced {
-			Some(extra) => vec![(extra.item.clone(), extra.count)],
+		let made: Vec<(usize, u32)> = match replaced {
+			Some(extra) => vec![(
+				self.held
+					.iter()
+					.position(|held| held.item == extra.item)
+					.expect("the byproduct is a held product"),
+				extra.count,
+			)],
 			None => self
 				.recipe
 				.outputs
 				.iter()
-				.map(|stack| (stack.item.clone(), stack.count))
+				.map(|stack| {
+					(
+						self.held
+							.iter()
+							.position(|held| held.item == stack.item)
+							.expect("a recipe output is a held product"),
+						stack.count,
+					)
+				})
 				.collect(),
 		};
-		for (item, count) in made {
-			*tally.produced.entry(item.clone()).or_default() += u64::from(count);
-			self.outputs.extend(std::iter::repeat_n(item, count as usize));
+		for (index, count) in made {
+			self.held[index].count += count;
+			tally.produce(&self.held[index].item, u64::from(count));
+			self.outputs.extend(std::iter::repeat_n(index, count as usize));
 		}
 	}
 
@@ -278,10 +348,13 @@ impl Machine {
 	/// leave on their own belts in the same tick.
 	fn give_out(&mut self, node: &Node, tracks: &mut [Track], next: &mut HandOut) {
 		let mut index = 0;
-		while let Some(item) = self.outputs.get(index) {
-			let layer = self.layers.get(item).copied().unwrap_or(Layer::Belt);
-			if hand_out(tracks, node.outs_on(layer), next, layer, item) {
+		while index < self.outputs.len() {
+			let held_index = self.outputs[index];
+			let held = &self.held[held_index];
+			let handed = hand_out(tracks, node.outs_on(held.layer), next, held.layer, &held.item);
+			if handed {
 				self.outputs.remove(index);
+				self.held[held_index].count -= 1;
 			} else {
 				index += 1;
 			}

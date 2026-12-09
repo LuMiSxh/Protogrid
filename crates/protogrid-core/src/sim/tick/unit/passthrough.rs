@@ -58,7 +58,7 @@ impl PassthroughState {
 		while let Some((item, layer)) = self.pending.get(index).cloned() {
 			if hand_out(tracks, node.outs_on(layer), next, layer, &item) {
 				self.pending.remove(index);
-				tally.passed += 1;
+				tally.pass(1);
 			} else {
 				index += 1;
 			}

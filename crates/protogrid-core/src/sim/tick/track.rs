@@ -62,6 +62,9 @@ impl Track {
 
 	/// Moves every item on by one tick, each stopping a spacing behind the one ahead.
 	pub(super) fn advance(&mut self) {
+		if self.items.is_empty() {
+			return;
+		}
 		let mut limit = self.length;
 		for carried in &mut self.items {
 			carried.at = (carried.at + self.speed).min(limit);
@@ -219,6 +222,15 @@ pub(super) fn hand_out(
 	item: &ItemId,
 ) -> bool {
 	let next = next.of(layer);
+	if outs.len() == 1 {
+		let wire = outs[0];
+		if tracks[wire].accepts(item) {
+			tracks[wire].push(item.clone());
+			*next = 0;
+			return true;
+		}
+		return false;
+	}
 	for step in 0..outs.len() {
 		let slot = (*next + step) % outs.len();
 		if tracks[outs[slot]].accepts(item) {

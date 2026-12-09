@@ -71,7 +71,7 @@ pub(super) fn consume_gas(
 		tracks[wire].pop_head();
 		state.received.push_back(now);
 		state.gas = Some(item.clone());
-		*tally.consumed.entry(item).or_default() += 1;
+		tally.consume(&item, 1);
 	}
 	state.refresh(spec, now);
 }

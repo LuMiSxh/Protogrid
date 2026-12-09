@@ -121,6 +121,11 @@ impl FormationSim {
 		self.last_pulse = now;
 	}
 
+	/// Whether the next pulse is due at `now`, so a caller can skip gathering what no pulse needs.
+	pub(super) fn due(&self, now: u64) -> bool {
+		now.saturating_sub(self.last_pulse) >= self.period
+	}
+
 	/// Pulses once when `now` reaches the next lattice point and a slot's forge runs: the running
 	/// slots stack to the area's kind and level, and every convertible inside rolls the kind's
 	/// share for itself. Returns the running forge that carries the tally and the `(from, to)`

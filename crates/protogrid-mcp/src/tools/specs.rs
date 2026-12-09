@@ -222,12 +222,12 @@ impl AgentTools {
 			},
 			ToolSpec {
 				name: "tick_run",
-				description: "Plays the tick simulation and returns the state, see tick_state. Give `ticks` (1 to 4320000; 50 make one second) or `seconds` (up to 86400, one game day), not both. Needs tick_reset first; after that, edits to the blueprint apply to the running simulation from the next tick and keep its tick count. Measure a rate by differencing the counters of two states, or run a long while and divide. `facilities` limits the facility map to those ids and `summary_only` drops the conduit list and each facility's buffers, which keeps a long run's answer small. `sheet` limits the answer to that sheet's facilities, conduits, depot and Rebuilding Depot; the whole blueprint is still simulated.",
+				description: "Plays the tick simulation and returns the state, see tick_state. Give `ticks` (1 to 30240000; 50 make one second) or `seconds` (up to 604800, seven game days), not both. Needs tick_reset first; after that, edits to the blueprint apply to the running simulation from the next tick and keep its tick count. Measure a rate by differencing the counters of two states, or run a long while and divide. `facilities` limits the facility map to those ids and `summary_only` drops the conduit list and each facility's buffers, which keeps a long run's answer small. `sheet` limits the answer to that sheet's facilities, conduits, depot and Rebuilding Depot; the whole blueprint is still simulated.",
 				input_schema: json!({
 					"type": "object",
 					"properties": {
 						"ticks": { "type": "integer", "minimum": 1, "maximum": MAX_RUN_TICKS },
-						"seconds": { "type": "number", "exclusiveMinimum": 0, "maximum": 86400 },
+						"seconds": { "type": "number", "exclusiveMinimum": 0, "maximum": 604800 },
 						"facilities": { "type": "array", "items": { "type": "integer", "minimum": 0 } },
 						"sheet": { "type": "integer", "minimum": 0 },
 						"summary_only": { "type": "boolean" },

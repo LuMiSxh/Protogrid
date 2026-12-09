@@ -87,6 +87,6 @@ impl ActivationState {
 		self.pace.spend();
 		self.received.push_back(now);
 		self.last = Some(item.clone());
-		*tally.consumed.entry(item).or_default() += 1;
+		tally.consume(&item, 1);
 	}
 }

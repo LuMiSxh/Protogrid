@@ -96,23 +96,76 @@ pub const STARVE_AFTER_TICKS: u32 = 42;
 /// The window over which a Gas Dispersing Unit's accepted gas is counted: one minute.
 pub const ENVIRONMENT_WINDOW_TICKS: u64 = 60 * TICKS_PER_SECOND as u64;
 
+/// Adds `count` to `item`'s entry, cloning the id only when the key is new.
+fn add_count(map: &mut BTreeMap<ItemId, u64>, item: &ItemId, count: u64) {
+	if let Some(slot) = map.get_mut(item) {
+		*slot += count;
+	} else {
+		map.insert(item.clone(), count);
+	}
+}
+
+/// Adds `count` to `item`'s entry in a small facility tally.
+fn add_tally(map: &mut Vec<(ItemId, u64)>, item: &ItemId, count: u64) {
+	if let Some((_, slot)) = map.iter_mut().find(|(id, _)| id == item) {
+		*slot += count;
+	} else {
+		map.push((item.clone(), count));
+	}
+}
+
+/// Adds `amount` to `item`'s entry, cloning the id only when the key is new.
+fn add_amount(map: &mut BTreeMap<ItemId, f64>, item: &ItemId, amount: f64) {
+	if let Some(slot) = map.get_mut(item) {
+		*slot += amount;
+	} else {
+		map.insert(item.clone(), amount);
+	}
+}
+
 /// Items made and taken so far, per item.
 #[derive(Debug, Clone, Default)]
 struct Tally {
-	produced: BTreeMap<ItemId, u64>,
-	consumed: BTreeMap<ItemId, u64>,
+	produced: Vec<(ItemId, u64)>,
+	consumed: Vec<(ItemId, u64)>,
 	/// Items a storage facility took in; moving into storage is not consumption.
-	stored: BTreeMap<ItemId, u64>,
+	stored: Vec<(ItemId, u64)>,
 	/// Items a storage facility gave back to the factory or the depot; releasing storage is not
 	/// production.
-	released: BTreeMap<ItemId, u64>,
+	released: Vec<(ItemId, u64)>,
 	passed: u64,
+	/// Every move counted, so a step can tell whether anything happened without summing the maps.
+	moves: u64,
 }
 
 impl Tally {
+	fn produce(&mut self, item: &ItemId, count: u64) {
+		add_tally(&mut self.produced, item, count);
+		self.moves += count;
+	}
+
+	fn consume(&mut self, item: &ItemId, count: u64) {
+		add_tally(&mut self.consumed, item, count);
+		self.moves += count;
+	}
+
+	fn store(&mut self, item: &ItemId, count: u64) {
+		add_tally(&mut self.stored, item, count);
+		self.moves += count;
+	}
+
+	fn release(&mut self, item: &ItemId, count: u64) {
+		add_tally(&mut self.released, item, count);
+		self.moves += count;
+	}
+
+	fn pass(&mut self, count: u64) {
+		self.passed += count;
+		self.moves += count;
+	}
+
 	fn moved(&self) -> u64 {
-		let sum = |items: &BTreeMap<ItemId, u64>| items.values().sum::<u64>();
-		sum(&self.produced) + sum(&self.consumed) + sum(&self.stored) + sum(&self.released) + self.passed
+		self.moves
 	}
 }
 
@@ -228,14 +281,14 @@ impl DepotPool {
 	fn supply(&mut self, rates: &BTreeMap<ItemId, f64>) {
 		for (item, rate) in rates {
 			let added = pace::per_tick(*rate);
-			*self.stock.entry(item.clone()).or_default() += added;
-			*self.supplied.entry(item.clone()).or_default() += added;
+			add_amount(&mut self.stock, item, added);
+			add_amount(&mut self.supplied, item, added);
 		}
 	}
 
 	fn deposit(&mut self, item: &ItemId, count: u64) {
-		*self.stock.entry(item.clone()).or_default() += count as f64;
-		*self.deposited.entry(item.clone()).or_default() += count;
+		add_amount(&mut self.stock, item, count as f64);
+		add_count(&mut self.deposited, item, count);
 	}
 
 	fn available(&self, item: &ItemId) -> bool {
@@ -251,7 +304,7 @@ impl DepotPool {
 			return false;
 		}
 		*stock = (*stock - 1.0).max(0.0);
-		*self.withdrawn.entry(item.clone()).or_default() += 1;
+		add_count(&mut self.withdrawn, item, 1);
 		true
 	}
 
@@ -349,6 +402,8 @@ pub struct TickSim {
 	pulses: BTreeMap<Tile, u64>,
 	/// For each facility, the providers that cover it completely, by gas.
 	environments: EnvironmentCover,
+	/// The node indices of the environment providers, so a tick only visits those.
+	providers: Vec<usize>,
 	/// Each sheet's pool, keyed by sheet; the pools outlive every blueprint edit.
 	depots: BTreeMap<SheetId, DepotPool>,
 	/// Each sheet's shared Rebuilding Depot, keyed by sheet; the pools outlive every blueprint edit.
@@ -399,6 +454,7 @@ impl TickSim {
 			}
 		}
 		let rebuilding = rebuilding_pools(&graph);
+		let providers = provider_indices(&graph);
 		Self {
 			graph,
 			tracks,
@@ -406,6 +462,7 @@ impl TickSim {
 			formations,
 			pulses: BTreeMap::new(),
 			environments: environment_map(blueprint, catalog),
+			providers,
 			depots: pool_sheets(blueprint),
 			rebuilding,
 			depot_sheets: depot_sheets(blueprint),
@@ -438,38 +495,38 @@ impl TickSim {
 			pool.supply(self.tick);
 		}
 		self.pulse_formations();
-		let active: BTreeMap<FacilityId, ItemId> = if self.environments.is_empty() {
+		let active: BTreeMap<FacilityId, ItemId> = if self.providers.is_empty() {
 			BTreeMap::new()
 		} else {
 			let now = self.tick;
-			self.graph
-				.nodes
-				.iter()
-				.zip(self.units.iter_mut())
-				.filter_map(|(node, unit)| Some((node.id, unit.environment(now)?.clone())))
-				.collect()
+			let mut active = BTreeMap::new();
+			for &index in &self.providers {
+				if let Some(gas) = self.units[index].environment(now) {
+					active.insert(self.graph.nodes[index].id, gas.clone());
+				}
+			}
+			active
 		};
+		let mut ready = Vec::new();
 		for (node, unit) in self.graph.nodes.iter().zip(&mut self.units) {
-			let ready: Vec<bool> = match &node.role {
+			ready.clear();
+			match &node.role {
 				Role::Machine { machines, .. } if machines.iter().any(|spec| spec.environment.is_some()) => {
-					machines
-						.iter()
-						.map(|spec| {
-							spec.environment.as_ref().is_none_or(|gas| {
-								active.iter().any(|(&provider, active_gas)| {
-									active_gas == gas
-										&& self
-											.environments
-											.get(&node.id)
-											.and_then(|by_gas| by_gas.get(gas))
-											.is_some_and(|providers| providers.contains(&provider))
-								})
+					ready.extend(machines.iter().map(|spec| {
+						spec.environment.as_ref().is_none_or(|gas| {
+							active.iter().any(|(&provider, active_gas)| {
+								active_gas == gas
+									&& self
+										.environments
+										.get(&node.id)
+										.and_then(|by_gas| by_gas.get(gas))
+										.is_some_and(|providers| providers.contains(&provider))
 							})
 						})
-						.collect()
+					}));
 				}
-				_ => Vec::new(),
-			};
+				_ => {}
+			}
 			unit.step(
 				node,
 				&mut self.tracks,
@@ -488,7 +545,13 @@ impl TickSim {
 	/// Pulses every array area whose forges run, on the wall-clock lattice, books the swaps on the
 	/// first running forge, and notes the tick of every area that converted.
 	fn pulse_formations(&mut self) {
+		if self.formations.is_empty() {
+			return;
+		}
 		let now = self.tick;
+		if !self.formations.iter().any(|formation| formation.due(now)) {
+			return;
+		}
 		let readiness: Vec<bool> = self.units.iter().map(|unit| unit.activation_ready(now)).collect();
 		let mut pulsed: Vec<(Tile, u64)> = Vec::new();
 		for formation in &mut self.formations {
@@ -496,12 +559,8 @@ impl TickSim {
 				continue;
 			};
 			for (base, converted) in &swaps {
-				*self.units[forge].tally.consumed.entry(base.clone()).or_default() += 1;
-				*self.units[forge]
-					.tally
-					.produced
-					.entry(converted.clone())
-					.or_default() += 1;
+				self.units[forge].tally.consume(base, 1);
+				self.units[forge].tally.produce(converted, 1);
 			}
 			if !swaps.is_empty() {
 				pulsed.push((formation.area, now));
@@ -550,11 +609,13 @@ impl TickSim {
 		self.pulses.clear();
 
 		let rebuilding = rebuilding_pools(&graph);
+		let providers = provider_indices(&graph);
 		self.graph = graph;
 		self.tracks = tracks;
 		self.units = units;
 		self.formations = formations;
 		self.environments = environment_map(blueprint, catalog);
+		self.providers = providers;
 		// A surviving sheet keeps its stock; a new sheet starts empty and a removed one drops out.
 		let mut old = std::mem::take(&mut self.depots);
 		self.depots = blueprint
@@ -663,6 +724,16 @@ fn rebuilding_pools(graph: &Graph) -> BTreeMap<SheetId, RebuildingPool> {
 	pools
 }
 
+/// The node indices of the environment providers, so a tick visits only those units.
+fn provider_indices(graph: &Graph) -> Vec<usize> {
+	graph
+		.nodes
+		.iter()
+		.enumerate()
+		.filter_map(|(index, node)| matches!(node.role, Role::Environment(_)).then_some(index))
+		.collect()
+}
+
 /// The sheets whose depot flag lets external supply reach their pool.
 fn depot_sheets(blueprint: &Blueprint) -> BTreeSet<SheetId> {
 	blueprint
@@ -702,11 +773,13 @@ fn facility_tick(unit: &Unit, now: u64) -> FacilityTick {
 			let mut inputs: BTreeMap<ItemId, u32> = BTreeMap::new();
 			let mut outputs: BTreeMap<ItemId, u32> = BTreeMap::new();
 			for machine in machines {
-				for (item, &count) in &machine.inputs {
-					*inputs.entry(item.clone()).or_default() += count;
+				for (item, count) in machine.inputs() {
+					if count > 0 {
+						*inputs.entry(item.clone()).or_default() += count;
+					}
 				}
-				for item in &machine.outputs {
-					*outputs.entry(item.clone()).or_default() += 1;
+				for (item, count) in machine.outputs() {
+					*outputs.entry(item.clone()).or_default() += count;
 				}
 			}
 			(progress, inputs, outputs)
@@ -717,10 +790,10 @@ fn facility_tick(unit: &Unit, now: u64) -> FacilityTick {
 		progress,
 		inputs,
 		outputs,
-		produced: unit.tally.produced.clone(),
-		consumed: unit.tally.consumed.clone(),
-		stored: unit.tally.stored.clone(),
-		released: unit.tally.released.clone(),
+		produced: unit.tally.produced.iter().cloned().collect(),
+		consumed: unit.tally.consumed.iter().cloned().collect(),
+		stored: unit.tally.stored.iter().cloned().collect(),
+		released: unit.tally.released.iter().cloned().collect(),
 		passed: unit.tally.passed,
 		storage: unit.storage(),
 	}

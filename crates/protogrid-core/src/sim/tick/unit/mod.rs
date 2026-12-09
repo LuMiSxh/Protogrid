@@ -308,6 +308,9 @@ impl Unit {
 		now: u64,
 		environment_ready: &[bool],
 	) {
+		if matches!(self.kind, Kind::Inert(_)) {
+			return;
+		}
 		let before = self.tally.moved();
 		match &mut self.kind {
 			Kind::Inert(_) => {}
@@ -354,7 +357,7 @@ impl Unit {
 					if tracks[into].accepts(&item) {
 						tracks[into].push(item);
 						tracks[wire].pop_head();
-						self.tally.passed += 1;
+						self.tally.pass(1);
 					}
 				}
 			}
@@ -362,15 +365,28 @@ impl Unit {
 				if let Some(gate) = gate {
 					gate.tick();
 				}
-				let passed = pass_on(
-					node,
-					tracks,
-					only.as_ref(),
-					gate.as_mut(),
-					&mut self.next_in,
-					&mut self.next_out,
-				);
-				self.tally.passed += passed;
+				if gate.is_none() && node.ins().len() == 1 && node.outs().len() == 1 {
+					let in_wire = node.ins()[0].1;
+					let out_wire = node.outs()[0].1;
+					if let Some(item) = tracks[in_wire].head().cloned()
+						&& only.as_ref().is_none_or(|only| *only == item)
+						&& tracks[out_wire].accepts(&item)
+					{
+						tracks[in_wire].pop_head();
+						tracks[out_wire].push(item);
+						self.tally.pass(1);
+					}
+				} else {
+					let passed = pass_on(
+						node,
+						tracks,
+						only.as_ref(),
+						gate.as_mut(),
+						&mut self.next_in,
+						&mut self.next_out,
+					);
+					self.tally.pass(passed);
+				}
 			}
 			Kind::Depot {
 				sheet,
@@ -432,7 +448,7 @@ fn emit(
 		}
 		if hand_out(tracks, node.outs_on(*layer), next, *layer, item) {
 			pace.spend();
-			*tally.produced.entry(item.clone()).or_default() += 1;
+			tally.produce(item, 1);
 		} else {
 			stalled = true;
 		}
@@ -475,7 +491,7 @@ fn aggregate(machines: &[Machine]) -> Status {
 fn consume(node: &Node, tracks: &mut [Track], tally: &mut Tally) {
 	for &(_, wire) in node.ins() {
 		if let Some(item) = tracks[wire].pop_head() {
-			*tally.consumed.entry(item).or_default() += 1;
+			tally.consume(&item, 1);
 		}
 	}
 }
@@ -492,7 +508,7 @@ fn deposit_inputs(
 		let Some(item) = tracks[wire].pop_head() else {
 			continue;
 		};
-		*tally.stored.entry(item.clone()).or_default() += 1;
+		tally.store(&item, 1);
 		if enabled {
 			depot.deposit(&item, 1);
 		}
@@ -514,7 +530,7 @@ fn deposit_rebuilding(
 		};
 		if pool.deposit(&item) {
 			tracks[wire].pop_head();
-			*tally.stored.entry(item).or_default() += 1;
+			tally.store(&item, 1);
 		} else {
 			clogged = true;
 		}
@@ -554,7 +570,7 @@ fn withdraw_from_pool(
 		}
 		if depot.withdraw(item) {
 			tracks[wire].push(item.clone());
-			*tally.released.entry(item.clone()).or_default() += 1;
+			tally.release(item, 1);
 			pace.spend();
 		}
 	}
@@ -599,7 +615,7 @@ fn store_inputs(
 				})
 			}
 		}
-		*tally.stored.entry(item).or_default() += 1;
+		tally.store(&item, 1);
 	}
 	clogged
 }
@@ -622,7 +638,7 @@ fn give_from_slots(
 			continue;
 		};
 		tracks[wire].push(slot.item.clone());
-		*tally.released.entry(slot.item.clone()).or_default() += 1;
+		tally.release(&slot.item, 1);
 		slot.count -= 1;
 		if slot.count == 0 {
 			slots[index] = None;
@@ -647,7 +663,7 @@ fn pass_through(node: &Node, tracks: &mut [Track], tally: &mut Tally) {
 		};
 		tracks[in_wire].pop_head();
 		tracks[out_wire].push(item);
-		tally.passed += 1;
+		tally.pass(1);
 	}
 }
 
@@ -656,7 +672,7 @@ fn flush(slots: &mut [Option<Slot>; STORAGE_SLOTS], depot: &mut DepotPool, tally
 	for slot in slots.iter_mut() {
 		if let Some(slot) = slot.take() {
 			depot.deposit(&slot.item, u64::from(slot.count));
-			*tally.released.entry(slot.item).or_default() += u64::from(slot.count);
+			tally.release(&slot.item, u64::from(slot.count));
 		}
 	}
 }

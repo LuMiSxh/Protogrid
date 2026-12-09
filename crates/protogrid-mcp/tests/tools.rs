@@ -1540,21 +1540,21 @@ fn get_connections_lists_the_paths_attached_to_a_facility() {
 }
 
 #[test]
-fn tick_run_accepts_up_to_one_game_day_and_rejects_more() {
+fn tick_run_accepts_up_to_seven_game_days_and_rejects_more() {
 	let fx = with_a_fed_belt();
 	let rejected = |args: Value| {
-		let err = fx.tools.call("tick_run", args).expect_err("over a day");
+		let err = fx.tools.call("tick_run", args).expect_err("over seven days");
 		(err.kind, err.message)
 	};
 	let over = (
 		"InvalidArguments".to_owned(),
-		"ticks must be 1 to 4320000".to_owned(),
+		"ticks must be 1 to 30240000".to_owned(),
 	);
-	assert_eq!(rejected(json!({"ticks": 4_320_001})), over);
-	assert_eq!(rejected(json!({"seconds": 86_400.02})), over);
+	assert_eq!(rejected(json!({"ticks": 30_240_001})), over);
+	assert_eq!(rejected(json!({"seconds": 604_800.02})), over);
 
-	// A day passes validation; only the missing reset stops it, so the test plays nothing.
-	for args in [json!({"ticks": 4_320_000}), json!({"seconds": 86_400})] {
+	// Seven days pass validation; only the missing reset stops it, so the test plays nothing.
+	for args in [json!({"ticks": 30_240_000}), json!({"seconds": 604_800})] {
 		let err = fx.tools.call("tick_run", args).expect_err("no reset");
 		assert_eq!(err.kind, "NoTickSimulation");
 	}
