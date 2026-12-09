@@ -129,6 +129,7 @@ fn a_power_only_copy_leaves_the_catalog_and_maps_to_its_base() {
 		logistics: None,
 		depot: None,
 		storage: None,
+		rebuilding: None,
 		extraction: None,
 		environment: None,
 		activation: None,

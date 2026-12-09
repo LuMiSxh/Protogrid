@@ -98,6 +98,30 @@ pub enum Storage {
 	Protocol,
 }
 
+/// A Rebuilding Supply Port's link to the shared Rebuilding Depot: the port accepts only the `batch`
+/// items, the depot holds at most `cap` of each, and every `period_seconds` it spends one batch
+/// toward the rebuild, all or nothing.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Rebuilding {
+	pub batch: Vec<RebuildingBatch>,
+	pub cap: u32,
+	pub period_seconds: u8,
+}
+
+impl Rebuilding {
+	/// Whether the port accepts `item` as a rebuilding material.
+	pub fn accepts(&self, item: &ItemId) -> bool {
+		self.batch.iter().any(|part| part.item == *item)
+	}
+}
+
+/// One item's share of a rebuilding supply attempt.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RebuildingBatch {
+	pub item: ItemId,
+	pub count: u32,
+}
+
 /// The part a building plays in the logistics network, beyond moving items through a machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Logistics {
@@ -293,6 +317,10 @@ pub struct BuildingDef {
 	/// Set for a building with storage behaviour, such as the Protocol Stash.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub storage: Option<Storage>,
+	/// Set for the Rebuilding Supply Port: the batch its shared Rebuilding Depot spends every
+	/// `period_seconds`, the items it accepts and the cap per item.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub rebuilding: Option<Rebuilding>,
 	/// Set for mining rigs and pumps: what they can take from the world.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub extraction: Option<Extraction>,

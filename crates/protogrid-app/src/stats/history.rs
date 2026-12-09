@@ -87,12 +87,17 @@ fn merged(process: &BTreeMap<ItemId, u64>, storage: &BTreeMap<ItemId, u64>) -> B
 	merged
 }
 
-/// Every sheet's depot stock summed by item, so the table shows the blueprint total.
+/// Every sheet's depot and Rebuilding Depot stock summed by item, so the table shows the blueprint total.
 fn depot_stock(state: &TickState) -> BTreeMap<ItemId, f64> {
 	let mut stock: BTreeMap<ItemId, f64> = BTreeMap::new();
 	for depot in state.depots.values() {
 		for (item, amount) in &depot.stock {
 			*stock.entry(item.clone()).or_default() += amount;
+		}
+	}
+	for depot in state.rebuilding.values() {
+		for (item, &amount) in &depot.stock {
+			*stock.entry(item.clone()).or_default() += amount as f64;
 		}
 	}
 	stock

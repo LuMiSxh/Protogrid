@@ -5,7 +5,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::calc::{Rates, facility_rate};
 use crate::catalog::{
-	BuildingDef, Catalog, Depot, EnvironmentSpec, Flow, ItemId, ItemKind, Layer, Logistics, PortDef, Storage,
+	BuildingDef, Catalog, Depot, EnvironmentSpec, Flow, ItemId, ItemKind, Layer, Logistics, PortDef,
+	Rebuilding, Storage,
 };
 use crate::model::{ConduitId, Facility, FacilityId, PortRef, Sheet, SheetId, StorageMode};
 use crate::power::power_report;
@@ -56,6 +57,12 @@ pub(super) enum Role {
 		sheet: SheetId,
 		mode: StorageMode,
 		enabled: bool,
+	},
+	/// A Rebuilding Supply Port: deposits the rebuild materials it accepts into its sheet's shared
+	/// Rebuilding Depot, which spends one batch every period.
+	Rebuilding {
+		sheet: SheetId,
+		spec: Rebuilding,
 	},
 	Idle,
 	Unpowered,
@@ -342,6 +349,9 @@ fn role_of(
 			mode: facility.settings.storage_mode,
 			enabled: sheet_depot,
 		};
+	}
+	if let Some(spec) = def.rebuilding.clone() {
+		return Role::Rebuilding { sheet, spec };
 	}
 	if let Some(rates) = source_rates(catalog, def, facility, scenario_rate) {
 		return Role::Source(lanes(catalog, &rates));

@@ -356,6 +356,14 @@ fn tick_json(state: &TickState, view: &View) -> Value {
 		.filter(|(id, _)| !view.limited || view.sheets.iter().any(|sheet| sheet.id == **id))
 		.collect();
 	answer["depots"] = json!(depots);
+	if !state.rebuilding.is_empty() {
+		let rebuilding: BTreeMap<_, _> = state
+			.rebuilding
+			.iter()
+			.filter(|(id, _)| !view.limited || view.sheets.iter().any(|sheet| sheet.id == **id))
+			.collect();
+		answer["rebuilding"] = json!(rebuilding);
+	}
 	if summary {
 		answer["sheets"] = sheets_json(state, &view.sheets);
 	}
@@ -376,7 +384,7 @@ fn slots_json(slots: &[Option<Slot>]) -> Value {
 }
 
 /// Per sheet: how many facilities are in each status, a Protocol Stash's summed `storage`, and the
-/// depot's `stock` in whole items. Empty parts are left out.
+/// depot's and Rebuilding Depot's `stock` in whole items. Empty parts are left out.
 fn sheets_json(state: &TickState, sheets: &[SheetScope]) -> Value {
 	let entries: serde_json::Map<String, Value> = sheets
 		.iter()
@@ -393,15 +401,23 @@ fn sheets_json(state: &TickState, sheets: &[SheetScope]) -> Value {
 			if !storage.is_empty() {
 				entry["storage"] = json!(storage);
 			}
-			let stock: BTreeMap<&ItemId, u64> = state
-				.depots
-				.get(&sheet.id)
-				.into_iter()
-				.flat_map(|depot| &depot.stock)
-				// The pool hands out whole items within 1e-9, so a stock a rounding error short counts.
-				.map(|(item, stock)| (item, (stock + 1e-9).floor() as u64))
-				.filter(|(_, whole)| *whole > 0)
-				.collect();
+			let mut stock: BTreeMap<ItemId, u64> = BTreeMap::new();
+			if let Some(depot) = state.depots.get(&sheet.id) {
+				for (item, amount) in &depot.stock {
+					// The pool hands out whole items within 1e-9, so a stock a rounding error short counts.
+					let whole = (amount + 1e-9).floor() as u64;
+					if whole > 0 {
+						*stock.entry(item.clone()).or_default() += whole;
+					}
+				}
+			}
+			if let Some(depot) = state.rebuilding.get(&sheet.id) {
+				for (item, &amount) in &depot.stock {
+					if amount > 0 {
+						*stock.entry(item.clone()).or_default() += amount;
+					}
+				}
+			}
 			if !stock.is_empty() {
 				entry["stock"] = json!(stock);
 			}

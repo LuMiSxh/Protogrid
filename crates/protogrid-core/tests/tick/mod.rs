@@ -253,6 +253,7 @@ mod formation;
 mod machines;
 mod movement;
 mod outputs;
+mod rebuilding;
 mod seed;
 mod splitters;
 mod starvation;

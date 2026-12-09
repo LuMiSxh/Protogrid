@@ -49,6 +49,7 @@ fn catalog() -> (Catalog, Formation) {
 		logistics: None,
 		depot: None,
 		storage: None,
+		rebuilding: None,
 		extraction: None,
 		environment: None,
 		activation: None,

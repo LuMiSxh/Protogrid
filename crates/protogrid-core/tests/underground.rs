@@ -42,6 +42,7 @@ fn def(id: &str, logistics: Option<Logistics>, size: Size, ports: Vec<PortDef>) 
 			outside_only: false,
 			logistics,
 			storage: None,
+			rebuilding: None,
 		},
 	)
 }

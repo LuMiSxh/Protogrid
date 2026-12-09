@@ -43,6 +43,8 @@ mod formation;
 mod machine;
 mod pace;
 pub use pace::per_minute;
+#[cfg(test)]
+mod tests;
 mod track;
 mod unit;
 pub use unit::{STORAGE_SLOTS, Slot};
@@ -55,7 +57,7 @@ use serde::Serialize;
 use super::graph::{self, Graph, Role};
 use super::{Status, Supplies};
 use crate::Scenario;
-use crate::catalog::{Catalog, FormationKind, ItemId, Layer};
+use crate::catalog::{Catalog, FormationKind, ItemId, Layer, Rebuilding};
 use crate::geometry::Tile;
 use crate::model::{Blueprint, Conduit, ConduitId, FacilityId, SheetId};
 use crate::topology::{EnvironmentCover, Topology};
@@ -134,6 +136,91 @@ pub(super) struct DepotPool {
 	supplied: BTreeMap<ItemId, f64>,
 	deposited: BTreeMap<ItemId, u64>,
 	withdrawn: BTreeMap<ItemId, u64>,
+}
+
+/// One sheet's shared Rebuilding Depot at one tick: whole-item stock, what the ports deposited and
+/// what the supply attempts spent, since the run started.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct RebuildingTick {
+	#[serde(skip_serializing_if = "BTreeMap::is_empty")]
+	pub stock: BTreeMap<ItemId, u64>,
+	#[serde(skip_serializing_if = "BTreeMap::is_empty")]
+	pub deposited: BTreeMap<ItemId, u64>,
+	#[serde(skip_serializing_if = "BTreeMap::is_empty")]
+	pub spent: BTreeMap<ItemId, u64>,
+}
+
+/// The runtime Rebuilding Depot of one sheet: whole items, capped per accepted item and spent in
+/// batches. Every Rebuilding Supply Port on the sheet deposits into the same pool.
+#[derive(Debug, Clone)]
+pub(super) struct RebuildingPool {
+	spec: Rebuilding,
+	stock: BTreeMap<ItemId, u64>,
+	deposited: BTreeMap<ItemId, u64>,
+	spent: BTreeMap<ItemId, u64>,
+}
+
+impl RebuildingPool {
+	fn new(spec: Rebuilding) -> Self {
+		Self {
+			spec,
+			stock: BTreeMap::new(),
+			deposited: BTreeMap::new(),
+			spent: BTreeMap::new(),
+		}
+	}
+
+	/// Takes one item in when it is a rebuild material and its stock is below the cap; false when the
+	/// port must hold it back.
+	fn deposit(&mut self, item: &ItemId) -> bool {
+		if !self.spec.accepts(item) {
+			return false;
+		}
+		let stock = self.stock.entry(item.clone()).or_default();
+		if *stock >= u64::from(self.spec.cap) {
+			return false;
+		}
+		*stock += 1;
+		*self.deposited.entry(item.clone()).or_default() += 1;
+		true
+	}
+
+	/// Spends one batch on every period boundary, all or nothing: a missing item fails the attempt
+	/// and leaves the stock untouched.
+	fn supply(&mut self, now: u64) {
+		let period = u64::from(self.spec.period_seconds) * u64::from(TICKS_PER_SECOND);
+		if period == 0 || !now.is_multiple_of(period) {
+			return;
+		}
+		let enough = self
+			.spec
+			.batch
+			.iter()
+			.all(|part| self.stock.get(&part.item).copied().unwrap_or(0) >= u64::from(part.count));
+		if !enough {
+			return;
+		}
+		for part in &self.spec.batch {
+			if let Some(stock) = self.stock.get_mut(&part.item) {
+				*stock -= u64::from(part.count);
+			}
+			*self.spent.entry(part.item.clone()).or_default() += u64::from(part.count);
+		}
+	}
+
+	fn inherit(&mut self, old: &Self) {
+		self.stock = old.stock.clone();
+		self.deposited = old.deposited.clone();
+		self.spent = old.spent.clone();
+	}
+
+	fn tick(&self) -> RebuildingTick {
+		RebuildingTick {
+			stock: self.stock.clone(),
+			deposited: self.deposited.clone(),
+			spent: self.spent.clone(),
+		}
+	}
 }
 
 impl DepotPool {
@@ -241,6 +328,9 @@ pub struct TickState {
 	pub environments: BTreeMap<FacilityId, ItemId>,
 	/// Each sheet's depot pool, by sheet.
 	pub depots: BTreeMap<SheetId, DepotTick>,
+	/// Each sheet's shared Rebuilding Depot, by sheet; only sheets with a Rebuilding Supply Port.
+	#[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+	pub rebuilding: BTreeMap<SheetId, RebuildingTick>,
 	/// Every array area that has converted, and the tick it last did.
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]
 	pub pulses: Vec<ArrayPulse>,
@@ -261,6 +351,8 @@ pub struct TickSim {
 	environments: EnvironmentCover,
 	/// Each sheet's pool, keyed by sheet; the pools outlive every blueprint edit.
 	depots: BTreeMap<SheetId, DepotPool>,
+	/// Each sheet's shared Rebuilding Depot, keyed by sheet; the pools outlive every blueprint edit.
+	rebuilding: BTreeMap<SheetId, RebuildingPool>,
 	/// The sheets whose depot flag lets external supply reach their pool.
 	depot_sheets: BTreeSet<SheetId>,
 	/// The resolved external supply rates per item, in items per minute.
@@ -306,6 +398,7 @@ impl TickSim {
 				unit.prime(&prime.item, prime.count);
 			}
 		}
+		let rebuilding = rebuilding_pools(&graph);
 		Self {
 			graph,
 			tracks,
@@ -314,6 +407,7 @@ impl TickSim {
 			pulses: BTreeMap::new(),
 			environments: environment_map(blueprint, catalog),
 			depots: pool_sheets(blueprint),
+			rebuilding,
 			depot_sheets: depot_sheets(blueprint),
 			supplies: resolve_supplies(catalog, &scenario.supplies),
 			seed,
@@ -339,6 +433,9 @@ impl TickSim {
 			if let Some(pool) = self.depots.get_mut(&sheet) {
 				pool.supply(&self.supplies);
 			}
+		}
+		for pool in self.rebuilding.values_mut() {
+			pool.supply(self.tick);
 		}
 		self.pulse_formations();
 		let active: BTreeMap<FacilityId, ItemId> = if self.environments.is_empty() {
@@ -373,7 +470,14 @@ impl TickSim {
 				}
 				_ => Vec::new(),
 			};
-			unit.step(node, &mut self.tracks, &mut self.depots, self.tick, &ready);
+			unit.step(
+				node,
+				&mut self.tracks,
+				&mut self.depots,
+				&mut self.rebuilding,
+				self.tick,
+				&ready,
+			);
 		}
 	}
 
@@ -445,6 +549,7 @@ impl TickSim {
 		}
 		self.pulses.clear();
 
+		let rebuilding = rebuilding_pools(&graph);
 		self.graph = graph;
 		self.tracks = tracks;
 		self.units = units;
@@ -457,6 +562,14 @@ impl TickSim {
 			.keys()
 			.map(|&sheet| (sheet, old.remove(&sheet).unwrap_or_default()))
 			.collect();
+		// A surviving sheet keeps what its Rebuilding Depot holds; a sheet that lost its port drops it.
+		let mut old = std::mem::take(&mut self.rebuilding);
+		self.rebuilding = rebuilding;
+		for (sheet, pool) in &mut self.rebuilding {
+			if let Some(old) = old.remove(sheet) {
+				pool.inherit(&old);
+			}
+		}
 		self.depot_sheets = depot_sheets(blueprint);
 		self.supplies = resolve_supplies(catalog, &scenario.supplies);
 	}
@@ -512,6 +625,11 @@ impl TickSim {
 				.iter()
 				.map(|(&sheet, pool)| (sheet, pool.tick()))
 				.collect(),
+			rebuilding: self
+				.rebuilding
+				.iter()
+				.map(|(&sheet, pool)| (sheet, pool.tick()))
+				.collect(),
 			pulses: self
 				.pulses
 				.iter()
@@ -529,6 +647,20 @@ fn pool_sheets(blueprint: &Blueprint) -> BTreeMap<SheetId, DepotPool> {
 		.keys()
 		.map(|&sheet| (sheet, DepotPool::default()))
 		.collect()
+}
+
+/// One pool for every sheet with a Rebuilding Supply Port; the first port on a sheet carries the spec
+/// every port there shares.
+fn rebuilding_pools(graph: &Graph) -> BTreeMap<SheetId, RebuildingPool> {
+	let mut pools = BTreeMap::new();
+	for node in &graph.nodes {
+		if let Role::Rebuilding { sheet, spec } = &node.role {
+			pools
+				.entry(*sheet)
+				.or_insert_with(|| RebuildingPool::new(spec.clone()));
+		}
+	}
+	pools
 }
 
 /// The sheets whose depot flag lets external supply reach their pool.
@@ -778,6 +910,10 @@ fn unit_of(node: &graph::Node, blueprint: &Blueprint, catalog: &Catalog, seed: u
 			slots: std::array::from_fn(|_| None),
 			mode: *mode,
 			enabled: *enabled,
+			clogged: false,
+		},
+		Role::Rebuilding { sheet, .. } => Kind::Rebuilding {
+			sheet: *sheet,
 			clogged: false,
 		},
 		Role::Environment(spec) => Kind::Environment {

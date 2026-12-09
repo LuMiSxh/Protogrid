@@ -53,6 +53,7 @@ fn tick(tick: u64, facilities: Vec<(FacilityId, FacilityTick)>, stock: &[(&str, 
 				..DepotTick::default()
 			},
 		)]),
+		rebuilding: BTreeMap::new(),
 		pulses: Vec::new(),
 		seed: 0,
 	}

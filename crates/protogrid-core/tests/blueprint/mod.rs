@@ -55,6 +55,7 @@ fn building(id: &str, w: u8, h: u8, ports: Vec<PortDef>) -> (BuildingId, Buildin
 			logistics: None,
 			depot: None,
 			storage: None,
+			rebuilding: None,
 		},
 	)
 }

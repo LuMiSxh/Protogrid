@@ -2198,7 +2198,25 @@
       "power_draw": 0,
       "power_supply": 0,
       "power_reach": 0,
-      "outside_only": false
+      "outside_only": false,
+      "rebuilding": {
+        "batch": [
+          {
+            "item": "lucidolite_energy_brick",
+            "count": 10
+          },
+          {
+            "item": "cupkg_heavy_ic",
+            "count": 5
+          },
+          {
+            "item": "cupkg_luminarite_component",
+            "count": 5
+          }
+        ],
+        "cap": 8000,
+        "period_seconds": 10
+      }
     },
     "refining_unit": {
       "id": "refining_unit",

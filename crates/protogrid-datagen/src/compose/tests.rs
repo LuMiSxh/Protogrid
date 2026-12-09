@@ -46,6 +46,7 @@ fn building(w: u8, h: u8, ports: Vec<PortDef>) -> BuildingDef {
 		outside_only: false,
 		logistics: None,
 		storage: None,
+		rebuilding: None,
 	}
 }
 

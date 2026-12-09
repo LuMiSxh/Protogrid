@@ -14,7 +14,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use protogrid_core::catalog::{
 	BuildingDef, BuildingId, Byproduct, Catalog, Category, Depot, Extraction, Flow, ItemDef, ItemId,
-	ItemKind, ItemStack, Layer, Logistics, PortDef, Rarity, RecipeDef, RecipeId, Side, Size, Storage,
+	ItemKind, ItemStack, Layer, Logistics, PortDef, Rarity, Rebuilding, RebuildingBatch, RecipeDef, RecipeId,
+	Side, Size, Storage,
 };
 use serde::de::DeserializeOwned;
 
@@ -205,6 +206,26 @@ fn storage_of(id: &str) -> Option<Storage> {
 		"storager_1" => Some(Storage::Protocol),
 		_ => None,
 	}
+}
+
+/// The Rebuilding Supply Port's depot batch, read from its id: the game marks no such role in a
+/// table. The numbers are Phase 4 (Routine Maintenance) of the North Wuling Exclusion Zone Rebuild;
+/// the game sends a supply attempt every 10 seconds, all or nothing, with the depot holding 8,000 of
+/// each material.
+fn rebuilding_of(id: &str) -> Option<Rebuilding> {
+	let part = |item: &str, count| RebuildingBatch {
+		item: ItemId(item.to_owned()),
+		count,
+	};
+	(id == "wonder_supply_port_1").then(|| Rebuilding {
+		batch: vec![
+			part("lucidolite_energy_brick", 10),
+			part("cupkg_heavy_ic", 5),
+			part("cupkg_luminarite_component", 5),
+		],
+		cap: 8000,
+		period_seconds: 10,
+	})
 }
 
 fn insert(buildings: &mut BTreeMap<BuildingId, BuildingDef>, def: BuildingDef) {
@@ -503,6 +524,7 @@ fn building_def(
 		logistics: underground_end(id),
 		depot: depot_of(id),
 		storage: storage_of(id),
+		rebuilding: rebuilding_of(id),
 		outside_only: OUTSIDE_ONLY.contains(&id),
 		extraction,
 		environment: environment_of(id),
@@ -553,6 +575,7 @@ fn unit_def(
 		logistics: unit_role(kind, unit),
 		depot: None,
 		storage: None,
+		rebuilding: None,
 		outside_only: false,
 		extraction: None,
 		environment: None,
@@ -587,6 +610,7 @@ fn spawner_def() -> BuildingDef {
 		logistics: None,
 		depot: None,
 		storage: None,
+		rebuilding: None,
 		outside_only: false,
 		extraction: None,
 		environment: None,

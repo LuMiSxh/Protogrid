@@ -15,7 +15,7 @@ use serde::Serialize;
 use super::machine::Machine;
 use super::pace::Pace;
 use super::track::{HandOut, Track, hand_out};
-use super::{DepotPool, IDLE_AFTER_TICKS, STACK_SIZE, TICKS_PER_SECOND, Tally};
+use super::{DepotPool, IDLE_AFTER_TICKS, RebuildingPool, STACK_SIZE, TICKS_PER_SECOND, Tally};
 use crate::catalog::{EnvironmentSpec, ItemId, Layer};
 use crate::model::{SheetId, StorageMode};
 use crate::sim::Status;
@@ -96,6 +96,12 @@ pub(super) enum Kind {
 		mode: StorageMode,
 		enabled: bool,
 		/// An input had an item no slot could take on the last tick.
+		clogged: bool,
+	},
+	/// A Rebuilding Supply Port: deposits the rebuild materials its sheet's shared depot accepts.
+	Rebuilding {
+		sheet: SheetId,
+		/// An input had an item the depot does not take, or had no room for, on the last tick.
 		clogged: bool,
 	},
 }
@@ -247,7 +253,12 @@ impl Unit {
 				}
 			}
 			Kind::Storage { clogged: true, .. } => Status::Clogged,
-			Kind::Sink | Kind::Bridge | Kind::Pass { .. } | Kind::Storage { .. } => passing,
+			Kind::Rebuilding { clogged: true, .. } => Status::Clogged,
+			Kind::Sink
+			| Kind::Bridge
+			| Kind::Pass { .. }
+			| Kind::Storage { .. }
+			| Kind::Rebuilding { .. } => passing,
 		}
 	}
 
@@ -291,6 +302,7 @@ impl Unit {
 		node: &Node,
 		tracks: &mut [Track],
 		depots: &mut BTreeMap<SheetId, DepotPool>,
+		rebuilding: &mut BTreeMap<SheetId, RebuildingPool>,
 		now: u64,
 		environment_ready: &[bool],
 	) {
@@ -390,6 +402,10 @@ impl Unit {
 				*clogged = store_inputs(node, tracks, slots, &mut self.tally);
 				give_from_slots(node, tracks, slots, &mut self.tally);
 			}
+			Kind::Rebuilding { sheet, clogged } => match rebuilding.get_mut(sheet) {
+				Some(pool) => *clogged = deposit_rebuilding(node, tracks, pool, &mut self.tally),
+				None => *clogged = true,
+			},
 		}
 		if self.tally.moved() != before {
 			self.active = Some(now);
@@ -478,6 +494,29 @@ fn deposit_inputs(
 			depot.deposit(&item, 1);
 		}
 	}
+}
+
+/// Takes the head of every input into the shared Rebuilding Depot, holding back an item the depot
+/// does not accept or has no room for; true when an input was held back.
+fn deposit_rebuilding(
+	node: &Node,
+	tracks: &mut [Track],
+	pool: &mut RebuildingPool,
+	tally: &mut Tally,
+) -> bool {
+	let mut clogged = false;
+	for &(_, wire) in node.ins() {
+		let Some(item) = tracks[wire].head().cloned() else {
+			continue;
+		};
+		if pool.deposit(&item) {
+			tracks[wire].pop_head();
+			*tally.stored.entry(item).or_default() += 1;
+		} else {
+			clogged = true;
+		}
+	}
+	clogged
 }
 
 /// Gives each named output port one item from the pool, only onto the run attached to that port.
