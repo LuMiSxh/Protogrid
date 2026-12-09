@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
 use protogrid_core::catalog::{Catalog, ItemId};
-use protogrid_core::sim::{self, TickSim, TickState};
+use protogrid_core::sim::{self, Slot, TickSim, TickState};
 use protogrid_core::{Blueprint, ConduitId, Error, FacilityId, SheetId};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -254,13 +254,15 @@ fn tick_json(state: &TickState, view: &View) -> Value {
 					("consumed", json!(facility.consumed)),
 					("stored", json!(facility.stored)),
 					("released", json!(facility.released)),
-					("storage", json!(facility.storage)),
 				]
 			};
 			for (name, counts) in fields {
 				if counts.as_object().is_some_and(|counts| !counts.is_empty()) {
 					entry[name] = counts;
 				}
+			}
+			if !facility.storage.is_empty() {
+				entry["storage"] = slots_json(&facility.storage);
 			}
 			if !summary && facility.progress > 0.0 {
 				entry["progress"] = json!(facility.progress);
@@ -303,6 +305,19 @@ fn tick_json(state: &TickState, view: &View) -> Value {
 	answer
 }
 
+/// A Protocol Stash's slots in order, numbered from 1: `{slot, item, count}` for a full one and
+/// `{slot, empty: true}` for an empty one.
+fn slots_json(slots: &[Option<Slot>]) -> Value {
+	slots
+		.iter()
+		.enumerate()
+		.map(|(index, slot)| match slot {
+			Some(slot) => json!({ "slot": index + 1, "item": slot.item, "count": slot.count }),
+			None => json!({ "slot": index + 1, "empty": true }),
+		})
+		.collect()
+}
+
 /// Per sheet: how many facilities are in each status, a Protocol Stash's summed `storage`, and the
 /// depot's `stock` in whole items. Empty parts are left out.
 fn sheets_json(state: &TickState, sheets: &[SheetScope]) -> Value {
@@ -313,8 +328,8 @@ fn sheets_json(state: &TickState, sheets: &[SheetScope]) -> Value {
 			let mut storage: BTreeMap<&ItemId, u64> = BTreeMap::new();
 			for facility in sheet.facilities.iter().filter_map(|id| state.facilities.get(id)) {
 				*statuses.entry(status_name(&facility.status)).or_default() += 1;
-				for (item, count) in &facility.storage {
-					*storage.entry(item).or_default() += u64::from(*count);
+				for slot in facility.storage.iter().flatten() {
+					*storage.entry(&slot.item).or_default() += u64::from(slot.count);
 				}
 			}
 			let mut entry = json!({ "statuses": statuses });

@@ -275,3 +275,22 @@ fn the_protocol_stash_card_switches_storage_mode_without_a_variant_switch() {
 	let stashes = protogrid_app::supply::stashes(session.blueprint(), &catalog);
 	assert_eq!(stashes[0].mode, protogrid_core::StorageMode::Local);
 }
+
+#[test]
+fn a_powered_protocol_stash_lists_every_slot_in_simulate_mode() {
+	let mut ed = editor();
+	place_building(&mut ed, "protocol_stash", 10, 10);
+	place_building(&mut ed, "electric_pylon", 15, 10);
+	click(&mut ed, 10, 10, NONE);
+	command(&mut ed, Command::ToggleSimulate);
+	command(&mut ed, Command::TickStep(1));
+	let sim = toolbar::toolbar(&ed)
+		.and_then(|bar| bar.sim)
+		.expect("the stash is simulated");
+	assert_eq!(
+		sim.details,
+		(1..=6)
+			.map(|slot| format!("Slot {slot}: empty"))
+			.collect::<Vec<_>>()
+	);
+}

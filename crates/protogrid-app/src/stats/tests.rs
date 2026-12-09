@@ -32,7 +32,7 @@ fn facility(status: Status, produced: &[(&str, u64)], consumed: &[(&str, u64)]) 
 		stored: BTreeMap::new(),
 		released: BTreeMap::new(),
 		passed: 0,
-		storage: BTreeMap::new(),
+		storage: Vec::new(),
 	}
 }
 

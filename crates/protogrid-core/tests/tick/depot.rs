@@ -110,6 +110,24 @@ fn a_depot_unloader_withdraws_from_the_pool_and_reads_starved_when_it_is_empty()
 }
 
 #[test]
+fn a_depot_unloader_feeding_a_belt_that_keeps_up_is_not_clogged() {
+	let mut rig = Rig::new();
+	let unloader = rig.place_at("depot_unloader", (10, 2));
+	let sink = rig.place_at("thermal_bank", (12, 7));
+	rig.link((unloader, UNLOADER_OUT), (sink, 0));
+	rig.configure(unloader, Some(POWDER));
+	let mut scenario = Scenario::default();
+	scenario.supplies.rates.insert(item(POWDER), 600.0);
+
+	let mut sim = TickSim::new(rig.session.blueprint(), rig.session.catalog(), &scenario);
+	for _ in 0..1200 {
+		sim.step();
+		let status = sim.state().facilities[&unloader].status.clone();
+		assert_ne!(status, Status::Clogged, "at tick {}", sim.state().tick);
+	}
+}
+
+#[test]
 fn a_pac_deposits_its_inputs_and_each_output_withdraws_its_own_item() {
 	let mut rig = Rig::new();
 	let pac = rig.place_at("automation_core", (0, 5));

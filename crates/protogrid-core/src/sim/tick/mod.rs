@@ -44,6 +44,7 @@ mod pace;
 pub use pace::per_minute;
 mod track;
 mod unit;
+pub use unit::{STORAGE_SLOTS, Slot};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -214,9 +215,9 @@ pub struct FacilityTick {
 	pub released: BTreeMap<ItemId, u64>,
 	/// Items a splitter, converger, bridge or control port has passed on.
 	pub passed: u64,
-	/// A Protocol Stash's contents, summed by item.
-	#[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-	pub storage: BTreeMap<ItemId, u32>,
+	/// A Protocol Stash's slots in order, `None` for an empty one; empty for any other facility.
+	#[serde(default, skip_serializing_if = "Vec::is_empty")]
+	pub storage: Vec<Option<Slot>>,
 }
 
 /// The tick each array area last converted at, named by its top-left tile.

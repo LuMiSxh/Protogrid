@@ -10,6 +10,8 @@ mod window;
 
 use std::collections::BTreeMap;
 
+use serde::Serialize;
+
 use super::machine::Machine;
 use super::pace::Pace;
 use super::track::{HandOut, Track, hand_out};
@@ -34,13 +36,14 @@ pub(super) fn gas_state(chosen: Option<ItemId>) -> GasState {
 	GasState::chosen(chosen)
 }
 
-/// Slots in a Protocol Stash, and how many ticks a remote stash waits between flushes.
-pub(super) const STORAGE_SLOTS: usize = 6;
+/// Slots in a Protocol Stash, and how many ticks a remote stash waits between flushes. The six slots are
+/// an unverified assumption: neither AKEData nor aefo's game rules give a stash's capacity.
+pub const STORAGE_SLOTS: usize = 6;
 pub(super) const STORAGE_FLUSH_TICKS: u64 = 15 * TICKS_PER_SECOND as u64;
 
 /// One item stack held by a Protocol Stash.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Slot {
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Slot {
 	pub item: ItemId,
 	pub count: u32,
 }
@@ -248,16 +251,12 @@ impl Unit {
 		}
 	}
 
-	/// A Protocol Stash's contents, summed by item.
-	pub(super) fn storage(&self) -> std::collections::BTreeMap<ItemId, u32> {
-		let Kind::Storage { slots, .. } = &self.kind else {
-			return std::collections::BTreeMap::new();
-		};
-		let mut counts = std::collections::BTreeMap::new();
-		for slot in slots.iter().flatten() {
-			*counts.entry(slot.item.clone()).or_default() += slot.count;
+	/// A Protocol Stash's slots in order, `None` for an empty one; empty for any other facility.
+	pub(super) fn storage(&self) -> Vec<Option<Slot>> {
+		match &self.kind {
+			Kind::Storage { slots, .. } => slots.to_vec(),
+			_ => Vec::new(),
 		}
-		counts
 	}
 
 	/// Whether the facility's dedicated activation input, if it has one, is currently met: a forge
@@ -491,6 +490,7 @@ fn withdraw_from_pool(
 	empty: &mut Vec<ItemId>,
 	tally: &mut Tally,
 ) {
+	// A port is stalled only when an item is due and the run cannot take it, as with a source's lanes.
 	for (port, item, _, pace) in withdraw {
 		pace.tick();
 		if !depot.available(item) {
@@ -499,15 +499,15 @@ fn withdraw_from_pool(
 			}
 			continue;
 		}
+		if !pace.ready() {
+			continue;
+		}
 		let Some(wire) = node.ports.get(*port).and_then(|port| port.wire) else {
 			*stalled = true;
 			continue;
 		};
 		if !tracks[wire].accepts(item) {
 			*stalled = true;
-			continue;
-		}
-		if !pace.ready() {
 			continue;
 		}
 		if depot.withdraw(item) {

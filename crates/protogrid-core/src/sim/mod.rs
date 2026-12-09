@@ -17,8 +17,8 @@ use crate::catalog::{Aliases, Catalog, ItemId, ItemKind};
 use crate::model::FacilityId;
 pub use tick::{
 	ArrayPulse, BELT_SPACING, BELT_SPEED, CarriedItem, ConduitTick, DepotTick, FacilityTick, PIPE_SPACING,
-	PIPE_SPEED, STACK_SIZE, STARVE_AFTER_TICKS, TICKS_PER_SECOND, TickSim, TickState, UNITS_PER_TILE,
-	per_minute,
+	PIPE_SPEED, STACK_SIZE, STARVE_AFTER_TICKS, STORAGE_SLOTS, Slot, TICKS_PER_SECOND, TickSim, TickState,
+	UNITS_PER_TILE, per_minute,
 };
 
 /// The default external supply of an extracted solid, in items per minute, when the scenario sets no

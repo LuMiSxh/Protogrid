@@ -33,8 +33,17 @@ fn scenario_for(rig: &mut Rig, sources: &[FacilityId], items: [&str; 3]) -> Scen
 	rig.scenario(&entries)
 }
 
+fn filled(state: &protogrid_core::sim::TickState, stash: FacilityId) -> usize {
+	state.facilities[&stash].storage.iter().flatten().count()
+}
+
 fn held(state: &protogrid_core::sim::TickState, stash: FacilityId) -> u32 {
-	state.facilities[&stash].storage.values().sum()
+	state.facilities[&stash]
+		.storage
+		.iter()
+		.flatten()
+		.map(|slot| slot.count)
+		.sum()
 }
 
 #[test]
@@ -45,7 +54,7 @@ fn a_local_stash_keeps_six_mixed_slots_and_stalls_the_seventh_item() {
 	sim.run(3000);
 	let state = sim.state();
 	assert_eq!(
-		state.facilities[&stash].storage.len(),
+		filled(&state, stash),
 		3,
 		"stash {:?}, depot {:?}, sources {:?}",
 		state.facilities[&stash].status,
@@ -74,15 +83,14 @@ fn a_local_stash_keeps_six_mixed_slots_and_stalls_the_seventh_item() {
 	sim.update(rig.session.blueprint(), rig.session.catalog(), &scenario);
 	sim.run(3000);
 	let state = sim.state();
-	assert_eq!(state.facilities[&stash].storage.len(), 6, "one slot per item");
-	assert!(state.facilities[&stash].storage.values().all(|&count| count > 0));
+	assert_eq!(filled(&state, stash), 6, "one slot per item");
 
 	let third = [NUGGET, MOSS, RYE];
 	let scenario = scenario_for(&mut rig, &sources, third);
 	sim.update(rig.session.blueprint(), rig.session.catalog(), &scenario);
 	sim.run(400);
 	let state = sim.state();
-	assert_eq!(state.facilities[&stash].storage.len(), 6);
+	assert_eq!(filled(&state, stash), 6);
 	assert_eq!(state.facilities[&stash].status, Status::Clogged);
 }
 
@@ -132,4 +140,34 @@ fn a_remote_stash_on_a_depot_off_sheet_holds_instead_of_flushing() {
 	let state = sim.state();
 	assert!(held(&state, stash) > 0);
 	assert!(state.depots[&SHEET].deposited.is_empty());
+}
+
+#[test]
+fn a_stash_reports_every_slot_in_order() {
+	let (mut rig, stash, sources) = stash_rig(StorageMode::Local);
+	let scenario = scenario_for(&mut rig, &sources, [POWDER, IRON, BAR]);
+	let mut sim = TickSim::new(rig.session.blueprint(), rig.session.catalog(), &scenario);
+	assert_eq!(
+		sim.state().facilities[&stash].storage,
+		vec![None; 6],
+		"empty before any tick"
+	);
+	sim.run(3000);
+	let slots: Vec<_> = sim.state().facilities[&stash]
+		.storage
+		.iter()
+		.map(|slot| slot.as_ref().map(|slot| (slot.item.0.clone(), slot.count)))
+		.collect();
+	let slot = |item: &str, count| Some((item.to_owned(), count));
+	assert_eq!(
+		slots,
+		vec![
+			slot("dense_carbon_powder", 29),
+			slot("ferrium_powder", 29),
+			slot("stabilized_carbon", 29),
+			None,
+			None,
+			None
+		]
+	);
 }

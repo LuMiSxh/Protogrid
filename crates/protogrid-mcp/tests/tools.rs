@@ -1057,6 +1057,50 @@ fn with_a_fed_belt() -> Fixture {
 }
 
 #[test]
+fn tick_state_lists_every_slot_of_a_protocol_stash_in_order() {
+	let fx = fixture();
+	let spawner = |x: i32| json!({"op": "place", "sheet": 1, "building": "spawner", "at": {"x": x, "y": 8}, "rotation": 90});
+	let setup = json!({"ops": [
+		{"op": "add_sheet", "name": "main", "w": 20, "h": 20},
+		{"op": "place", "sheet": 1, "building": "protocol_stash", "at": {"x": 10, "y": 10}},
+		{"op": "set_storage_mode", "facility": 2, "mode": "local"},
+		spawner(10),
+		spawner(11),
+		{"op": "configure", "facility": 3, "settings": {"item": "ferrium_powder"}},
+		{"op": "configure", "facility": 4, "settings": {"item": "hetonite"}},
+		{"op": "set_source_rate", "facility": 3, "rate": 30},
+		{"op": "set_source_rate", "facility": 4, "rate": 30},
+		{"op": "place", "sheet": 1, "building": "relay_tower", "at": {"x": 14, "y": 10}},
+	]});
+	fx.tools.call("apply_ops", setup).expect("setup");
+	let belt = |from: u64, to_port: u64, x: i32| json!({"op": "connect", "layer": "Belt", "from": {"facility": from, "port": 0}, "to": {"facility": 2, "port": to_port}, "path": [{"x": x, "y": 9}]});
+	fx.tools
+		.call("apply_ops", json!({"ops": [belt(3, 0, 10), belt(4, 1, 11)]}))
+		.expect("belts");
+
+	let empty = fx.tools.call("tick_reset", json!({})).expect("reset");
+	let slots = |n: u64| json!({"slot": n, "empty": true});
+	assert_eq!(
+		empty["facilities"]["2"]["storage"],
+		json!([slots(1), slots(2), slots(3), slots(4), slots(5), slots(6)])
+	);
+
+	let played = fx.tools.call("tick_run", json!({"ticks": 1500})).expect("run");
+	assert_eq!(
+		played["facilities"]["2"]["storage"],
+		json!([{"slot": 1, "item": "ferrium_powder", "count": 14}, {"slot": 2, "item": "hetonite", "count": 14}, slots(3), slots(4), slots(5), slots(6)])
+	);
+	let summary = fx
+		.tools
+		.call("tick_state", json!({"summary_only": true}))
+		.expect("summary");
+	assert_eq!(
+		summary["facilities"]["2"]["storage"],
+		played["facilities"]["2"]["storage"]
+	);
+}
+
+#[test]
 fn a_batch_can_refer_to_what_its_earlier_ops_created() {
 	let fx = fixture();
 	let batch = json!({"ops": [
@@ -1375,7 +1419,7 @@ fn a_summary_adds_a_compact_summary_per_sheet() {
 		played["sheets"],
 		json!({
 			"1": {
-				"statuses": {"clogged": 1, "idle": 2, "running": 1},
+				"statuses": {"idle": 2, "running": 2},
 				"stock": {"cuprium_ore": 500, "ferrium_ore": 500, "originium_ore": 500, "amethyst_ore": 500, "ferrium_powder": 5},
 			},
 			"7": {

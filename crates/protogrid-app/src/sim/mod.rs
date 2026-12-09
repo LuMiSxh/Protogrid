@@ -236,6 +236,21 @@ pub fn tick_card_lines(catalog: &Catalog, facility: &FacilityTick) -> Vec<String
 	]
 	.into_iter()
 	.flatten()
+	.chain(
+		facility
+			.storage
+			.iter()
+			.enumerate()
+			.map(|(index, slot)| match slot {
+				Some(slot) => format!(
+					"Slot {}: {} \u{d7}{}",
+					index + 1,
+					item_name(catalog, &slot.item),
+					slot.count
+				),
+				None => format!("Slot {}: empty", index + 1),
+			}),
+	)
 	.collect()
 }
 
