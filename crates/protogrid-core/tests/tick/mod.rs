@@ -250,6 +250,7 @@ mod buffers;
 mod depot;
 mod environment;
 mod formation;
+mod golden;
 mod machines;
 mod movement;
 mod outputs;

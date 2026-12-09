@@ -1343,20 +1343,8155 @@
           }
         },
         "comments": {}
+      },
+      "2102": {
+        "name": "Phase 4 v3",
+        "w": 97,
+        "h": 97,
+        "margin": 16,
+        "depot": false,
+        "facilities": {
+          "2103": {
+            "building": "depot_bus_port",
+            "at": {
+              "x": 77,
+              "y": 16
+            },
+            "rotation": 0
+          },
+          "2104": {
+            "building": "depot_bus_section",
+            "at": {
+              "x": 69,
+              "y": 16
+            },
+            "rotation": 90
+          },
+          "2105": {
+            "building": "depot_bus_section",
+            "at": {
+              "x": 61,
+              "y": 16
+            },
+            "rotation": 90
+          },
+          "2106": {
+            "building": "depot_bus_section",
+            "at": {
+              "x": 53,
+              "y": 16
+            },
+            "rotation": 90
+          },
+          "2107": {
+            "building": "depot_bus_section",
+            "at": {
+              "x": 45,
+              "y": 16
+            },
+            "rotation": 90
+          },
+          "2108": {
+            "building": "depot_bus_section",
+            "at": {
+              "x": 37,
+              "y": 16
+            },
+            "rotation": 90
+          },
+          "2109": {
+            "building": "depot_bus_section",
+            "at": {
+              "x": 29,
+              "y": 16
+            },
+            "rotation": 90
+          },
+          "2110": {
+            "building": "depot_bus_section",
+            "at": {
+              "x": 21,
+              "y": 16
+            },
+            "rotation": 90
+          },
+          "2111": {
+            "building": "depot_bus_port",
+            "at": {
+              "x": 17,
+              "y": 16
+            },
+            "rotation": 0
+          },
+          "2112": {
+            "building": "depot_bus_section",
+            "at": {
+              "x": 77,
+              "y": 20
+            },
+            "rotation": 0
+          },
+          "2113": {
+            "building": "depot_bus_section",
+            "at": {
+              "x": 77,
+              "y": 28
+            },
+            "rotation": 0
+          },
+          "2114": {
+            "building": "depot_bus_section",
+            "at": {
+              "x": 77,
+              "y": 36
+            },
+            "rotation": 0
+          },
+          "2115": {
+            "building": "depot_bus_section",
+            "at": {
+              "x": 77,
+              "y": 44
+            },
+            "rotation": 0
+          },
+          "2116": {
+            "building": "depot_bus_section",
+            "at": {
+              "x": 77,
+              "y": 52
+            },
+            "rotation": 0
+          },
+          "2117": {
+            "building": "depot_bus_section",
+            "at": {
+              "x": 77,
+              "y": 60
+            },
+            "rotation": 0
+          },
+          "2118": {
+            "building": "depot_bus_section",
+            "at": {
+              "x": 77,
+              "y": 68
+            },
+            "rotation": 0
+          },
+          "2119": {
+            "building": "sub_pac",
+            "at": {
+              "x": 47,
+              "y": 44
+            },
+            "rotation": 0
+          },
+          "2120": {
+            "building": "spawner",
+            "at": {
+              "x": 35,
+              "y": 12
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "clean_water"
+            }
+          },
+          "2121": {
+            "building": "spawner",
+            "at": {
+              "x": 37,
+              "y": 12
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "clean_water"
+            }
+          },
+          "2122": {
+            "building": "conduit_inlet_manifold",
+            "at": {
+              "x": 34,
+              "y": 13
+            },
+            "rotation": 90
+          },
+          "2123": {
+            "building": "conduit_outlet_manifold",
+            "at": {
+              "x": 35,
+              "y": 32
+            },
+            "rotation": 0
+          },
+          "2124": {
+            "building": "depot_unloader",
+            "at": {
+              "x": 17,
+              "y": 20
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "cuprium_ore"
+            }
+          },
+          "2125": {
+            "building": "depot_unloader",
+            "at": {
+              "x": 20,
+              "y": 20
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "cuprium_ore"
+            }
+          },
+          "2126": {
+            "building": "refining_unit",
+            "at": {
+              "x": 18,
+              "y": 22
+            },
+            "rotation": 0,
+            "recipe": "cuprium_from_cuprium_ore_and_clean_water"
+          },
+          "2127": {
+            "building": "refining_unit",
+            "at": {
+              "x": 19,
+              "y": 25
+            },
+            "rotation": 0,
+            "recipe": "cuprium_from_cuprium_ore_and_clean_water"
+          },
+          "2128": {
+            "building": "protocol_stash",
+            "at": {
+              "x": 17,
+              "y": 29
+            },
+            "rotation": 0
+          },
+          "2129": {
+            "building": "waste_treatment_unit",
+            "at": {
+              "x": 17,
+              "y": 32
+            },
+            "rotation": 180
+          },
+          "2130": {
+            "building": "waste_treatment_unit",
+            "at": {
+              "x": 20,
+              "y": 34
+            },
+            "rotation": 90
+          },
+          "2131": {
+            "building": "pipe_splitter",
+            "at": {
+              "x": 17,
+              "y": 21
+            },
+            "rotation": 270
+          },
+          "2132": {
+            "building": "pipe_control_port",
+            "at": {
+              "x": 17,
+              "y": 22
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "clean_water",
+              "limit": 60
+            }
+          },
+          "2133": {
+            "building": "pipe_splitter",
+            "at": {
+              "x": 17,
+              "y": 23
+            },
+            "rotation": 0
+          },
+          "2134": {
+            "building": "pipe_converger",
+            "at": {
+              "x": 22,
+              "y": 26
+            },
+            "rotation": 0
+          },
+          "2135": {
+            "building": "pipe_splitter",
+            "at": {
+              "x": 21,
+              "y": 33
+            },
+            "rotation": 0
+          },
+          "2136": {
+            "building": "depot_unloader",
+            "at": {
+              "x": 23,
+              "y": 20
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "cuprium_ore"
+            }
+          },
+          "2137": {
+            "building": "depot_unloader",
+            "at": {
+              "x": 26,
+              "y": 20
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "cuprium_ore"
+            }
+          },
+          "2138": {
+            "building": "refining_unit",
+            "at": {
+              "x": 24,
+              "y": 22
+            },
+            "rotation": 0,
+            "recipe": "cuprium_from_cuprium_ore_and_clean_water"
+          },
+          "2139": {
+            "building": "refining_unit",
+            "at": {
+              "x": 25,
+              "y": 25
+            },
+            "rotation": 0,
+            "recipe": "cuprium_from_cuprium_ore_and_clean_water"
+          },
+          "2140": {
+            "building": "protocol_stash",
+            "at": {
+              "x": 23,
+              "y": 29
+            },
+            "rotation": 0
+          },
+          "2141": {
+            "building": "waste_treatment_unit",
+            "at": {
+              "x": 23,
+              "y": 32
+            },
+            "rotation": 180
+          },
+          "2142": {
+            "building": "waste_treatment_unit",
+            "at": {
+              "x": 26,
+              "y": 34
+            },
+            "rotation": 90
+          },
+          "2143": {
+            "building": "pipe_control_port",
+            "at": {
+              "x": 23,
+              "y": 22
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "clean_water",
+              "limit": 60
+            }
+          },
+          "2144": {
+            "building": "pipe_splitter",
+            "at": {
+              "x": 23,
+              "y": 23
+            },
+            "rotation": 0
+          },
+          "2145": {
+            "building": "pipe_converger",
+            "at": {
+              "x": 28,
+              "y": 26
+            },
+            "rotation": 0
+          },
+          "2146": {
+            "building": "pipe_splitter",
+            "at": {
+              "x": 27,
+              "y": 33
+            },
+            "rotation": 0
+          },
+          "2147": {
+            "building": "depot_unloader",
+            "at": {
+              "x": 29,
+              "y": 20
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "cuprium_ore"
+            }
+          },
+          "2148": {
+            "building": "depot_unloader",
+            "at": {
+              "x": 32,
+              "y": 20
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "cuprium_ore"
+            }
+          },
+          "2149": {
+            "building": "refining_unit",
+            "at": {
+              "x": 30,
+              "y": 22
+            },
+            "rotation": 0,
+            "recipe": "cuprium_from_cuprium_ore_and_clean_water"
+          },
+          "2150": {
+            "building": "refining_unit",
+            "at": {
+              "x": 31,
+              "y": 25
+            },
+            "rotation": 0,
+            "recipe": "cuprium_from_cuprium_ore_and_clean_water"
+          },
+          "2151": {
+            "building": "protocol_stash",
+            "at": {
+              "x": 29,
+              "y": 29
+            },
+            "rotation": 0
+          },
+          "2152": {
+            "building": "waste_treatment_unit",
+            "at": {
+              "x": 29,
+              "y": 32
+            },
+            "rotation": 180
+          },
+          "2153": {
+            "building": "waste_treatment_unit",
+            "at": {
+              "x": 32,
+              "y": 34
+            },
+            "rotation": 90
+          },
+          "2154": {
+            "building": "pipe_control_port",
+            "at": {
+              "x": 29,
+              "y": 22
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "clean_water",
+              "limit": 60
+            }
+          },
+          "2155": {
+            "building": "pipe_splitter",
+            "at": {
+              "x": 29,
+              "y": 23
+            },
+            "rotation": 0
+          },
+          "2156": {
+            "building": "pipe_converger",
+            "at": {
+              "x": 34,
+              "y": 26
+            },
+            "rotation": 0
+          },
+          "2157": {
+            "building": "pipe_splitter",
+            "at": {
+              "x": 33,
+              "y": 33
+            },
+            "rotation": 0
+          },
+          "2158": {
+            "building": "depot_unloader",
+            "at": {
+              "x": 35,
+              "y": 20
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "cuprium_ore"
+            }
+          },
+          "2159": {
+            "building": "refining_unit",
+            "at": {
+              "x": 35,
+              "y": 22
+            },
+            "rotation": 0,
+            "recipe": "cuprium_from_cuprium_ore_and_clean_water"
+          },
+          "2160": {
+            "building": "protocol_stash",
+            "at": {
+              "x": 35,
+              "y": 26
+            },
+            "rotation": 0
+          },
+          "2161": {
+            "building": "waste_treatment_unit",
+            "at": {
+              "x": 35,
+              "y": 29
+            },
+            "rotation": 180
+          },
+          "2162": {
+            "building": "pipe_splitter",
+            "at": {
+              "x": 34,
+              "y": 21
+            },
+            "rotation": 90
+          },
+          "2163": {
+            "building": "pipe_control_port",
+            "at": {
+              "x": 34,
+              "y": 22
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "clean_water",
+              "limit": 30
+            }
+          },
+          "2164": {
+            "building": "xiranite_pylon",
+            "at": {
+              "x": 20,
+              "y": 28
+            },
+            "rotation": 0
+          },
+          "2165": {
+            "building": "xiranite_pylon",
+            "at": {
+              "x": 32,
+              "y": 28
+            },
+            "rotation": 0
+          },
+          "2166": {
+            "building": "depot_unloader",
+            "at": {
+              "x": 40,
+              "y": 20
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "originium_ore"
+            }
+          },
+          "2167": {
+            "building": "depot_unloader",
+            "at": {
+              "x": 43,
+              "y": 20
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "originium_ore"
+            }
+          },
+          "2168": {
+            "building": "depot_unloader",
+            "at": {
+              "x": 49,
+              "y": 20
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "originium_ore"
+            }
+          },
+          "2169": {
+            "building": "depot_unloader",
+            "at": {
+              "x": 52,
+              "y": 20
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "originium_ore"
+            }
+          },
+          "2170": {
+            "building": "shredding_unit",
+            "at": {
+              "x": 40,
+              "y": 22
+            },
+            "rotation": 0,
+            "recipe": "originium_powder"
+          },
+          "2171": {
+            "building": "shredding_unit",
+            "at": {
+              "x": 43,
+              "y": 22
+            },
+            "rotation": 0,
+            "recipe": "originium_powder"
+          },
+          "2172": {
+            "building": "shredding_unit",
+            "at": {
+              "x": 49,
+              "y": 22
+            },
+            "rotation": 0,
+            "recipe": "originium_powder"
+          },
+          "2173": {
+            "building": "shredding_unit",
+            "at": {
+              "x": 52,
+              "y": 22
+            },
+            "rotation": 0,
+            "recipe": "originium_powder"
+          },
+          "2174": {
+            "building": "grinding_unit",
+            "at": {
+              "x": 40,
+              "y": 26
+            },
+            "rotation": 0,
+            "recipe": "dense_originium_powder"
+          },
+          "2175": {
+            "building": "grinding_unit",
+            "at": {
+              "x": 49,
+              "y": 26
+            },
+            "rotation": 0,
+            "recipe": "dense_originium_powder"
+          },
+          "2176": {
+            "building": "shredding_unit",
+            "at": {
+              "x": 46,
+              "y": 27
+            },
+            "rotation": 180,
+            "recipe": "sandleaf_powder"
+          },
+          "2177": {
+            "building": "protocol_stash",
+            "at": {
+              "x": 40,
+              "y": 31
+            },
+            "rotation": 0
+          },
+          "2178": {
+            "building": "belt_bridge",
+            "at": {
+              "x": 47,
+              "y": 30
+            },
+            "rotation": 0
+          },
+          "2179": {
+            "building": "planting_unit",
+            "at": {
+              "x": 44,
+              "y": 31
+            },
+            "rotation": 180,
+            "recipe": "sandleaf"
+          },
+          "2180": {
+            "building": "planting_unit",
+            "at": {
+              "x": 49,
+              "y": 31
+            },
+            "rotation": 0,
+            "recipe": "sandleaf"
+          },
+          "2181": {
+            "building": "seed_picking_unit",
+            "at": {
+              "x": 48,
+              "y": 36
+            },
+            "rotation": 90,
+            "recipe": "sandleaf_seed"
+          },
+          "2182": {
+            "building": "xiranite_pylon",
+            "at": {
+              "x": 46,
+              "y": 23
+            },
+            "rotation": 0
+          },
+          "2183": {
+            "building": "xiranite_pylon",
+            "at": {
+              "x": 45,
+              "y": 36
+            },
+            "rotation": 0
+          },
+          "2185": {
+            "building": "depot_unloader",
+            "at": {
+              "x": 58,
+              "y": 20
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "cuprium"
+            }
+          },
+          "2186": {
+            "building": "depot_unloader",
+            "at": {
+              "x": 66,
+              "y": 20
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "cuprium"
+            }
+          },
+          "2187": {
+            "building": "depot_unloader",
+            "at": {
+              "x": 76,
+              "y": 38
+            },
+            "rotation": 90,
+            "settings": {
+              "item": "xiranite"
+            }
+          },
+          "2188": {
+            "building": "forge_of_luminance",
+            "at": {
+              "x": 61,
+              "y": 20
+            },
+            "rotation": 180
+          },
+          "2189": {
+            "building": "bipolar_forge_of_luminance",
+            "at": {
+              "x": 70,
+              "y": 29
+            },
+            "rotation": 180
+          },
+          "2190": {
+            "building": "forge_of_luminance",
+            "at": {
+              "x": 70,
+              "y": 47
+            },
+            "rotation": 0
+          },
+          "2191": {
+            "building": "protocol_stash",
+            "at": {
+              "x": 61,
+              "y": 34
+            },
+            "rotation": 0,
+            "settings": {
+              "storage_mode": "local"
+            }
+          },
+          "2192": {
+            "building": "item_control_port",
+            "at": {
+              "x": 62,
+              "y": 37
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "l_cuprium"
+            }
+          },
+          "2193": {
+            "building": "item_control_port",
+            "at": {
+              "x": 63,
+              "y": 37
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "cuprium"
+            }
+          },
+          "2194": {
+            "building": "protocol_stash",
+            "at": {
+              "x": 67,
+              "y": 39
+            },
+            "rotation": 90,
+            "settings": {
+              "storage_mode": "local"
+            }
+          },
+          "2195": {
+            "building": "item_control_port",
+            "at": {
+              "x": 66,
+              "y": 40
+            },
+            "rotation": 90,
+            "settings": {
+              "item": "luminarite"
+            }
+          },
+          "2196": {
+            "building": "fitting_unit",
+            "at": {
+              "x": 58,
+              "y": 40
+            },
+            "rotation": 0,
+            "recipe": "l_cuprium_part"
+          },
+          "2197": {
+            "building": "fitting_unit",
+            "at": {
+              "x": 61,
+              "y": 40
+            },
+            "rotation": 0,
+            "recipe": "l_cuprium_part"
+          },
+          "2198": {
+            "building": "packaging_unit",
+            "at": {
+              "x": 58,
+              "y": 44
+            },
+            "rotation": 0,
+            "recipe": "cupkg_luminarite_component"
+          },
+          "2200": {
+            "building": "spawner",
+            "at": {
+              "x": 53,
+              "y": 12
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "xiragen"
+            }
+          },
+          "2201": {
+            "building": "conduit_inlet",
+            "at": {
+              "x": 52,
+              "y": 13
+            },
+            "rotation": 90
+          },
+          "2202": {
+            "building": "conduit_outlet",
+            "at": {
+              "x": 71,
+              "y": 23
+            },
+            "rotation": 0
+          },
+          "2203": {
+            "building": "pipe_splitter",
+            "at": {
+              "x": 74,
+              "y": 24
+            },
+            "rotation": 270
+          },
+          "2204": {
+            "building": "pipe_control_port",
+            "at": {
+              "x": 66,
+              "y": 22
+            },
+            "rotation": 90,
+            "settings": {
+              "item": "xiragen",
+              "limit": 12
+            }
+          },
+          "2205": {
+            "building": "pipe_splitter",
+            "at": {
+              "x": 76,
+              "y": 31
+            },
+            "rotation": 0
+          },
+          "2206": {
+            "building": "pipe_control_port",
+            "at": {
+              "x": 75,
+              "y": 31
+            },
+            "rotation": 90,
+            "settings": {
+              "item": "xiragen",
+              "limit": 12
+            }
+          },
+          "2207": {
+            "building": "pipe_control_port",
+            "at": {
+              "x": 69,
+              "y": 48
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "xiragen",
+              "limit": 12
+            }
+          },
+          "2208": {
+            "building": "xiranite_pylon",
+            "at": {
+              "x": 64,
+              "y": 44
+            },
+            "rotation": 0
+          },
+          "2209": {
+            "building": "forge_of_luminance",
+            "at": {
+              "x": 52,
+              "y": 61
+            },
+            "rotation": 90,
+            "settings": {
+              "formation": [
+                "turbid"
+              ]
+            }
+          },
+          "2210": {
+            "building": "bipolar_forge_of_luminance",
+            "at": {
+              "x": 61,
+              "y": 52
+            },
+            "rotation": 90,
+            "settings": {
+              "formation": [
+                "turbid",
+                "turbid"
+              ]
+            }
+          },
+          "2211": {
+            "building": "forge_of_luminance",
+            "at": {
+              "x": 70,
+              "y": 61
+            },
+            "rotation": 0,
+            "settings": {
+              "formation": [
+                "turbid"
+              ]
+            }
+          },
+          "2212": {
+            "building": "depot_unloader",
+            "at": {
+              "x": 76,
+              "y": 53
+            },
+            "rotation": 90,
+            "settings": {
+              "item": "cuprium"
+            }
+          },
+          "2213": {
+            "building": "depot_unloader",
+            "at": {
+              "x": 76,
+              "y": 50
+            },
+            "rotation": 90,
+            "settings": {
+              "item": "cuprium"
+            }
+          },
+          "2214": {
+            "building": "depot_unloader",
+            "at": {
+              "x": 76,
+              "y": 64
+            },
+            "rotation": 90,
+            "settings": {
+              "item": "cuprium"
+            }
+          },
+          "2215": {
+            "building": "depot_unloader",
+            "at": {
+              "x": 76,
+              "y": 68
+            },
+            "rotation": 90,
+            "settings": {
+              "item": "heavy_xiranite"
+            }
+          },
+          "2217": {
+            "building": "protocol_stash",
+            "at": {
+              "x": 72,
+              "y": 58
+            },
+            "rotation": 90,
+            "settings": {
+              "storage_mode": "local"
+            }
+          },
+          "2218": {
+            "building": "item_control_port",
+            "at": {
+              "x": 71,
+              "y": 59
+            },
+            "rotation": 90,
+            "settings": {
+              "item": "cuprium"
+            }
+          },
+          "2219": {
+            "building": "item_control_port",
+            "at": {
+              "x": 71,
+              "y": 60
+            },
+            "rotation": 90,
+            "settings": {
+              "item": "t_cuprium"
+            }
+          },
+          "2220": {
+            "building": "protocol_stash",
+            "at": {
+              "x": 60,
+              "y": 66
+            },
+            "rotation": 0,
+            "settings": {
+              "storage_mode": "local"
+            }
+          },
+          "2221": {
+            "building": "item_control_port",
+            "at": {
+              "x": 60,
+              "y": 69
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "t_cuprium"
+            }
+          },
+          "2222": {
+            "building": "item_control_port",
+            "at": {
+              "x": 62,
+              "y": 69
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "cuprium"
+            }
+          },
+          "2223": {
+            "building": "fitting_unit",
+            "at": {
+              "x": 56,
+              "y": 71
+            },
+            "rotation": 0,
+            "recipe": "t_cuprium_part"
+          },
+          "2224": {
+            "building": "fitting_unit",
+            "at": {
+              "x": 59,
+              "y": 71
+            },
+            "rotation": 0,
+            "recipe": "t_cuprium_part"
+          },
+          "2225": {
+            "building": "fitting_unit",
+            "at": {
+              "x": 62,
+              "y": 71
+            },
+            "rotation": 0,
+            "recipe": "t_cuprium_part"
+          },
+          "2226": {
+            "building": "packaging_unit",
+            "at": {
+              "x": 67,
+              "y": 71
+            },
+            "rotation": 270,
+            "recipe": "cupkg_heavy_ic"
+          },
+          "2227": {
+            "building": "rebuilding_supply_port",
+            "at": {
+              "x": 72,
+              "y": 73
+            },
+            "rotation": 270
+          },
+          "2228": {
+            "building": "spawner",
+            "at": {
+              "x": 57,
+              "y": 12
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "xiragen"
+            }
+          },
+          "2229": {
+            "building": "conduit_inlet",
+            "at": {
+              "x": 56,
+              "y": 13
+            },
+            "rotation": 90
+          },
+          "2230": {
+            "building": "conduit_outlet",
+            "at": {
+              "x": 56,
+              "y": 52
+            },
+            "rotation": 0
+          },
+          "2231": {
+            "building": "pipe_splitter",
+            "at": {
+              "x": 59,
+              "y": 53
+            },
+            "rotation": 270
+          },
+          "2232": {
+            "building": "pipe_control_port",
+            "at": {
+              "x": 63,
+              "y": 51
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "xiragen",
+              "limit": 12
+            }
+          },
+          "2233": {
+            "building": "pipe_splitter",
+            "at": {
+              "x": 59,
+              "y": 59
+            },
+            "rotation": 0
+          },
+          "2234": {
+            "building": "pipe_control_port",
+            "at": {
+              "x": 54,
+              "y": 60
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "xiragen",
+              "limit": 12
+            }
+          },
+          "2235": {
+            "building": "pipe_control_port",
+            "at": {
+              "x": 69,
+              "y": 63
+            },
+            "rotation": 270,
+            "settings": {
+              "item": "xiragen",
+              "limit": 12
+            }
+          },
+          "2236": {
+            "building": "xiranite_pylon",
+            "at": {
+              "x": 56,
+              "y": 68
+            },
+            "rotation": 0
+          },
+          "2237": {
+            "building": "xiranite_pylon",
+            "at": {
+              "x": 75,
+              "y": 75
+            },
+            "rotation": 0
+          },
+          "2238": {
+            "building": "xiranite_pylon",
+            "at": {
+              "x": 75,
+              "y": 60
+            },
+            "rotation": 0
+          },
+          "2239": {
+            "building": "forge_of_luminance",
+            "at": {
+              "x": 26,
+              "y": 43
+            },
+            "rotation": 180
+          },
+          "2240": {
+            "building": "forge_of_luminance",
+            "at": {
+              "x": 26,
+              "y": 61
+            },
+            "rotation": 0
+          },
+          "2241": {
+            "building": "forge_of_luminance",
+            "at": {
+              "x": 17,
+              "y": 52
+            },
+            "rotation": 90,
+            "settings": {
+              "formation": [
+                "turbid"
+              ]
+            }
+          },
+          "2242": {
+            "building": "forge_of_luminance",
+            "at": {
+              "x": 35,
+              "y": 52
+            },
+            "rotation": 270,
+            "settings": {
+              "formation": [
+                "turbid"
+              ]
+            }
+          },
+          "2243": {
+            "building": "protocol_stash",
+            "at": {
+              "x": 23,
+              "y": 48
+            },
+            "rotation": 90,
+            "settings": {
+              "storage_mode": "local"
+            }
+          },
+          "2244": {
+            "building": "item_control_port",
+            "at": {
+              "x": 22,
+              "y": 48
+            },
+            "rotation": 90,
+            "settings": {
+              "item": "equprium"
+            }
+          },
+          "2245": {
+            "building": "item_control_port",
+            "at": {
+              "x": 22,
+              "y": 49
+            },
+            "rotation": 90,
+            "settings": {
+              "item": "equprium"
+            }
+          },
+          "2246": {
+            "building": "item_control_port",
+            "at": {
+              "x": 22,
+              "y": 50
+            },
+            "rotation": 90,
+            "settings": {
+              "item": "cuprium"
+            }
+          },
+          "2247": {
+            "building": "protocol_stash",
+            "at": {
+              "x": 31,
+              "y": 58
+            },
+            "rotation": 270,
+            "settings": {
+              "storage_mode": "local"
+            }
+          },
+          "2248": {
+            "building": "item_control_port",
+            "at": {
+              "x": 34,
+              "y": 58
+            },
+            "rotation": 270,
+            "settings": {
+              "item": "xiranite"
+            }
+          },
+          "2249": {
+            "building": "item_control_port",
+            "at": {
+              "x": 34,
+              "y": 59
+            },
+            "rotation": 270,
+            "settings": {
+              "item": "equiranite"
+            }
+          },
+          "2250": {
+            "building": "item_control_port",
+            "at": {
+              "x": 34,
+              "y": 60
+            },
+            "rotation": 270,
+            "settings": {
+              "item": "equiranite"
+            }
+          },
+          "2251": {
+            "building": "solid_gas_transmuting_unit",
+            "at": {
+              "x": 17,
+              "y": 43
+            },
+            "rotation": 180,
+            "recipe": "equprium_gas"
+          },
+          "2252": {
+            "building": "moulding_unit",
+            "at": {
+              "x": 25,
+              "y": 67
+            },
+            "rotation": 270,
+            "recipe": "cuprium_canister_from_cuprium_and_inergen"
+          },
+          "2253": {
+            "building": "solid_gas_transmuting_unit",
+            "at": {
+              "x": 36,
+              "y": 58
+            },
+            "rotation": 270,
+            "recipe": "equiragen"
+          },
+          "2254": {
+            "building": "packaging_unit",
+            "at": {
+              "x": 43,
+              "y": 58
+            },
+            "rotation": 0,
+            "recipe": "separator_core"
+          },
+          "2255": {
+            "building": "gas_reactor_globe",
+            "at": {
+              "x": 36,
+              "y": 64
+            },
+            "rotation": 0,
+            "recipe": "clean_lucidolite_gas_from_equprium_gas_and_equiragen"
+          },
+          "2256": {
+            "building": "purification_unit",
+            "at": {
+              "x": 43,
+              "y": 64
+            },
+            "rotation": 0,
+            "recipe": "clean_lucidolite_gas_from_turbid_lucidolite_gas_and_separator_core"
+          },
+          "2257": {
+            "building": "solid_gas_transmuting_unit",
+            "at": {
+              "x": 42,
+              "y": 70
+            },
+            "rotation": 90,
+            "recipe": "lucidolite_from_clean_lucidolite_gas"
+          },
+          "2258": {
+            "building": "fitting_unit",
+            "at": {
+              "x": 38,
+              "y": 69
+            },
+            "rotation": 90,
+            "recipe": "lucidolite_part"
+          },
+          "2259": {
+            "building": "fitting_unit",
+            "at": {
+              "x": 38,
+              "y": 72
+            },
+            "rotation": 90,
+            "recipe": "lucidolite_part"
+          },
+          "2260": {
+            "building": "packaging_unit",
+            "at": {
+              "x": 24,
+              "y": 71
+            },
+            "rotation": 180,
+            "recipe": "lucidolite_energy_brick"
+          },
+          "2261": {
+            "building": "rebuilding_supply_port",
+            "at": {
+              "x": 29,
+              "y": 67
+            },
+            "rotation": 180
+          },
+          "2262": {
+            "building": "packaging_unit",
+            "at": {
+              "x": 30,
+              "y": 71
+            },
+            "rotation": 180,
+            "recipe": "lucidolite_energy_brick"
+          },
+          "2263": {
+            "building": "spawner",
+            "at": {
+              "x": 41,
+              "y": 12
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "inergen"
+            }
+          },
+          "2264": {
+            "building": "conduit_inlet",
+            "at": {
+              "x": 40,
+              "y": 13
+            },
+            "rotation": 90
+          },
+          "2265": {
+            "building": "conduit_outlet",
+            "at": {
+              "x": 17,
+              "y": 62
+            },
+            "rotation": 90
+          },
+          "2266": {
+            "building": "pipe_control_port",
+            "at": {
+              "x": 18,
+              "y": 65
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "inergen",
+              "limit": 12
+            }
+          },
+          "2267": {
+            "building": "spawner",
+            "at": {
+              "x": 45,
+              "y": 12
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "xiragen"
+            }
+          },
+          "2268": {
+            "building": "conduit_inlet",
+            "at": {
+              "x": 44,
+              "y": 13
+            },
+            "rotation": 90
+          },
+          "2269": {
+            "building": "conduit_outlet",
+            "at": {
+              "x": 17,
+              "y": 57
+            },
+            "rotation": 0
+          },
+          "2270": {
+            "building": "spawner",
+            "at": {
+              "x": 49,
+              "y": 12
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "xiragen"
+            }
+          },
+          "2271": {
+            "building": "conduit_inlet",
+            "at": {
+              "x": 48,
+              "y": 13
+            },
+            "rotation": 90
+          },
+          "2272": {
+            "building": "conduit_outlet",
+            "at": {
+              "x": 31,
+              "y": 62
+            },
+            "rotation": 0
+          },
+          "2273": {
+            "building": "xiranite_pylon",
+            "at": {
+              "x": 24,
+              "y": 46
+            },
+            "rotation": 0
+          },
+          "2274": {
+            "building": "xiranite_pylon",
+            "at": {
+              "x": 40,
+              "y": 54
+            },
+            "rotation": 0
+          },
+          "2275": {
+            "building": "xiranite_pylon",
+            "at": {
+              "x": 32,
+              "y": 68
+            },
+            "rotation": 0
+          },
+          "2276": {
+            "building": "pipe_splitter",
+            "at": {
+              "x": 22,
+              "y": 58
+            },
+            "rotation": 270
+          },
+          "2280": {
+            "building": "pipe_control_port",
+            "at": {
+              "x": 19,
+              "y": 51
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "xiragen",
+              "limit": 12
+            }
+          },
+          "2281": {
+            "building": "pipe_control_port",
+            "at": {
+              "x": 19,
+              "y": 48
+            },
+            "rotation": 180,
+            "settings": {
+              "item": "xiragen",
+              "limit": 6
+            }
+          },
+          "2282": {
+            "building": "pipe_control_port",
+            "at": {
+              "x": 31,
+              "y": 45
+            },
+            "rotation": 90,
+            "settings": {
+              "item": "xiragen",
+              "limit": 12
+            }
+          },
+          "2283": {
+            "building": "pipe_control_port",
+            "at": {
+              "x": 36,
+              "y": 57
+            },
+            "rotation": 270,
+            "settings": {
+              "item": "xiragen",
+              "limit": 12
+            }
+          },
+          "2284": {
+            "building": "pipe_control_port",
+            "at": {
+              "x": 24,
+              "y": 59
+            },
+            "rotation": 270,
+            "settings": {
+              "item": "xiragen",
+              "limit": 12
+            }
+          },
+          "2285": {
+            "building": "pipe_splitter",
+            "at": {
+              "x": 34,
+              "y": 63
+            },
+            "rotation": 270
+          },
+          "2286": {
+            "building": "pipe_control_port",
+            "at": {
+              "x": 34,
+              "y": 62
+            },
+            "rotation": 180,
+            "settings": {
+              "item": "xiragen",
+              "limit": 6
+            }
+          },
+          "2287": {
+            "building": "pipe_control_port",
+            "at": {
+              "x": 47,
+              "y": 72
+            },
+            "rotation": 90,
+            "settings": {
+              "item": "xiragen",
+              "limit": 6
+            }
+          },
+          "2289": {
+            "building": "xiranite_pylon",
+            "at": {
+              "x": 52,
+              "y": 57
+            },
+            "rotation": 0
+          },
+          "2292": {
+            "building": "belt_bridge",
+            "at": {
+              "x": 25,
+              "y": 53
+            },
+            "rotation": 0
+          },
+          "2298": {
+            "building": "xiranite_pylon",
+            "at": {
+              "x": 26,
+              "y": 59
+            },
+            "rotation": 0
+          },
+          "2299": {
+            "building": "pipe_control_port",
+            "at": {
+              "x": 41,
+              "y": 67
+            },
+            "rotation": 270,
+            "settings": {
+              "item": "turbid_lucidolite_gas"
+            }
+          },
+          "2300": {
+            "building": "pipe_control_port",
+            "at": {
+              "x": 41,
+              "y": 65
+            },
+            "rotation": 270,
+            "settings": {
+              "item": "clean_lucidolite_gas"
+            }
+          },
+          "2302": {
+            "building": "item_control_port",
+            "at": {
+              "x": 66,
+              "y": 41
+            },
+            "rotation": 90,
+            "settings": {
+              "item": "xiranite"
+            }
+          },
+          "2304": {
+            "building": "xiranite_pylon",
+            "at": {
+              "x": 50,
+              "y": 69
+            },
+            "rotation": 0
+          },
+          "2305": {
+            "building": "protocol_stash",
+            "at": {
+              "x": 57,
+              "y": 33
+            },
+            "rotation": 0,
+            "settings": {
+              "storage_mode": "local"
+            }
+          },
+          "2306": {
+            "building": "item_control_port",
+            "at": {
+              "x": 58,
+              "y": 36
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "l_cuprium"
+            }
+          },
+          "2307": {
+            "building": "item_control_port",
+            "at": {
+              "x": 59,
+              "y": 36
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "cuprium"
+            }
+          },
+          "2308": {
+            "building": "xiranite_pylon",
+            "at": {
+              "x": 64,
+              "y": 57
+            },
+            "rotation": 0
+          },
+          "2309": {
+            "building": "protocol_stash",
+            "at": {
+              "x": 66,
+              "y": 54
+            },
+            "rotation": 0,
+            "settings": {
+              "storage_mode": "local"
+            }
+          },
+          "2310": {
+            "building": "item_control_port",
+            "at": {
+              "x": 66,
+              "y": 57
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "cuprium"
+            }
+          },
+          "2311": {
+            "building": "item_control_port",
+            "at": {
+              "x": 68,
+              "y": 57
+            },
+            "rotation": 0,
+            "settings": {
+              "item": "t_cuprium"
+            }
+          },
+          "2312": {
+            "building": "xiranite_pylon",
+            "at": {
+              "x": 60,
+              "y": 38
+            },
+            "rotation": 0
+          },
+          "2313": {
+            "building": "belt_bridge",
+            "at": {
+              "x": 71,
+              "y": 57
+            },
+            "rotation": 0
+          },
+          "2315": {
+            "building": "belt_bridge",
+            "at": {
+              "x": 69,
+              "y": 60
+            },
+            "rotation": 0
+          },
+          "2316": {
+            "building": "belt_bridge",
+            "at": {
+              "x": 67,
+              "y": 64
+            },
+            "rotation": 0
+          },
+          "2317": {
+            "building": "belt_bridge",
+            "at": {
+              "x": 66,
+              "y": 59
+            },
+            "rotation": 0
+          },
+          "2318": {
+            "building": "belt_bridge",
+            "at": {
+              "x": 68,
+              "y": 60
+            },
+            "rotation": 0
+          },
+          "2319": {
+            "building": "belt_bridge",
+            "at": {
+              "x": 67,
+              "y": 66
+            },
+            "rotation": 0
+          },
+          "2476": {
+            "building": "depot_bus_port",
+            "at": {
+              "x": 17,
+              "y": 77
+            },
+            "rotation": 0
+          },
+          "2477": {
+            "building": "depot_bus_section",
+            "at": {
+              "x": 17,
+              "y": 69
+            },
+            "rotation": 0
+          },
+          "2478": {
+            "building": "depot_bus_section",
+            "at": {
+              "x": 21,
+              "y": 77
+            },
+            "rotation": 90
+          },
+          "2479": {
+            "building": "depot_bus_section",
+            "at": {
+              "x": 29,
+              "y": 77
+            },
+            "rotation": 90
+          },
+          "2480": {
+            "building": "depot_bus_section",
+            "at": {
+              "x": 37,
+              "y": 77
+            },
+            "rotation": 90
+          },
+          "2481": {
+            "building": "depot_bus_section",
+            "at": {
+              "x": 45,
+              "y": 77
+            },
+            "rotation": 90
+          },
+          "2482": {
+            "building": "depot_unloader",
+            "at": {
+              "x": 23,
+              "y": 76
+            },
+            "rotation": 180,
+            "settings": {
+              "item": "dense_originium_powder"
+            }
+          },
+          "2483": {
+            "building": "depot_unloader",
+            "at": {
+              "x": 29,
+              "y": 76
+            },
+            "rotation": 180,
+            "settings": {
+              "item": "dense_originium_powder"
+            }
+          },
+          "2484": {
+            "building": "depot_unloader",
+            "at": {
+              "x": 21,
+              "y": 69
+            },
+            "rotation": 270,
+            "settings": {
+              "item": "cuprium"
+            }
+          },
+          "2485": {
+            "building": "depot_unloader",
+            "at": {
+              "x": 21,
+              "y": 72
+            },
+            "rotation": 270,
+            "settings": {
+              "item": "cuprium"
+            }
+          },
+          "2486": {
+            "building": "depot_unloader",
+            "at": {
+              "x": 47,
+              "y": 76
+            },
+            "rotation": 180,
+            "settings": {
+              "item": "xiranite"
+            }
+          },
+          "2487": {
+            "building": "depot_unloader",
+            "at": {
+              "x": 50,
+              "y": 76
+            },
+            "rotation": 180,
+            "settings": {
+              "item": "xiranite"
+            }
+          },
+          "2546": {
+            "building": "belt_bridge",
+            "at": {
+              "x": 30,
+              "y": 75
+            },
+            "rotation": 0
+          },
+          "2547": {
+            "building": "belt_bridge",
+            "at": {
+              "x": 35,
+              "y": 75
+            },
+            "rotation": 0
+          },
+          "2556": {
+            "building": "pipe_bridge",
+            "at": {
+              "x": 34,
+              "y": 67
+            },
+            "rotation": 0
+          },
+          "2607": {
+            "building": "pipe_bridge",
+            "at": {
+              "x": 18,
+              "y": 66
+            },
+            "rotation": 0
+          },
+          "2613": {
+            "building": "belt_bridge",
+            "at": {
+              "x": 45,
+              "y": 62
+            },
+            "rotation": 0
+          },
+          "2614": {
+            "building": "splitter",
+            "at": {
+              "x": 42,
+              "y": 57
+            },
+            "rotation": 180
+          },
+          "2618": {
+            "building": "pipe_splitter",
+            "at": {
+              "x": 22,
+              "y": 52
+            },
+            "rotation": 180
+          },
+          "2622": {
+            "building": "converger",
+            "at": {
+              "x": 33,
+              "y": 52
+            },
+            "rotation": 90
+          },
+          "2630": {
+            "building": "rebuilding_supply_port",
+            "at": {
+              "x": 64,
+              "y": 46
+            },
+            "rotation": 270
+          },
+          "2632": {
+            "building": "depot_unloader",
+            "at": {
+              "x": 19,
+              "y": 68
+            },
+            "rotation": 180,
+            "settings": {
+              "item": "cuprium"
+            }
+          },
+          "2634": {
+            "building": "depot_loader",
+            "at": {
+              "x": 16,
+              "y": 68
+            },
+            "rotation": 0
+          },
+          "2636": {
+            "building": "splitter",
+            "at": {
+              "x": 20,
+              "y": 67
+            },
+            "rotation": 180
+          },
+          "2638": {
+            "building": "converger",
+            "at": {
+              "x": 21,
+              "y": 67
+            },
+            "rotation": 270
+          },
+          "2640": {
+            "building": "belt_bridge",
+            "at": {
+              "x": 22,
+              "y": 67
+            },
+            "rotation": 270
+          },
+          "2643": {
+            "building": "belt_bridge",
+            "at": {
+              "x": 23,
+              "y": 59
+            },
+            "rotation": 0
+          },
+          "2646": {
+            "building": "belt_bridge",
+            "at": {
+              "x": 42,
+              "y": 56
+            },
+            "rotation": 0
+          },
+          "2649": {
+            "building": "pipe_splitter",
+            "at": {
+              "x": 19,
+              "y": 50
+            },
+            "rotation": 90
+          },
+          "2657": {
+            "building": "pipe_bridge",
+            "at": {
+              "x": 42,
+              "y": 67
+            },
+            "rotation": 0
+          }
+        },
+        "conduits": {
+          "2323": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2124,
+              "port": 0
+            },
+            "to": {
+              "facility": 2126,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 18,
+                "y": 21
+              }
+            ]
+          },
+          "2326": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2127,
+              "port": 4
+            },
+            "to": {
+              "facility": 2128,
+              "port": 2
+            },
+            "path": [
+              {
+                "x": 19,
+                "y": 28
+              }
+            ]
+          },
+          "2327": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2136,
+              "port": 0
+            },
+            "to": {
+              "facility": 2138,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 24,
+                "y": 21
+              }
+            ]
+          },
+          "2330": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2139,
+              "port": 4
+            },
+            "to": {
+              "facility": 2140,
+              "port": 2
+            },
+            "path": [
+              {
+                "x": 25,
+                "y": 28
+              }
+            ]
+          },
+          "2331": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2147,
+              "port": 0
+            },
+            "to": {
+              "facility": 2149,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 30,
+                "y": 21
+              }
+            ]
+          },
+          "2334": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2150,
+              "port": 4
+            },
+            "to": {
+              "facility": 2151,
+              "port": 2
+            },
+            "path": [
+              {
+                "x": 31,
+                "y": 28
+              }
+            ]
+          },
+          "2335": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2158,
+              "port": 0
+            },
+            "to": {
+              "facility": 2159,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 36,
+                "y": 21
+              }
+            ]
+          },
+          "2336": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2159,
+              "port": 5
+            },
+            "to": {
+              "facility": 2160,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 36,
+                "y": 25
+              }
+            ]
+          },
+          "2338": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2131,
+              "port": 2
+            },
+            "to": {
+              "facility": 2143,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 18,
+                "y": 21
+              },
+              {
+                "x": 19,
+                "y": 21
+              },
+              {
+                "x": 20,
+                "y": 21
+              },
+              {
+                "x": 21,
+                "y": 21
+              },
+              {
+                "x": 22,
+                "y": 21
+              },
+              {
+                "x": 23,
+                "y": 21
+              }
+            ]
+          },
+          "2342": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2162,
+              "port": 2
+            },
+            "to": {
+              "facility": 2154,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 33,
+                "y": 21
+              },
+              {
+                "x": 32,
+                "y": 21
+              },
+              {
+                "x": 31,
+                "y": 21
+              },
+              {
+                "x": 30,
+                "y": 21
+              },
+              {
+                "x": 29,
+                "y": 21
+              }
+            ]
+          },
+          "2343": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2163,
+              "port": 1
+            },
+            "to": {
+              "facility": 2159,
+              "port": 3
+            },
+            "path": [
+              {
+                "x": 34,
+                "y": 23
+              }
+            ]
+          },
+          "2346": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2134,
+              "port": 3
+            },
+            "to": {
+              "facility": 2135,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 22,
+                "y": 27
+              },
+              {
+                "x": 22,
+                "y": 28
+              },
+              {
+                "x": 22,
+                "y": 29
+              },
+              {
+                "x": 22,
+                "y": 30
+              },
+              {
+                "x": 22,
+                "y": 31
+              },
+              {
+                "x": 22,
+                "y": 32
+              },
+              {
+                "x": 21,
+                "y": 32
+              }
+            ]
+          },
+          "2347": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2135,
+              "port": 3
+            },
+            "to": {
+              "facility": 2129,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 20,
+                "y": 33
+              }
+            ]
+          },
+          "2349": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2145,
+              "port": 3
+            },
+            "to": {
+              "facility": 2146,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 28,
+                "y": 27
+              },
+              {
+                "x": 28,
+                "y": 28
+              },
+              {
+                "x": 28,
+                "y": 29
+              },
+              {
+                "x": 28,
+                "y": 30
+              },
+              {
+                "x": 28,
+                "y": 31
+              },
+              {
+                "x": 28,
+                "y": 32
+              },
+              {
+                "x": 27,
+                "y": 32
+              }
+            ]
+          },
+          "2350": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2146,
+              "port": 3
+            },
+            "to": {
+              "facility": 2141,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 26,
+                "y": 33
+              }
+            ]
+          },
+          "2352": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2156,
+              "port": 3
+            },
+            "to": {
+              "facility": 2157,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 34,
+                "y": 27
+              },
+              {
+                "x": 34,
+                "y": 28
+              },
+              {
+                "x": 34,
+                "y": 29
+              },
+              {
+                "x": 34,
+                "y": 30
+              },
+              {
+                "x": 34,
+                "y": 31
+              },
+              {
+                "x": 34,
+                "y": 32
+              },
+              {
+                "x": 33,
+                "y": 32
+              }
+            ]
+          },
+          "2353": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2157,
+              "port": 3
+            },
+            "to": {
+              "facility": 2152,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 32,
+                "y": 33
+              }
+            ]
+          },
+          "2354": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2159,
+              "port": 7
+            },
+            "to": {
+              "facility": 2161,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 38,
+                "y": 23
+              },
+              {
+                "x": 38,
+                "y": 24
+              },
+              {
+                "x": 38,
+                "y": 25
+              },
+              {
+                "x": 38,
+                "y": 26
+              },
+              {
+                "x": 38,
+                "y": 27
+              },
+              {
+                "x": 38,
+                "y": 28
+              },
+              {
+                "x": 38,
+                "y": 29
+              },
+              {
+                "x": 38,
+                "y": 30
+              }
+            ]
+          },
+          "2355": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2166,
+              "port": 0
+            },
+            "to": {
+              "facility": 2170,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 41,
+                "y": 21
+              }
+            ]
+          },
+          "2356": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2167,
+              "port": 0
+            },
+            "to": {
+              "facility": 2171,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 44,
+                "y": 21
+              }
+            ]
+          },
+          "2357": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2168,
+              "port": 0
+            },
+            "to": {
+              "facility": 2172,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 50,
+                "y": 21
+              }
+            ]
+          },
+          "2358": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2169,
+              "port": 0
+            },
+            "to": {
+              "facility": 2173,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 53,
+                "y": 21
+              }
+            ]
+          },
+          "2359": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2170,
+              "port": 4
+            },
+            "to": {
+              "facility": 2174,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 41,
+                "y": 25
+              }
+            ]
+          },
+          "2360": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2171,
+              "port": 4
+            },
+            "to": {
+              "facility": 2174,
+              "port": 4
+            },
+            "path": [
+              {
+                "x": 44,
+                "y": 25
+              }
+            ]
+          },
+          "2361": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2172,
+              "port": 4
+            },
+            "to": {
+              "facility": 2175,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 50,
+                "y": 25
+              }
+            ]
+          },
+          "2362": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2173,
+              "port": 4
+            },
+            "to": {
+              "facility": 2175,
+              "port": 4
+            },
+            "path": [
+              {
+                "x": 53,
+                "y": 25
+              }
+            ]
+          },
+          "2363": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2176,
+              "port": 5
+            },
+            "to": {
+              "facility": 2174,
+              "port": 5
+            },
+            "path": [
+              {
+                "x": 46,
+                "y": 26
+              },
+              {
+                "x": 46,
+                "y": 25
+              },
+              {
+                "x": 45,
+                "y": 25
+              }
+            ]
+          },
+          "2364": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2176,
+              "port": 3
+            },
+            "to": {
+              "facility": 2175,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 48,
+                "y": 26
+              },
+              {
+                "x": 48,
+                "y": 25
+              },
+              {
+                "x": 49,
+                "y": 25
+              }
+            ]
+          },
+          "2365": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2174,
+              "port": 6
+            },
+            "to": {
+              "facility": 2177,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 40,
+                "y": 30
+              }
+            ]
+          },
+          "2366": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2175,
+              "port": 6
+            },
+            "to": {
+              "facility": 2178,
+              "port": 3
+            },
+            "path": [
+              {
+                "x": 49,
+                "y": 30
+              },
+              {
+                "x": 48,
+                "y": 30
+              }
+            ]
+          },
+          "2367": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2178,
+              "port": 7
+            },
+            "to": {
+              "facility": 2177,
+              "port": 2
+            },
+            "path": [
+              {
+                "x": 46,
+                "y": 30
+              },
+              {
+                "x": 45,
+                "y": 30
+              },
+              {
+                "x": 44,
+                "y": 30
+              },
+              {
+                "x": 43,
+                "y": 30
+              },
+              {
+                "x": 42,
+                "y": 30
+              }
+            ]
+          },
+          "2376": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2203,
+              "port": 1
+            },
+            "to": {
+              "facility": 2204,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 74,
+                "y": 23
+              },
+              {
+                "x": 74,
+                "y": 22
+              },
+              {
+                "x": 73,
+                "y": 22
+              },
+              {
+                "x": 72,
+                "y": 22
+              },
+              {
+                "x": 71,
+                "y": 22
+              },
+              {
+                "x": 70,
+                "y": 22
+              },
+              {
+                "x": 69,
+                "y": 22
+              },
+              {
+                "x": 68,
+                "y": 22
+              },
+              {
+                "x": 67,
+                "y": 22
+              }
+            ]
+          },
+          "2377": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2203,
+              "port": 3
+            },
+            "to": {
+              "facility": 2205,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 74,
+                "y": 25
+              },
+              {
+                "x": 75,
+                "y": 25
+              },
+              {
+                "x": 76,
+                "y": 25
+              },
+              {
+                "x": 76,
+                "y": 26
+              },
+              {
+                "x": 76,
+                "y": 27
+              },
+              {
+                "x": 76,
+                "y": 28
+              },
+              {
+                "x": 76,
+                "y": 29
+              },
+              {
+                "x": 76,
+                "y": 30
+              }
+            ]
+          },
+          "2378": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2205,
+              "port": 2
+            },
+            "to": {
+              "facility": 2207,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 76,
+                "y": 32
+              },
+              {
+                "x": 76,
+                "y": 33
+              },
+              {
+                "x": 76,
+                "y": 34
+              },
+              {
+                "x": 76,
+                "y": 35
+              },
+              {
+                "x": 76,
+                "y": 36
+              },
+              {
+                "x": 76,
+                "y": 37
+              },
+              {
+                "x": 75,
+                "y": 37
+              },
+              {
+                "x": 75,
+                "y": 38
+              },
+              {
+                "x": 75,
+                "y": 39
+              },
+              {
+                "x": 75,
+                "y": 40
+              },
+              {
+                "x": 75,
+                "y": 41
+              },
+              {
+                "x": 75,
+                "y": 42
+              },
+              {
+                "x": 75,
+                "y": 43
+              },
+              {
+                "x": 75,
+                "y": 44
+              },
+              {
+                "x": 75,
+                "y": 45
+              },
+              {
+                "x": 75,
+                "y": 46
+              },
+              {
+                "x": 74,
+                "y": 46
+              },
+              {
+                "x": 73,
+                "y": 46
+              },
+              {
+                "x": 72,
+                "y": 46
+              },
+              {
+                "x": 71,
+                "y": 46
+              },
+              {
+                "x": 70,
+                "y": 46
+              },
+              {
+                "x": 69,
+                "y": 46
+              },
+              {
+                "x": 69,
+                "y": 47
+              }
+            ]
+          },
+          "2379": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2207,
+              "port": 1
+            },
+            "to": {
+              "facility": 2190,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 69,
+                "y": 49
+              }
+            ]
+          },
+          "2380": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2231,
+              "port": 1
+            },
+            "to": {
+              "facility": 2232,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 59,
+                "y": 52
+              },
+              {
+                "x": 59,
+                "y": 51
+              },
+              {
+                "x": 59,
+                "y": 50
+              },
+              {
+                "x": 60,
+                "y": 50
+              },
+              {
+                "x": 61,
+                "y": 50
+              },
+              {
+                "x": 62,
+                "y": 50
+              },
+              {
+                "x": 63,
+                "y": 50
+              }
+            ]
+          },
+          "2381": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2231,
+              "port": 3
+            },
+            "to": {
+              "facility": 2233,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 59,
+                "y": 54
+              },
+              {
+                "x": 59,
+                "y": 55
+              },
+              {
+                "x": 59,
+                "y": 56
+              },
+              {
+                "x": 59,
+                "y": 57
+              },
+              {
+                "x": 59,
+                "y": 58
+              }
+            ]
+          },
+          "2382": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2233,
+              "port": 3
+            },
+            "to": {
+              "facility": 2234,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 58,
+                "y": 59
+              },
+              {
+                "x": 57,
+                "y": 59
+              },
+              {
+                "x": 56,
+                "y": 59
+              },
+              {
+                "x": 55,
+                "y": 59
+              },
+              {
+                "x": 54,
+                "y": 59
+              }
+            ]
+          },
+          "2384": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2269,
+              "port": 0
+            },
+            "to": {
+              "facility": 2276,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 20,
+                "y": 58
+              },
+              {
+                "x": 21,
+                "y": 58
+              }
+            ]
+          },
+          "2386": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2283,
+              "port": 1
+            },
+            "to": {
+              "facility": 2242,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 37,
+                "y": 57
+              }
+            ]
+          },
+          "2390": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2253,
+              "port": 5
+            },
+            "to": {
+              "facility": 2255,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 39,
+                "y": 57
+              },
+              {
+                "x": 40,
+                "y": 57
+              },
+              {
+                "x": 41,
+                "y": 57
+              },
+              {
+                "x": 41,
+                "y": 58
+              },
+              {
+                "x": 41,
+                "y": 59
+              },
+              {
+                "x": 41,
+                "y": 60
+              },
+              {
+                "x": 41,
+                "y": 61
+              },
+              {
+                "x": 41,
+                "y": 62
+              },
+              {
+                "x": 41,
+                "y": 63
+              },
+              {
+                "x": 40,
+                "y": 63
+              },
+              {
+                "x": 39,
+                "y": 63
+              },
+              {
+                "x": 38,
+                "y": 63
+              },
+              {
+                "x": 37,
+                "y": 63
+              },
+              {
+                "x": 36,
+                "y": 63
+              },
+              {
+                "x": 35,
+                "y": 63
+              },
+              {
+                "x": 35,
+                "y": 64
+              },
+              {
+                "x": 35,
+                "y": 65
+              }
+            ]
+          },
+          "2392": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2284,
+              "port": 1
+            },
+            "to": {
+              "facility": 2240,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 25,
+                "y": 59
+              },
+              {
+                "x": 25,
+                "y": 60
+              },
+              {
+                "x": 25,
+                "y": 61
+              },
+              {
+                "x": 25,
+                "y": 62
+              },
+              {
+                "x": 25,
+                "y": 63
+              }
+            ]
+          },
+          "2397": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2286,
+              "port": 1
+            },
+            "to": {
+              "facility": 2253,
+              "port": 2
+            },
+            "path": [
+              {
+                "x": 34,
+                "y": 61
+              },
+              {
+                "x": 35,
+                "y": 61
+              },
+              {
+                "x": 35,
+                "y": 60
+              }
+            ]
+          },
+          "2399": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2244,
+              "port": 1
+            },
+            "to": {
+              "facility": 2251,
+              "port": 3
+            },
+            "path": [
+              {
+                "x": 21,
+                "y": 48
+              },
+              {
+                "x": 20,
+                "y": 48
+              }
+            ]
+          },
+          "2400": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2245,
+              "port": 1
+            },
+            "to": {
+              "facility": 2251,
+              "port": 4
+            },
+            "path": [
+              {
+                "x": 21,
+                "y": 49
+              },
+              {
+                "x": 20,
+                "y": 49
+              },
+              {
+                "x": 19,
+                "y": 49
+              },
+              {
+                "x": 18,
+                "y": 49
+              },
+              {
+                "x": 18,
+                "y": 48
+              }
+            ]
+          },
+          "2401": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2246,
+              "port": 1
+            },
+            "to": {
+              "facility": 2292,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 21,
+                "y": 50
+              },
+              {
+                "x": 21,
+                "y": 51
+              },
+              {
+                "x": 22,
+                "y": 51
+              },
+              {
+                "x": 23,
+                "y": 51
+              },
+              {
+                "x": 24,
+                "y": 51
+              },
+              {
+                "x": 25,
+                "y": 51
+              },
+              {
+                "x": 25,
+                "y": 52
+              }
+            ]
+          },
+          "2402": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2292,
+              "port": 4
+            },
+            "to": {
+              "facility": 2243,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 25,
+                "y": 54
+              },
+              {
+                "x": 26,
+                "y": 54
+              },
+              {
+                "x": 27,
+                "y": 54
+              },
+              {
+                "x": 27,
+                "y": 53
+              },
+              {
+                "x": 27,
+                "y": 52
+              },
+              {
+                "x": 27,
+                "y": 51
+              },
+              {
+                "x": 27,
+                "y": 50
+              },
+              {
+                "x": 27,
+                "y": 49
+              },
+              {
+                "x": 26,
+                "y": 49
+              }
+            ]
+          },
+          "2405": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2292,
+              "port": 6
+            },
+            "to": {
+              "facility": 2243,
+              "port": 2
+            },
+            "path": [
+              {
+                "x": 26,
+                "y": 53
+              },
+              {
+                "x": 26,
+                "y": 52
+              },
+              {
+                "x": 26,
+                "y": 51
+              },
+              {
+                "x": 26,
+                "y": 50
+              }
+            ]
+          },
+          "2406": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2249,
+              "port": 1
+            },
+            "to": {
+              "facility": 2253,
+              "port": 4
+            },
+            "path": [
+              {
+                "x": 35,
+                "y": 59
+              }
+            ]
+          },
+          "2407": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2250,
+              "port": 1
+            },
+            "to": {
+              "facility": 2253,
+              "port": 3
+            },
+            "path": [
+              {
+                "x": 35,
+                "y": 60
+              },
+              {
+                "x": 35,
+                "y": 61
+              }
+            ]
+          },
+          "2425": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2192,
+              "port": 1
+            },
+            "to": {
+              "facility": 2197,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 62,
+                "y": 38
+              },
+              {
+                "x": 62,
+                "y": 39
+              }
+            ]
+          },
+          "2426": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2221,
+              "port": 1
+            },
+            "to": {
+              "facility": 2224,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 60,
+                "y": 70
+              }
+            ]
+          },
+          "2428": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2306,
+              "port": 1
+            },
+            "to": {
+              "facility": 2196,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 58,
+                "y": 37
+              },
+              {
+                "x": 58,
+                "y": 38
+              },
+              {
+                "x": 58,
+                "y": 39
+              }
+            ]
+          },
+          "2429": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2313,
+              "port": 6
+            },
+            "to": {
+              "facility": 2217,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 72,
+                "y": 57
+              },
+              {
+                "x": 73,
+                "y": 57
+              },
+              {
+                "x": 74,
+                "y": 57
+              },
+              {
+                "x": 75,
+                "y": 57
+              },
+              {
+                "x": 75,
+                "y": 58
+              }
+            ]
+          },
+          "2430": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2218,
+              "port": 1
+            },
+            "to": {
+              "facility": 2313,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 70,
+                "y": 59
+              },
+              {
+                "x": 70,
+                "y": 58
+              },
+              {
+                "x": 71,
+                "y": 58
+              }
+            ]
+          },
+          "2431": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2313,
+              "port": 5
+            },
+            "to": {
+              "facility": 2217,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 71,
+                "y": 56
+              },
+              {
+                "x": 72,
+                "y": 56
+              },
+              {
+                "x": 73,
+                "y": 56
+              },
+              {
+                "x": 74,
+                "y": 56
+              },
+              {
+                "x": 74,
+                "y": 55
+              },
+              {
+                "x": 75,
+                "y": 55
+              },
+              {
+                "x": 75,
+                "y": 56
+              },
+              {
+                "x": 76,
+                "y": 56
+              },
+              {
+                "x": 76,
+                "y": 57
+              },
+              {
+                "x": 76,
+                "y": 58
+              },
+              {
+                "x": 76,
+                "y": 59
+              },
+              {
+                "x": 75,
+                "y": 59
+              }
+            ]
+          },
+          "2432": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2307,
+              "port": 1
+            },
+            "to": {
+              "facility": 2305,
+              "port": 2
+            },
+            "path": [
+              {
+                "x": 59,
+                "y": 37
+              },
+              {
+                "x": 60,
+                "y": 37
+              },
+              {
+                "x": 60,
+                "y": 36
+              },
+              {
+                "x": 60,
+                "y": 35
+              },
+              {
+                "x": 60,
+                "y": 34
+              },
+              {
+                "x": 60,
+                "y": 33
+              },
+              {
+                "x": 61,
+                "y": 33
+              },
+              {
+                "x": 61,
+                "y": 32
+              },
+              {
+                "x": 61,
+                "y": 31
+              },
+              {
+                "x": 60,
+                "y": 31
+              },
+              {
+                "x": 59,
+                "y": 31
+              },
+              {
+                "x": 59,
+                "y": 32
+              }
+            ]
+          },
+          "2433": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2233,
+              "port": 1
+            },
+            "to": {
+              "facility": 2235,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 60,
+                "y": 59
+              },
+              {
+                "x": 61,
+                "y": 59
+              },
+              {
+                "x": 62,
+                "y": 59
+              },
+              {
+                "x": 63,
+                "y": 59
+              },
+              {
+                "x": 64,
+                "y": 59
+              },
+              {
+                "x": 65,
+                "y": 59
+              },
+              {
+                "x": 66,
+                "y": 59
+              },
+              {
+                "x": 67,
+                "y": 59
+              },
+              {
+                "x": 67,
+                "y": 60
+              },
+              {
+                "x": 67,
+                "y": 61
+              },
+              {
+                "x": 67,
+                "y": 62
+              },
+              {
+                "x": 67,
+                "y": 63
+              },
+              {
+                "x": 68,
+                "y": 63
+              }
+            ]
+          },
+          "2434": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2222,
+              "port": 1
+            },
+            "to": {
+              "facility": 2220,
+              "port": 2
+            },
+            "path": [
+              {
+                "x": 62,
+                "y": 70
+              },
+              {
+                "x": 63,
+                "y": 70
+              },
+              {
+                "x": 63,
+                "y": 69
+              },
+              {
+                "x": 63,
+                "y": 68
+              },
+              {
+                "x": 63,
+                "y": 67
+              },
+              {
+                "x": 63,
+                "y": 66
+              },
+              {
+                "x": 63,
+                "y": 65
+              },
+              {
+                "x": 63,
+                "y": 64
+              },
+              {
+                "x": 63,
+                "y": 63
+              },
+              {
+                "x": 63,
+                "y": 62
+              },
+              {
+                "x": 62,
+                "y": 62
+              },
+              {
+                "x": 62,
+                "y": 63
+              },
+              {
+                "x": 62,
+                "y": 64
+              },
+              {
+                "x": 62,
+                "y": 65
+              }
+            ]
+          },
+          "2435": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2213,
+              "port": 0
+            },
+            "to": {
+              "facility": 2309,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 75,
+                "y": 51
+              },
+              {
+                "x": 75,
+                "y": 52
+              },
+              {
+                "x": 74,
+                "y": 52
+              },
+              {
+                "x": 73,
+                "y": 52
+              },
+              {
+                "x": 72,
+                "y": 52
+              },
+              {
+                "x": 71,
+                "y": 52
+              },
+              {
+                "x": 70,
+                "y": 52
+              },
+              {
+                "x": 69,
+                "y": 52
+              },
+              {
+                "x": 68,
+                "y": 52
+              },
+              {
+                "x": 67,
+                "y": 52
+              },
+              {
+                "x": 66,
+                "y": 52
+              },
+              {
+                "x": 66,
+                "y": 53
+              }
+            ]
+          },
+          "2436": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2185,
+              "port": 0
+            },
+            "to": {
+              "facility": 2305,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 59,
+                "y": 21
+              },
+              {
+                "x": 59,
+                "y": 22
+              },
+              {
+                "x": 59,
+                "y": 23
+              },
+              {
+                "x": 59,
+                "y": 24
+              },
+              {
+                "x": 59,
+                "y": 25
+              },
+              {
+                "x": 59,
+                "y": 26
+              },
+              {
+                "x": 59,
+                "y": 27
+              },
+              {
+                "x": 59,
+                "y": 28
+              },
+              {
+                "x": 60,
+                "y": 28
+              },
+              {
+                "x": 61,
+                "y": 28
+              },
+              {
+                "x": 61,
+                "y": 29
+              },
+              {
+                "x": 62,
+                "y": 29
+              },
+              {
+                "x": 63,
+                "y": 29
+              },
+              {
+                "x": 64,
+                "y": 29
+              },
+              {
+                "x": 65,
+                "y": 29
+              },
+              {
+                "x": 65,
+                "y": 30
+              },
+              {
+                "x": 64,
+                "y": 30
+              },
+              {
+                "x": 63,
+                "y": 30
+              },
+              {
+                "x": 62,
+                "y": 30
+              },
+              {
+                "x": 61,
+                "y": 30
+              },
+              {
+                "x": 60,
+                "y": 30
+              },
+              {
+                "x": 59,
+                "y": 30
+              },
+              {
+                "x": 58,
+                "y": 30
+              },
+              {
+                "x": 58,
+                "y": 31
+              },
+              {
+                "x": 58,
+                "y": 32
+              }
+            ]
+          },
+          "2437": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2186,
+              "port": 0
+            },
+            "to": {
+              "facility": 2191,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 67,
+                "y": 21
+              },
+              {
+                "x": 67,
+                "y": 22
+              },
+              {
+                "x": 67,
+                "y": 23
+              },
+              {
+                "x": 67,
+                "y": 24
+              },
+              {
+                "x": 67,
+                "y": 25
+              },
+              {
+                "x": 67,
+                "y": 26
+              },
+              {
+                "x": 67,
+                "y": 27
+              },
+              {
+                "x": 67,
+                "y": 28
+              },
+              {
+                "x": 67,
+                "y": 29
+              },
+              {
+                "x": 67,
+                "y": 30
+              },
+              {
+                "x": 67,
+                "y": 31
+              },
+              {
+                "x": 66,
+                "y": 31
+              },
+              {
+                "x": 65,
+                "y": 31
+              },
+              {
+                "x": 64,
+                "y": 31
+              },
+              {
+                "x": 63,
+                "y": 31
+              },
+              {
+                "x": 62,
+                "y": 31
+              },
+              {
+                "x": 62,
+                "y": 32
+              },
+              {
+                "x": 62,
+                "y": 33
+              }
+            ]
+          },
+          "2439": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2212,
+              "port": 0
+            },
+            "to": {
+              "facility": 2313,
+              "port": 2
+            },
+            "path": [
+              {
+                "x": 75,
+                "y": 54
+              },
+              {
+                "x": 74,
+                "y": 54
+              },
+              {
+                "x": 74,
+                "y": 53
+              },
+              {
+                "x": 73,
+                "y": 53
+              },
+              {
+                "x": 73,
+                "y": 54
+              },
+              {
+                "x": 73,
+                "y": 55
+              },
+              {
+                "x": 72,
+                "y": 55
+              },
+              {
+                "x": 71,
+                "y": 55
+              },
+              {
+                "x": 70,
+                "y": 55
+              },
+              {
+                "x": 70,
+                "y": 56
+              },
+              {
+                "x": 70,
+                "y": 57
+              }
+            ]
+          },
+          "2440": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2223,
+              "port": 5
+            },
+            "to": {
+              "facility": 2226,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 58,
+                "y": 74
+              },
+              {
+                "x": 58,
+                "y": 75
+              },
+              {
+                "x": 58,
+                "y": 76
+              },
+              {
+                "x": 59,
+                "y": 76
+              },
+              {
+                "x": 60,
+                "y": 76
+              },
+              {
+                "x": 61,
+                "y": 76
+              },
+              {
+                "x": 62,
+                "y": 76
+              },
+              {
+                "x": 63,
+                "y": 76
+              },
+              {
+                "x": 64,
+                "y": 76
+              },
+              {
+                "x": 65,
+                "y": 76
+              },
+              {
+                "x": 66,
+                "y": 76
+              }
+            ]
+          },
+          "2441": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2224,
+              "port": 3
+            },
+            "to": {
+              "facility": 2226,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 59,
+                "y": 74
+              },
+              {
+                "x": 59,
+                "y": 75
+              },
+              {
+                "x": 60,
+                "y": 75
+              },
+              {
+                "x": 61,
+                "y": 75
+              },
+              {
+                "x": 62,
+                "y": 75
+              },
+              {
+                "x": 63,
+                "y": 75
+              },
+              {
+                "x": 64,
+                "y": 75
+              },
+              {
+                "x": 65,
+                "y": 75
+              },
+              {
+                "x": 66,
+                "y": 75
+              }
+            ]
+          },
+          "2442": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2225,
+              "port": 3
+            },
+            "to": {
+              "facility": 2226,
+              "port": 2
+            },
+            "path": [
+              {
+                "x": 62,
+                "y": 74
+              },
+              {
+                "x": 63,
+                "y": 74
+              },
+              {
+                "x": 64,
+                "y": 74
+              },
+              {
+                "x": 65,
+                "y": 74
+              },
+              {
+                "x": 66,
+                "y": 74
+              }
+            ]
+          },
+          "2443": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2215,
+              "port": 0
+            },
+            "to": {
+              "facility": 2226,
+              "port": 5
+            },
+            "path": [
+              {
+                "x": 75,
+                "y": 69
+              },
+              {
+                "x": 74,
+                "y": 69
+              },
+              {
+                "x": 73,
+                "y": 69
+              },
+              {
+                "x": 72,
+                "y": 69
+              },
+              {
+                "x": 71,
+                "y": 69
+              },
+              {
+                "x": 70,
+                "y": 69
+              },
+              {
+                "x": 69,
+                "y": 69
+              },
+              {
+                "x": 68,
+                "y": 69
+              },
+              {
+                "x": 67,
+                "y": 69
+              },
+              {
+                "x": 67,
+                "y": 70
+              },
+              {
+                "x": 66,
+                "y": 70
+              },
+              {
+                "x": 66,
+                "y": 71
+              }
+            ]
+          },
+          "2444": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2226,
+              "port": 8
+            },
+            "to": {
+              "facility": 2227,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 71,
+                "y": 74
+              }
+            ]
+          },
+          "2449": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2214,
+              "port": 0
+            },
+            "to": {
+              "facility": 2319,
+              "port": 3
+            },
+            "path": [
+              {
+                "x": 75,
+                "y": 65
+              },
+              {
+                "x": 75,
+                "y": 66
+              },
+              {
+                "x": 74,
+                "y": 66
+              },
+              {
+                "x": 73,
+                "y": 66
+              },
+              {
+                "x": 72,
+                "y": 66
+              },
+              {
+                "x": 71,
+                "y": 66
+              },
+              {
+                "x": 70,
+                "y": 66
+              },
+              {
+                "x": 69,
+                "y": 66
+              },
+              {
+                "x": 68,
+                "y": 66
+              }
+            ]
+          },
+          "2450": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2310,
+              "port": 1
+            },
+            "to": {
+              "facility": 2317,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 66,
+                "y": 58
+              }
+            ]
+          },
+          "2451": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2315,
+              "port": 5
+            },
+            "to": {
+              "facility": 2309,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 69,
+                "y": 59
+              },
+              {
+                "x": 69,
+                "y": 58
+              },
+              {
+                "x": 69,
+                "y": 57
+              },
+              {
+                "x": 69,
+                "y": 56
+              },
+              {
+                "x": 69,
+                "y": 55
+              },
+              {
+                "x": 69,
+                "y": 54
+              },
+              {
+                "x": 70,
+                "y": 54
+              },
+              {
+                "x": 71,
+                "y": 54
+              },
+              {
+                "x": 72,
+                "y": 54
+              },
+              {
+                "x": 72,
+                "y": 53
+              },
+              {
+                "x": 71,
+                "y": 53
+              },
+              {
+                "x": 70,
+                "y": 53
+              },
+              {
+                "x": 69,
+                "y": 53
+              },
+              {
+                "x": 68,
+                "y": 53
+              },
+              {
+                "x": 67,
+                "y": 53
+              }
+            ]
+          },
+          "2452": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2316,
+              "port": 6
+            },
+            "to": {
+              "facility": 2315,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 68,
+                "y": 64
+              },
+              {
+                "x": 68,
+                "y": 63
+              },
+              {
+                "x": 68,
+                "y": 62
+              },
+              {
+                "x": 69,
+                "y": 62
+              },
+              {
+                "x": 69,
+                "y": 61
+              }
+            ]
+          },
+          "2453": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2317,
+              "port": 4
+            },
+            "to": {
+              "facility": 2316,
+              "port": 2
+            },
+            "path": [
+              {
+                "x": 66,
+                "y": 60
+              },
+              {
+                "x": 65,
+                "y": 60
+              },
+              {
+                "x": 65,
+                "y": 61
+              },
+              {
+                "x": 65,
+                "y": 62
+              },
+              {
+                "x": 65,
+                "y": 63
+              },
+              {
+                "x": 65,
+                "y": 64
+              },
+              {
+                "x": 65,
+                "y": 65
+              },
+              {
+                "x": 66,
+                "y": 65
+              },
+              {
+                "x": 66,
+                "y": 64
+              }
+            ]
+          },
+          "2454": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2219,
+              "port": 1
+            },
+            "to": {
+              "facility": 2315,
+              "port": 3
+            },
+            "path": [
+              {
+                "x": 70,
+                "y": 60
+              }
+            ]
+          },
+          "2455": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2318,
+              "port": 7
+            },
+            "to": {
+              "facility": 2317,
+              "port": 3
+            },
+            "path": [
+              {
+                "x": 67,
+                "y": 60
+              },
+              {
+                "x": 67,
+                "y": 59
+              }
+            ]
+          },
+          "2456": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2317,
+              "port": 7
+            },
+            "to": {
+              "facility": 2223,
+              "port": 2
+            },
+            "path": [
+              {
+                "x": 65,
+                "y": 59
+              },
+              {
+                "x": 64,
+                "y": 59
+              },
+              {
+                "x": 63,
+                "y": 59
+              },
+              {
+                "x": 62,
+                "y": 59
+              },
+              {
+                "x": 61,
+                "y": 59
+              },
+              {
+                "x": 60,
+                "y": 59
+              },
+              {
+                "x": 60,
+                "y": 60
+              },
+              {
+                "x": 59,
+                "y": 60
+              },
+              {
+                "x": 58,
+                "y": 60
+              },
+              {
+                "x": 58,
+                "y": 61
+              },
+              {
+                "x": 58,
+                "y": 62
+              },
+              {
+                "x": 58,
+                "y": 63
+              },
+              {
+                "x": 58,
+                "y": 64
+              },
+              {
+                "x": 58,
+                "y": 65
+              },
+              {
+                "x": 58,
+                "y": 66
+              },
+              {
+                "x": 58,
+                "y": 67
+              },
+              {
+                "x": 58,
+                "y": 68
+              },
+              {
+                "x": 58,
+                "y": 69
+              },
+              {
+                "x": 58,
+                "y": 70
+              }
+            ]
+          },
+          "2457": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2319,
+              "port": 7
+            },
+            "to": {
+              "facility": 2220,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 66,
+                "y": 66
+              },
+              {
+                "x": 65,
+                "y": 66
+              },
+              {
+                "x": 64,
+                "y": 66
+              },
+              {
+                "x": 64,
+                "y": 65
+              },
+              {
+                "x": 64,
+                "y": 64
+              },
+              {
+                "x": 64,
+                "y": 63
+              },
+              {
+                "x": 64,
+                "y": 62
+              },
+              {
+                "x": 64,
+                "y": 61
+              },
+              {
+                "x": 63,
+                "y": 61
+              },
+              {
+                "x": 62,
+                "y": 61
+              },
+              {
+                "x": 61,
+                "y": 61
+              },
+              {
+                "x": 61,
+                "y": 62
+              },
+              {
+                "x": 61,
+                "y": 63
+              },
+              {
+                "x": 61,
+                "y": 64
+              },
+              {
+                "x": 61,
+                "y": 65
+              }
+            ]
+          },
+          "2458": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2311,
+              "port": 1
+            },
+            "to": {
+              "facility": 2318,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 68,
+                "y": 58
+              },
+              {
+                "x": 68,
+                "y": 59
+              }
+            ]
+          },
+          "2459": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2318,
+              "port": 4
+            },
+            "to": {
+              "facility": 2316,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 68,
+                "y": 61
+              },
+              {
+                "x": 67,
+                "y": 61
+              },
+              {
+                "x": 67,
+                "y": 62
+              },
+              {
+                "x": 67,
+                "y": 63
+              }
+            ]
+          },
+          "2460": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2316,
+              "port": 4
+            },
+            "to": {
+              "facility": 2319,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 67,
+                "y": 65
+              }
+            ]
+          },
+          "2461": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2319,
+              "port": 4
+            },
+            "to": {
+              "facility": 2225,
+              "port": 2
+            },
+            "path": [
+              {
+                "x": 67,
+                "y": 67
+              },
+              {
+                "x": 67,
+                "y": 68
+              },
+              {
+                "x": 66,
+                "y": 68
+              },
+              {
+                "x": 65,
+                "y": 68
+              },
+              {
+                "x": 64,
+                "y": 68
+              },
+              {
+                "x": 64,
+                "y": 69
+              },
+              {
+                "x": 64,
+                "y": 70
+              }
+            ]
+          },
+          "2548": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2482,
+              "port": 0
+            },
+            "to": {
+              "facility": 2260,
+              "port": 5
+            },
+            "path": [
+              {
+                "x": 24,
+                "y": 75
+              }
+            ]
+          },
+          "2549": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2260,
+              "port": 6
+            },
+            "to": {
+              "facility": 2261,
+              "port": 2
+            },
+            "path": [
+              {
+                "x": 29,
+                "y": 70
+              }
+            ]
+          },
+          "2550": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2262,
+              "port": 11
+            },
+            "to": {
+              "facility": 2261,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 30,
+                "y": 70
+              }
+            ]
+          },
+          "2551": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2258,
+              "port": 5
+            },
+            "to": {
+              "facility": 2547,
+              "port": 3
+            },
+            "path": [
+              {
+                "x": 37,
+                "y": 71
+              },
+              {
+                "x": 36,
+                "y": 71
+              },
+              {
+                "x": 36,
+                "y": 72
+              },
+              {
+                "x": 36,
+                "y": 73
+              },
+              {
+                "x": 36,
+                "y": 74
+              },
+              {
+                "x": 36,
+                "y": 75
+              }
+            ]
+          },
+          "2552": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2547,
+              "port": 7
+            },
+            "to": {
+              "facility": 2546,
+              "port": 3
+            },
+            "path": [
+              {
+                "x": 34,
+                "y": 75
+              },
+              {
+                "x": 33,
+                "y": 75
+              },
+              {
+                "x": 32,
+                "y": 75
+              },
+              {
+                "x": 31,
+                "y": 75
+              }
+            ]
+          },
+          "2553": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2546,
+              "port": 7
+            },
+            "to": {
+              "facility": 2260,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 29,
+                "y": 75
+              }
+            ]
+          },
+          "2554": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2259,
+              "port": 5
+            },
+            "to": {
+              "facility": 2547,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 37,
+                "y": 74
+              },
+              {
+                "x": 37,
+                "y": 75
+              },
+              {
+                "x": 37,
+                "y": 76
+              },
+              {
+                "x": 36,
+                "y": 76
+              },
+              {
+                "x": 35,
+                "y": 76
+              }
+            ]
+          },
+          "2555": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2251,
+              "port": 5
+            },
+            "to": {
+              "facility": 2255,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 16,
+                "y": 44
+              },
+              {
+                "x": 16,
+                "y": 45
+              },
+              {
+                "x": 16,
+                "y": 46
+              },
+              {
+                "x": 16,
+                "y": 47
+              },
+              {
+                "x": 16,
+                "y": 48
+              },
+              {
+                "x": 16,
+                "y": 49
+              },
+              {
+                "x": 16,
+                "y": 50
+              },
+              {
+                "x": 16,
+                "y": 51
+              },
+              {
+                "x": 16,
+                "y": 52
+              },
+              {
+                "x": 16,
+                "y": 53
+              },
+              {
+                "x": 16,
+                "y": 54
+              },
+              {
+                "x": 16,
+                "y": 55
+              },
+              {
+                "x": 16,
+                "y": 56
+              },
+              {
+                "x": 16,
+                "y": 57
+              },
+              {
+                "x": 16,
+                "y": 58
+              },
+              {
+                "x": 16,
+                "y": 59
+              },
+              {
+                "x": 16,
+                "y": 60
+              },
+              {
+                "x": 16,
+                "y": 61
+              },
+              {
+                "x": 16,
+                "y": 62
+              },
+              {
+                "x": 16,
+                "y": 63
+              },
+              {
+                "x": 16,
+                "y": 64
+              },
+              {
+                "x": 16,
+                "y": 65
+              },
+              {
+                "x": 16,
+                "y": 66
+              },
+              {
+                "x": 17,
+                "y": 66
+              },
+              {
+                "x": 18,
+                "y": 66
+              },
+              {
+                "x": 19,
+                "y": 66
+              },
+              {
+                "x": 20,
+                "y": 66
+              },
+              {
+                "x": 21,
+                "y": 66
+              },
+              {
+                "x": 22,
+                "y": 66
+              },
+              {
+                "x": 23,
+                "y": 66
+              },
+              {
+                "x": 24,
+                "y": 66
+              },
+              {
+                "x": 25,
+                "y": 66
+              },
+              {
+                "x": 26,
+                "y": 66
+              },
+              {
+                "x": 27,
+                "y": 66
+              },
+              {
+                "x": 28,
+                "y": 66
+              },
+              {
+                "x": 29,
+                "y": 66
+              },
+              {
+                "x": 30,
+                "y": 66
+              },
+              {
+                "x": 31,
+                "y": 66
+              },
+              {
+                "x": 32,
+                "y": 66
+              },
+              {
+                "x": 33,
+                "y": 66
+              },
+              {
+                "x": 33,
+                "y": 67
+              },
+              {
+                "x": 34,
+                "y": 67
+              },
+              {
+                "x": 35,
+                "y": 67
+              }
+            ]
+          },
+          "2557": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2285,
+              "port": 3
+            },
+            "to": {
+              "facility": 2287,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 34,
+                "y": 64
+              },
+              {
+                "x": 34,
+                "y": 65
+              },
+              {
+                "x": 34,
+                "y": 66
+              },
+              {
+                "x": 34,
+                "y": 67
+              },
+              {
+                "x": 34,
+                "y": 68
+              },
+              {
+                "x": 34,
+                "y": 69
+              },
+              {
+                "x": 35,
+                "y": 69
+              },
+              {
+                "x": 36,
+                "y": 69
+              },
+              {
+                "x": 36,
+                "y": 70
+              },
+              {
+                "x": 36,
+                "y": 71
+              },
+              {
+                "x": 36,
+                "y": 72
+              },
+              {
+                "x": 36,
+                "y": 73
+              },
+              {
+                "x": 36,
+                "y": 74
+              },
+              {
+                "x": 36,
+                "y": 75
+              },
+              {
+                "x": 36,
+                "y": 76
+              },
+              {
+                "x": 37,
+                "y": 76
+              },
+              {
+                "x": 38,
+                "y": 76
+              },
+              {
+                "x": 39,
+                "y": 76
+              },
+              {
+                "x": 40,
+                "y": 76
+              },
+              {
+                "x": 41,
+                "y": 76
+              },
+              {
+                "x": 42,
+                "y": 76
+              },
+              {
+                "x": 43,
+                "y": 76
+              },
+              {
+                "x": 44,
+                "y": 76
+              },
+              {
+                "x": 45,
+                "y": 76
+              },
+              {
+                "x": 46,
+                "y": 76
+              },
+              {
+                "x": 47,
+                "y": 76
+              },
+              {
+                "x": 48,
+                "y": 76
+              },
+              {
+                "x": 48,
+                "y": 75
+              },
+              {
+                "x": 48,
+                "y": 74
+              },
+              {
+                "x": 48,
+                "y": 73
+              },
+              {
+                "x": 48,
+                "y": 72
+              }
+            ]
+          },
+          "2561": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2485,
+              "port": 0
+            },
+            "to": {
+              "facility": 2252,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 22,
+                "y": 73
+              },
+              {
+                "x": 23,
+                "y": 73
+              },
+              {
+                "x": 23,
+                "y": 72
+              },
+              {
+                "x": 23,
+                "y": 71
+              },
+              {
+                "x": 23,
+                "y": 70
+              },
+              {
+                "x": 23,
+                "y": 69
+              },
+              {
+                "x": 24,
+                "y": 69
+              }
+            ]
+          },
+          "2578": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2125,
+              "port": 0
+            },
+            "to": {
+              "facility": 2127,
+              "port": 2
+            },
+            "path": [
+              {
+                "x": 21,
+                "y": 21
+              },
+              {
+                "x": 21,
+                "y": 22
+              },
+              {
+                "x": 21,
+                "y": 23
+              },
+              {
+                "x": 21,
+                "y": 24
+              }
+            ]
+          },
+          "2579": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2126,
+              "port": 4
+            },
+            "to": {
+              "facility": 2128,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 18,
+                "y": 25
+              },
+              {
+                "x": 18,
+                "y": 26
+              },
+              {
+                "x": 18,
+                "y": 27
+              },
+              {
+                "x": 18,
+                "y": 28
+              }
+            ]
+          },
+          "2580": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2137,
+              "port": 0
+            },
+            "to": {
+              "facility": 2139,
+              "port": 2
+            },
+            "path": [
+              {
+                "x": 27,
+                "y": 21
+              },
+              {
+                "x": 27,
+                "y": 22
+              },
+              {
+                "x": 27,
+                "y": 23
+              },
+              {
+                "x": 27,
+                "y": 24
+              }
+            ]
+          },
+          "2581": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2138,
+              "port": 4
+            },
+            "to": {
+              "facility": 2140,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 24,
+                "y": 25
+              },
+              {
+                "x": 24,
+                "y": 26
+              },
+              {
+                "x": 24,
+                "y": 27
+              },
+              {
+                "x": 24,
+                "y": 28
+              }
+            ]
+          },
+          "2582": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2148,
+              "port": 0
+            },
+            "to": {
+              "facility": 2150,
+              "port": 2
+            },
+            "path": [
+              {
+                "x": 33,
+                "y": 21
+              },
+              {
+                "x": 33,
+                "y": 22
+              },
+              {
+                "x": 33,
+                "y": 23
+              },
+              {
+                "x": 33,
+                "y": 24
+              }
+            ]
+          },
+          "2583": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2149,
+              "port": 4
+            },
+            "to": {
+              "facility": 2151,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 30,
+                "y": 25
+              },
+              {
+                "x": 30,
+                "y": 26
+              },
+              {
+                "x": 30,
+                "y": 27
+              },
+              {
+                "x": 30,
+                "y": 28
+              }
+            ]
+          },
+          "2584": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2123,
+              "port": 0
+            },
+            "to": {
+              "facility": 2131,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 38,
+                "y": 35
+              },
+              {
+                "x": 38,
+                "y": 36
+              },
+              {
+                "x": 38,
+                "y": 37
+              },
+              {
+                "x": 37,
+                "y": 37
+              },
+              {
+                "x": 36,
+                "y": 37
+              },
+              {
+                "x": 35,
+                "y": 37
+              },
+              {
+                "x": 34,
+                "y": 37
+              },
+              {
+                "x": 33,
+                "y": 37
+              },
+              {
+                "x": 32,
+                "y": 37
+              },
+              {
+                "x": 31,
+                "y": 37
+              },
+              {
+                "x": 30,
+                "y": 37
+              },
+              {
+                "x": 29,
+                "y": 37
+              },
+              {
+                "x": 28,
+                "y": 37
+              },
+              {
+                "x": 27,
+                "y": 37
+              },
+              {
+                "x": 26,
+                "y": 37
+              },
+              {
+                "x": 25,
+                "y": 37
+              },
+              {
+                "x": 24,
+                "y": 37
+              },
+              {
+                "x": 23,
+                "y": 37
+              },
+              {
+                "x": 22,
+                "y": 37
+              },
+              {
+                "x": 21,
+                "y": 37
+              },
+              {
+                "x": 20,
+                "y": 37
+              },
+              {
+                "x": 19,
+                "y": 37
+              },
+              {
+                "x": 18,
+                "y": 37
+              },
+              {
+                "x": 17,
+                "y": 37
+              },
+              {
+                "x": 16,
+                "y": 37
+              },
+              {
+                "x": 16,
+                "y": 36
+              },
+              {
+                "x": 16,
+                "y": 35
+              },
+              {
+                "x": 16,
+                "y": 34
+              },
+              {
+                "x": 16,
+                "y": 33
+              },
+              {
+                "x": 16,
+                "y": 32
+              },
+              {
+                "x": 16,
+                "y": 31
+              },
+              {
+                "x": 16,
+                "y": 30
+              },
+              {
+                "x": 16,
+                "y": 29
+              },
+              {
+                "x": 16,
+                "y": 28
+              },
+              {
+                "x": 16,
+                "y": 27
+              },
+              {
+                "x": 16,
+                "y": 26
+              },
+              {
+                "x": 16,
+                "y": 25
+              },
+              {
+                "x": 16,
+                "y": 24
+              },
+              {
+                "x": 16,
+                "y": 23
+              },
+              {
+                "x": 16,
+                "y": 22
+              },
+              {
+                "x": 16,
+                "y": 21
+              }
+            ]
+          },
+          "2585": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2133,
+              "port": 2
+            },
+            "to": {
+              "facility": 2127,
+              "port": 3
+            },
+            "path": [
+              {
+                "x": 17,
+                "y": 24
+              },
+              {
+                "x": 17,
+                "y": 25
+              },
+              {
+                "x": 17,
+                "y": 26
+              },
+              {
+                "x": 18,
+                "y": 26
+              }
+            ]
+          },
+          "2586": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2144,
+              "port": 2
+            },
+            "to": {
+              "facility": 2139,
+              "port": 3
+            },
+            "path": [
+              {
+                "x": 23,
+                "y": 24
+              },
+              {
+                "x": 23,
+                "y": 25
+              },
+              {
+                "x": 23,
+                "y": 26
+              },
+              {
+                "x": 24,
+                "y": 26
+              }
+            ]
+          },
+          "2587": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2123,
+              "port": 1
+            },
+            "to": {
+              "facility": 2162,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 38,
+                "y": 33
+              },
+              {
+                "x": 39,
+                "y": 33
+              },
+              {
+                "x": 39,
+                "y": 32
+              },
+              {
+                "x": 39,
+                "y": 31
+              },
+              {
+                "x": 39,
+                "y": 30
+              },
+              {
+                "x": 39,
+                "y": 29
+              },
+              {
+                "x": 39,
+                "y": 28
+              },
+              {
+                "x": 39,
+                "y": 27
+              },
+              {
+                "x": 39,
+                "y": 26
+              },
+              {
+                "x": 39,
+                "y": 25
+              },
+              {
+                "x": 39,
+                "y": 24
+              },
+              {
+                "x": 39,
+                "y": 23
+              },
+              {
+                "x": 39,
+                "y": 22
+              },
+              {
+                "x": 39,
+                "y": 21
+              },
+              {
+                "x": 38,
+                "y": 21
+              },
+              {
+                "x": 37,
+                "y": 21
+              },
+              {
+                "x": 36,
+                "y": 21
+              },
+              {
+                "x": 35,
+                "y": 21
+              }
+            ]
+          },
+          "2588": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2155,
+              "port": 2
+            },
+            "to": {
+              "facility": 2150,
+              "port": 3
+            },
+            "path": [
+              {
+                "x": 29,
+                "y": 24
+              },
+              {
+                "x": 29,
+                "y": 25
+              },
+              {
+                "x": 29,
+                "y": 26
+              },
+              {
+                "x": 30,
+                "y": 26
+              }
+            ]
+          },
+          "2589": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2126,
+              "port": 7
+            },
+            "to": {
+              "facility": 2134,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 21,
+                "y": 23
+              },
+              {
+                "x": 22,
+                "y": 23
+              },
+              {
+                "x": 22,
+                "y": 24
+              },
+              {
+                "x": 22,
+                "y": 25
+              }
+            ]
+          },
+          "2590": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2138,
+              "port": 7
+            },
+            "to": {
+              "facility": 2145,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 27,
+                "y": 23
+              },
+              {
+                "x": 28,
+                "y": 23
+              },
+              {
+                "x": 28,
+                "y": 24
+              },
+              {
+                "x": 28,
+                "y": 25
+              }
+            ]
+          },
+          "2591": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2149,
+              "port": 7
+            },
+            "to": {
+              "facility": 2156,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 33,
+                "y": 23
+              },
+              {
+                "x": 33,
+                "y": 24
+              },
+              {
+                "x": 34,
+                "y": 24
+              },
+              {
+                "x": 34,
+                "y": 25
+              }
+            ]
+          },
+          "2592": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2180,
+              "port": 10
+            },
+            "to": {
+              "facility": 2181,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 53,
+                "y": 36
+              }
+            ]
+          },
+          "2593": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2181,
+              "port": 5
+            },
+            "to": {
+              "facility": 2179,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 47,
+                "y": 36
+              }
+            ]
+          },
+          "2594": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2181,
+              "port": 9
+            },
+            "to": {
+              "facility": 2180,
+              "port": 2
+            },
+            "path": [
+              {
+                "x": 47,
+                "y": 40
+              },
+              {
+                "x": 47,
+                "y": 41
+              },
+              {
+                "x": 48,
+                "y": 41
+              },
+              {
+                "x": 49,
+                "y": 41
+              },
+              {
+                "x": 50,
+                "y": 41
+              },
+              {
+                "x": 51,
+                "y": 41
+              },
+              {
+                "x": 52,
+                "y": 41
+              },
+              {
+                "x": 53,
+                "y": 41
+              },
+              {
+                "x": 54,
+                "y": 41
+              },
+              {
+                "x": 54,
+                "y": 40
+              },
+              {
+                "x": 54,
+                "y": 39
+              },
+              {
+                "x": 54,
+                "y": 38
+              },
+              {
+                "x": 54,
+                "y": 37
+              },
+              {
+                "x": 54,
+                "y": 36
+              },
+              {
+                "x": 54,
+                "y": 35
+              },
+              {
+                "x": 54,
+                "y": 34
+              },
+              {
+                "x": 54,
+                "y": 33
+              },
+              {
+                "x": 54,
+                "y": 32
+              },
+              {
+                "x": 54,
+                "y": 31
+              },
+              {
+                "x": 54,
+                "y": 30
+              },
+              {
+                "x": 53,
+                "y": 30
+              },
+              {
+                "x": 52,
+                "y": 30
+              },
+              {
+                "x": 51,
+                "y": 30
+              }
+            ]
+          },
+          "2595": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2195,
+              "port": 1
+            },
+            "to": {
+              "facility": 2198,
+              "port": 5
+            },
+            "path": [
+              {
+                "x": 65,
+                "y": 40
+              },
+              {
+                "x": 64,
+                "y": 40
+              },
+              {
+                "x": 64,
+                "y": 41
+              },
+              {
+                "x": 64,
+                "y": 42
+              },
+              {
+                "x": 64,
+                "y": 43
+              },
+              {
+                "x": 63,
+                "y": 43
+              }
+            ]
+          },
+          "2598": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2302,
+              "port": 1
+            },
+            "to": {
+              "facility": 2194,
+              "port": 2
+            },
+            "path": [
+              {
+                "x": 65,
+                "y": 41
+              },
+              {
+                "x": 65,
+                "y": 42
+              },
+              {
+                "x": 66,
+                "y": 42
+              },
+              {
+                "x": 67,
+                "y": 42
+              },
+              {
+                "x": 68,
+                "y": 42
+              },
+              {
+                "x": 69,
+                "y": 42
+              },
+              {
+                "x": 70,
+                "y": 42
+              },
+              {
+                "x": 71,
+                "y": 42
+              },
+              {
+                "x": 72,
+                "y": 42
+              },
+              {
+                "x": 73,
+                "y": 42
+              },
+              {
+                "x": 74,
+                "y": 42
+              },
+              {
+                "x": 74,
+                "y": 41
+              },
+              {
+                "x": 73,
+                "y": 41
+              },
+              {
+                "x": 72,
+                "y": 41
+              },
+              {
+                "x": 71,
+                "y": 41
+              },
+              {
+                "x": 70,
+                "y": 41
+              }
+            ]
+          },
+          "2599": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2193,
+              "port": 1
+            },
+            "to": {
+              "facility": 2191,
+              "port": 2
+            },
+            "path": [
+              {
+                "x": 63,
+                "y": 38
+              },
+              {
+                "x": 64,
+                "y": 38
+              },
+              {
+                "x": 65,
+                "y": 38
+              },
+              {
+                "x": 66,
+                "y": 38
+              },
+              {
+                "x": 67,
+                "y": 38
+              },
+              {
+                "x": 68,
+                "y": 38
+              },
+              {
+                "x": 69,
+                "y": 38
+              },
+              {
+                "x": 70,
+                "y": 38
+              },
+              {
+                "x": 71,
+                "y": 38
+              },
+              {
+                "x": 72,
+                "y": 38
+              },
+              {
+                "x": 73,
+                "y": 38
+              },
+              {
+                "x": 74,
+                "y": 38
+              },
+              {
+                "x": 74,
+                "y": 37
+              },
+              {
+                "x": 73,
+                "y": 37
+              },
+              {
+                "x": 72,
+                "y": 37
+              },
+              {
+                "x": 71,
+                "y": 37
+              },
+              {
+                "x": 70,
+                "y": 37
+              },
+              {
+                "x": 69,
+                "y": 37
+              },
+              {
+                "x": 68,
+                "y": 37
+              },
+              {
+                "x": 67,
+                "y": 37
+              },
+              {
+                "x": 66,
+                "y": 37
+              },
+              {
+                "x": 65,
+                "y": 37
+              },
+              {
+                "x": 65,
+                "y": 36
+              },
+              {
+                "x": 65,
+                "y": 35
+              },
+              {
+                "x": 65,
+                "y": 34
+              },
+              {
+                "x": 65,
+                "y": 33
+              },
+              {
+                "x": 65,
+                "y": 32
+              },
+              {
+                "x": 64,
+                "y": 32
+              },
+              {
+                "x": 63,
+                "y": 32
+              },
+              {
+                "x": 63,
+                "y": 33
+              }
+            ]
+          },
+          "2610": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2276,
+              "port": 3
+            },
+            "to": {
+              "facility": 2284,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 22,
+                "y": 59
+              },
+              {
+                "x": 23,
+                "y": 59
+              }
+            ]
+          },
+          "2612": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2486,
+              "port": 0
+            },
+            "to": {
+              "facility": 2614,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 48,
+                "y": 75
+              },
+              {
+                "x": 48,
+                "y": 74
+              },
+              {
+                "x": 48,
+                "y": 73
+              },
+              {
+                "x": 48,
+                "y": 72
+              },
+              {
+                "x": 48,
+                "y": 71
+              },
+              {
+                "x": 48,
+                "y": 70
+              },
+              {
+                "x": 48,
+                "y": 69
+              },
+              {
+                "x": 48,
+                "y": 68
+              },
+              {
+                "x": 48,
+                "y": 67
+              },
+              {
+                "x": 48,
+                "y": 66
+              },
+              {
+                "x": 48,
+                "y": 65
+              },
+              {
+                "x": 48,
+                "y": 64
+              },
+              {
+                "x": 48,
+                "y": 63
+              },
+              {
+                "x": 48,
+                "y": 62
+              },
+              {
+                "x": 47,
+                "y": 62
+              },
+              {
+                "x": 46,
+                "y": 62
+              },
+              {
+                "x": 45,
+                "y": 62
+              },
+              {
+                "x": 44,
+                "y": 62
+              },
+              {
+                "x": 43,
+                "y": 62
+              },
+              {
+                "x": 42,
+                "y": 62
+              },
+              {
+                "x": 42,
+                "y": 61
+              },
+              {
+                "x": 42,
+                "y": 60
+              },
+              {
+                "x": 42,
+                "y": 59
+              },
+              {
+                "x": 42,
+                "y": 58
+              }
+            ]
+          },
+          "2615": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2614,
+              "port": 3
+            },
+            "to": {
+              "facility": 2254,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 43,
+                "y": 57
+              }
+            ]
+          },
+          "2616": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2646,
+              "port": 5
+            },
+            "to": {
+              "facility": 2622,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 42,
+                "y": 55
+              },
+              {
+                "x": 42,
+                "y": 54
+              },
+              {
+                "x": 42,
+                "y": 53
+              },
+              {
+                "x": 42,
+                "y": 52
+              },
+              {
+                "x": 42,
+                "y": 51
+              },
+              {
+                "x": 41,
+                "y": 51
+              },
+              {
+                "x": 40,
+                "y": 51
+              },
+              {
+                "x": 39,
+                "y": 51
+              },
+              {
+                "x": 38,
+                "y": 51
+              },
+              {
+                "x": 37,
+                "y": 51
+              },
+              {
+                "x": 36,
+                "y": 51
+              },
+              {
+                "x": 35,
+                "y": 51
+              },
+              {
+                "x": 34,
+                "y": 51
+              },
+              {
+                "x": 33,
+                "y": 51
+              }
+            ]
+          },
+          "2617": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2276,
+              "port": 1
+            },
+            "to": {
+              "facility": 2618,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 22,
+                "y": 57
+              },
+              {
+                "x": 22,
+                "y": 56
+              },
+              {
+                "x": 22,
+                "y": 55
+              },
+              {
+                "x": 22,
+                "y": 54
+              },
+              {
+                "x": 22,
+                "y": 53
+              }
+            ]
+          },
+          "2619": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2618,
+              "port": 2
+            },
+            "to": {
+              "facility": 2649,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 22,
+                "y": 51
+              },
+              {
+                "x": 22,
+                "y": 50
+              },
+              {
+                "x": 21,
+                "y": 50
+              },
+              {
+                "x": 20,
+                "y": 50
+              }
+            ]
+          },
+          "2620": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2276,
+              "port": 2
+            },
+            "to": {
+              "facility": 2283,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 23,
+                "y": 58
+              },
+              {
+                "x": 24,
+                "y": 58
+              },
+              {
+                "x": 25,
+                "y": 58
+              },
+              {
+                "x": 25,
+                "y": 57
+              },
+              {
+                "x": 26,
+                "y": 57
+              },
+              {
+                "x": 27,
+                "y": 57
+              },
+              {
+                "x": 28,
+                "y": 57
+              },
+              {
+                "x": 29,
+                "y": 57
+              },
+              {
+                "x": 30,
+                "y": 57
+              },
+              {
+                "x": 31,
+                "y": 57
+              },
+              {
+                "x": 32,
+                "y": 57
+              },
+              {
+                "x": 33,
+                "y": 57
+              },
+              {
+                "x": 34,
+                "y": 57
+              },
+              {
+                "x": 35,
+                "y": 57
+              }
+            ]
+          },
+          "2621": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2618,
+              "port": 3
+            },
+            "to": {
+              "facility": 2282,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 23,
+                "y": 52
+              },
+              {
+                "x": 24,
+                "y": 52
+              },
+              {
+                "x": 25,
+                "y": 52
+              },
+              {
+                "x": 26,
+                "y": 52
+              },
+              {
+                "x": 27,
+                "y": 52
+              },
+              {
+                "x": 28,
+                "y": 52
+              },
+              {
+                "x": 29,
+                "y": 52
+              },
+              {
+                "x": 30,
+                "y": 52
+              },
+              {
+                "x": 31,
+                "y": 52
+              },
+              {
+                "x": 32,
+                "y": 52
+              },
+              {
+                "x": 32,
+                "y": 51
+              },
+              {
+                "x": 32,
+                "y": 50
+              },
+              {
+                "x": 32,
+                "y": 49
+              },
+              {
+                "x": 32,
+                "y": 48
+              },
+              {
+                "x": 32,
+                "y": 47
+              },
+              {
+                "x": 32,
+                "y": 46
+              },
+              {
+                "x": 32,
+                "y": 45
+              }
+            ]
+          },
+          "2623": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2248,
+              "port": 1
+            },
+            "to": {
+              "facility": 2622,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 35,
+                "y": 58
+              },
+              {
+                "x": 35,
+                "y": 57
+              },
+              {
+                "x": 34,
+                "y": 57
+              },
+              {
+                "x": 34,
+                "y": 56
+              },
+              {
+                "x": 34,
+                "y": 55
+              },
+              {
+                "x": 34,
+                "y": 54
+              },
+              {
+                "x": 34,
+                "y": 53
+              },
+              {
+                "x": 34,
+                "y": 52
+              }
+            ]
+          },
+          "2627": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2622,
+              "port": 3
+            },
+            "to": {
+              "facility": 2247,
+              "port": 2
+            },
+            "path": [
+              {
+                "x": 32,
+                "y": 52
+              },
+              {
+                "x": 31,
+                "y": 52
+              },
+              {
+                "x": 30,
+                "y": 52
+              },
+              {
+                "x": 30,
+                "y": 53
+              },
+              {
+                "x": 30,
+                "y": 54
+              },
+              {
+                "x": 30,
+                "y": 55
+              },
+              {
+                "x": 30,
+                "y": 56
+              },
+              {
+                "x": 30,
+                "y": 57
+              },
+              {
+                "x": 30,
+                "y": 58
+              }
+            ]
+          },
+          "2629": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2487,
+              "port": 0
+            },
+            "to": {
+              "facility": 2247,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 51,
+                "y": 75
+              },
+              {
+                "x": 50,
+                "y": 75
+              },
+              {
+                "x": 49,
+                "y": 75
+              },
+              {
+                "x": 49,
+                "y": 74
+              },
+              {
+                "x": 49,
+                "y": 73
+              },
+              {
+                "x": 49,
+                "y": 72
+              },
+              {
+                "x": 49,
+                "y": 71
+              },
+              {
+                "x": 49,
+                "y": 70
+              },
+              {
+                "x": 49,
+                "y": 69
+              },
+              {
+                "x": 49,
+                "y": 68
+              },
+              {
+                "x": 49,
+                "y": 67
+              },
+              {
+                "x": 49,
+                "y": 66
+              },
+              {
+                "x": 49,
+                "y": 65
+              },
+              {
+                "x": 49,
+                "y": 64
+              },
+              {
+                "x": 49,
+                "y": 63
+              },
+              {
+                "x": 49,
+                "y": 62
+              },
+              {
+                "x": 49,
+                "y": 61
+              },
+              {
+                "x": 49,
+                "y": 60
+              },
+              {
+                "x": 49,
+                "y": 59
+              },
+              {
+                "x": 49,
+                "y": 58
+              },
+              {
+                "x": 49,
+                "y": 57
+              },
+              {
+                "x": 49,
+                "y": 56
+              },
+              {
+                "x": 49,
+                "y": 55
+              },
+              {
+                "x": 48,
+                "y": 55
+              },
+              {
+                "x": 47,
+                "y": 55
+              },
+              {
+                "x": 46,
+                "y": 55
+              },
+              {
+                "x": 45,
+                "y": 55
+              },
+              {
+                "x": 44,
+                "y": 55
+              },
+              {
+                "x": 43,
+                "y": 55
+              },
+              {
+                "x": 43,
+                "y": 54
+              },
+              {
+                "x": 43,
+                "y": 53
+              },
+              {
+                "x": 43,
+                "y": 52
+              },
+              {
+                "x": 43,
+                "y": 51
+              },
+              {
+                "x": 43,
+                "y": 50
+              },
+              {
+                "x": 42,
+                "y": 50
+              },
+              {
+                "x": 41,
+                "y": 50
+              },
+              {
+                "x": 40,
+                "y": 50
+              },
+              {
+                "x": 39,
+                "y": 50
+              },
+              {
+                "x": 38,
+                "y": 50
+              },
+              {
+                "x": 37,
+                "y": 50
+              },
+              {
+                "x": 36,
+                "y": 50
+              },
+              {
+                "x": 35,
+                "y": 50
+              },
+              {
+                "x": 34,
+                "y": 50
+              },
+              {
+                "x": 33,
+                "y": 50
+              },
+              {
+                "x": 32,
+                "y": 50
+              },
+              {
+                "x": 31,
+                "y": 50
+              },
+              {
+                "x": 30,
+                "y": 50
+              },
+              {
+                "x": 29,
+                "y": 50
+              },
+              {
+                "x": 29,
+                "y": 51
+              },
+              {
+                "x": 29,
+                "y": 52
+              },
+              {
+                "x": 29,
+                "y": 53
+              },
+              {
+                "x": 29,
+                "y": 54
+              },
+              {
+                "x": 29,
+                "y": 55
+              },
+              {
+                "x": 29,
+                "y": 56
+              },
+              {
+                "x": 28,
+                "y": 56
+              },
+              {
+                "x": 27,
+                "y": 56
+              },
+              {
+                "x": 26,
+                "y": 56
+              },
+              {
+                "x": 26,
+                "y": 57
+              },
+              {
+                "x": 26,
+                "y": 58
+              },
+              {
+                "x": 27,
+                "y": 58
+              },
+              {
+                "x": 28,
+                "y": 58
+              },
+              {
+                "x": 28,
+                "y": 59
+              },
+              {
+                "x": 29,
+                "y": 59
+              },
+              {
+                "x": 30,
+                "y": 59
+              }
+            ]
+          },
+          "2631": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2198,
+              "port": 11
+            },
+            "to": {
+              "facility": 2630,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 63,
+                "y": 48
+              }
+            ]
+          },
+          "2633": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2484,
+              "port": 0
+            },
+            "to": {
+              "facility": 2640,
+              "port": 2
+            },
+            "path": [
+              {
+                "x": 22,
+                "y": 70
+              },
+              {
+                "x": 22,
+                "y": 69
+              },
+              {
+                "x": 22,
+                "y": 68
+              }
+            ]
+          },
+          "2637": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2636,
+              "port": 1
+            },
+            "to": {
+              "facility": 2634,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 19,
+                "y": 67
+              },
+              {
+                "x": 18,
+                "y": 67
+              },
+              {
+                "x": 17,
+                "y": 67
+              }
+            ]
+          },
+          "2639": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2636,
+              "port": 2
+            },
+            "to": {
+              "facility": 2638,
+              "port": 2
+            },
+            "path": [
+              {
+                "x": 20,
+                "y": 66
+              },
+              {
+                "x": 21,
+                "y": 66
+              }
+            ]
+          },
+          "2641": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2640,
+              "port": 6
+            },
+            "to": {
+              "facility": 2243,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 22,
+                "y": 66
+              },
+              {
+                "x": 22,
+                "y": 65
+              },
+              {
+                "x": 22,
+                "y": 64
+              },
+              {
+                "x": 22,
+                "y": 63
+              },
+              {
+                "x": 22,
+                "y": 62
+              },
+              {
+                "x": 22,
+                "y": 61
+              },
+              {
+                "x": 22,
+                "y": 60
+              },
+              {
+                "x": 22,
+                "y": 59
+              },
+              {
+                "x": 23,
+                "y": 59
+              },
+              {
+                "x": 24,
+                "y": 59
+              },
+              {
+                "x": 25,
+                "y": 59
+              },
+              {
+                "x": 25,
+                "y": 58
+              },
+              {
+                "x": 25,
+                "y": 57
+              },
+              {
+                "x": 25,
+                "y": 56
+              },
+              {
+                "x": 25,
+                "y": 55
+              },
+              {
+                "x": 26,
+                "y": 55
+              },
+              {
+                "x": 27,
+                "y": 55
+              },
+              {
+                "x": 28,
+                "y": 55
+              },
+              {
+                "x": 28,
+                "y": 54
+              },
+              {
+                "x": 28,
+                "y": 53
+              },
+              {
+                "x": 28,
+                "y": 52
+              },
+              {
+                "x": 28,
+                "y": 51
+              },
+              {
+                "x": 28,
+                "y": 50
+              },
+              {
+                "x": 28,
+                "y": 49
+              },
+              {
+                "x": 28,
+                "y": 48
+              },
+              {
+                "x": 27,
+                "y": 48
+              },
+              {
+                "x": 26,
+                "y": 48
+              }
+            ]
+          },
+          "2642": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2640,
+              "port": 4
+            },
+            "to": {
+              "facility": 2292,
+              "port": 2
+            },
+            "path": [
+              {
+                "x": 23,
+                "y": 67
+              },
+              {
+                "x": 23,
+                "y": 66
+              },
+              {
+                "x": 23,
+                "y": 65
+              },
+              {
+                "x": 23,
+                "y": 64
+              },
+              {
+                "x": 23,
+                "y": 63
+              },
+              {
+                "x": 23,
+                "y": 62
+              },
+              {
+                "x": 23,
+                "y": 61
+              },
+              {
+                "x": 23,
+                "y": 60
+              },
+              {
+                "x": 23,
+                "y": 59
+              },
+              {
+                "x": 23,
+                "y": 58
+              },
+              {
+                "x": 23,
+                "y": 57
+              },
+              {
+                "x": 23,
+                "y": 56
+              },
+              {
+                "x": 23,
+                "y": 55
+              },
+              {
+                "x": 23,
+                "y": 54
+              },
+              {
+                "x": 23,
+                "y": 53
+              },
+              {
+                "x": 24,
+                "y": 53
+              }
+            ]
+          },
+          "2644": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2607,
+              "port": 4
+            },
+            "to": {
+              "facility": 2252,
+              "port": 3
+            },
+            "path": [
+              {
+                "x": 18,
+                "y": 67
+              },
+              {
+                "x": 18,
+                "y": 68
+              },
+              {
+                "x": 18,
+                "y": 69
+              },
+              {
+                "x": 18,
+                "y": 70
+              },
+              {
+                "x": 19,
+                "y": 70
+              },
+              {
+                "x": 20,
+                "y": 70
+              },
+              {
+                "x": 21,
+                "y": 70
+              },
+              {
+                "x": 22,
+                "y": 70
+              },
+              {
+                "x": 23,
+                "y": 70
+              },
+              {
+                "x": 24,
+                "y": 70
+              },
+              {
+                "x": 25,
+                "y": 70
+              },
+              {
+                "x": 26,
+                "y": 70
+              }
+            ]
+          },
+          "2645": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2252,
+              "port": 6
+            },
+            "to": {
+              "facility": 2646,
+              "port": 2
+            },
+            "path": [
+              {
+                "x": 28,
+                "y": 67
+              },
+              {
+                "x": 28,
+                "y": 66
+              },
+              {
+                "x": 29,
+                "y": 66
+              },
+              {
+                "x": 30,
+                "y": 66
+              },
+              {
+                "x": 31,
+                "y": 66
+              },
+              {
+                "x": 32,
+                "y": 66
+              },
+              {
+                "x": 33,
+                "y": 66
+              },
+              {
+                "x": 34,
+                "y": 66
+              },
+              {
+                "x": 35,
+                "y": 66
+              },
+              {
+                "x": 35,
+                "y": 65
+              },
+              {
+                "x": 35,
+                "y": 64
+              },
+              {
+                "x": 35,
+                "y": 63
+              },
+              {
+                "x": 36,
+                "y": 63
+              },
+              {
+                "x": 37,
+                "y": 63
+              },
+              {
+                "x": 38,
+                "y": 63
+              },
+              {
+                "x": 39,
+                "y": 63
+              },
+              {
+                "x": 40,
+                "y": 63
+              },
+              {
+                "x": 41,
+                "y": 63
+              },
+              {
+                "x": 41,
+                "y": 62
+              },
+              {
+                "x": 41,
+                "y": 61
+              },
+              {
+                "x": 41,
+                "y": 60
+              },
+              {
+                "x": 41,
+                "y": 59
+              },
+              {
+                "x": 41,
+                "y": 58
+              },
+              {
+                "x": 41,
+                "y": 57
+              },
+              {
+                "x": 41,
+                "y": 56
+              }
+            ]
+          },
+          "2650": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2649,
+              "port": 3
+            },
+            "to": {
+              "facility": 2281,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 19,
+                "y": 49
+              }
+            ]
+          },
+          "2651": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2257,
+              "port": 7
+            },
+            "to": {
+              "facility": 2258,
+              "port": 2
+            },
+            "path": [
+              {
+                "x": 41,
+                "y": 71
+              }
+            ]
+          },
+          "2652": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2257,
+              "port": 8
+            },
+            "to": {
+              "facility": 2259,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 41,
+                "y": 73
+              }
+            ]
+          },
+          "2654": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2256,
+              "port": 8
+            },
+            "to": {
+              "facility": 2257,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 48,
+                "y": 67
+              },
+              {
+                "x": 48,
+                "y": 68
+              },
+              {
+                "x": 48,
+                "y": 69
+              },
+              {
+                "x": 47,
+                "y": 69
+              },
+              {
+                "x": 46,
+                "y": 69
+              },
+              {
+                "x": 45,
+                "y": 69
+              }
+            ]
+          },
+          "2656": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2300,
+              "port": 1
+            },
+            "to": {
+              "facility": 2657,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 42,
+                "y": 65
+              },
+              {
+                "x": 42,
+                "y": 66
+              }
+            ]
+          },
+          "2658": {
+            "layer": "Pipe",
+            "from": {
+              "facility": 2657,
+              "port": 4
+            },
+            "to": {
+              "facility": 2257,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 42,
+                "y": 68
+              },
+              {
+                "x": 42,
+                "y": 69
+              },
+              {
+                "x": 43,
+                "y": 69
+              }
+            ]
+          },
+          "2659": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2613,
+              "port": 4
+            },
+            "to": {
+              "facility": 2256,
+              "port": 5
+            },
+            "path": [
+              {
+                "x": 45,
+                "y": 63
+              }
+            ]
+          },
+          "2660": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2646,
+              "port": 6
+            },
+            "to": {
+              "facility": 2254,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 43,
+                "y": 56
+              },
+              {
+                "x": 44,
+                "y": 56
+              },
+              {
+                "x": 44,
+                "y": 57
+              }
+            ]
+          },
+          "2661": {
+            "layer": "Belt",
+            "path": [
+              {
+                "x": 42,
+                "y": 56
+              }
+            ]
+          },
+          "2662": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2197,
+              "port": 4
+            },
+            "to": {
+              "facility": 2198,
+              "port": 4
+            },
+            "path": [
+              {
+                "x": 62,
+                "y": 43
+              }
+            ]
+          },
+          "2663": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2196,
+              "port": 4
+            },
+            "to": {
+              "facility": 2198,
+              "port": 1
+            },
+            "path": [
+              {
+                "x": 59,
+                "y": 43
+              }
+            ]
+          },
+          "2664": {
+            "layer": "Belt",
+            "from": {
+              "facility": 2187,
+              "port": 0
+            },
+            "to": {
+              "facility": 2194,
+              "port": 0
+            },
+            "path": [
+              {
+                "x": 75,
+                "y": 39
+              },
+              {
+                "x": 74,
+                "y": 39
+              },
+              {
+                "x": 73,
+                "y": 39
+              },
+              {
+                "x": 72,
+                "y": 39
+              },
+              {
+                "x": 71,
+                "y": 39
+              },
+              {
+                "x": 70,
+                "y": 39
+              }
+            ]
+          }
+        },
+        "undergrounds": [
+          {
+            "inlet": {
+              "facility": 2122,
+              "port": 0
+            },
+            "outlet": {
+              "facility": 2123,
+              "port": 0
+            }
+          },
+          {
+            "inlet": {
+              "facility": 2122,
+              "port": 1
+            },
+            "outlet": {
+              "facility": 2123,
+              "port": 1
+            }
+          },
+          {
+            "inlet": {
+              "facility": 2201,
+              "port": 0
+            },
+            "outlet": {
+              "facility": 2202,
+              "port": 0
+            }
+          },
+          {
+            "inlet": {
+              "facility": 2229,
+              "port": 0
+            },
+            "outlet": {
+              "facility": 2230,
+              "port": 0
+            }
+          },
+          {
+            "inlet": {
+              "facility": 2264,
+              "port": 0
+            },
+            "outlet": {
+              "facility": 2265,
+              "port": 0
+            }
+          },
+          {
+            "inlet": {
+              "facility": 2268,
+              "port": 0
+            },
+            "outlet": {
+              "facility": 2269,
+              "port": 0
+            }
+          },
+          {
+            "inlet": {
+              "facility": 2271,
+              "port": 0
+            },
+            "outlet": {
+              "facility": 2272,
+              "port": 0
+            }
+          }
+        ],
+        "comments": {}
       }
     },
     "scenario": {
       "sources": {
         "2": 12.5,
-        "43": 12.5
+        "43": 12.5,
+        "2120": 120.0,
+        "2121": 120.0,
+        "2200": 24.0,
+        "2228": 24.0,
+        "2263": 10.0,
+        "2267": 48.0,
+        "2270": 18.0,
+        "2487": 30.0
       },
       "primes": {
         "6": {
           "item": "item_liquid_water",
           "count": 25
+        },
+        "2179": {
+          "item": "sandleaf_seed",
+          "count": 25
+        },
+        "2180": {
+          "item": "sandleaf_seed",
+          "count": 25
         }
       }
     },
-    "next_id": 101
+    "next_id": 3839
   }
 }
