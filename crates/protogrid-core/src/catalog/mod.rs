@@ -463,7 +463,8 @@ pub struct ItemStack {
 	pub count: u32,
 }
 
-/// An extra output a run makes with a chance: `count` of `item` with `chance_percent` percent.
+/// The alternative outcome of a run: with `chance_percent` percent the run makes `count` of `item`
+/// instead of its outputs, else it makes its outputs (observed in game; AKEData calls it `prob`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Byproduct {
 	pub item: ItemId,
@@ -478,7 +479,7 @@ pub struct RecipeDef {
 	pub building: BuildingId,
 	pub inputs: Vec<ItemStack>,
 	pub outputs: Vec<ItemStack>,
-	/// Extra output that only some runs make.
+	/// What some runs make instead of `outputs`.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub byproduct: Option<Byproduct>,
 	/// The gas whose active environment the facility must be completely inside to run this recipe.

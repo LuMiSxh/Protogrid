@@ -192,12 +192,12 @@ pub struct Craft {
 	pub total_progress: u32,
 }
 
-/// The chance-based extra output of a craft; `id` is empty when there is none.
+/// The chance-based alternative outcome of a craft, made instead of its outcomes; `id` is empty when there is none.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ByProduct {
 	pub id: String,
 	pub count: u32,
-	/// Percent chance per run.
+	/// Percent chance that a run makes the byproduct instead of the outcomes.
 	pub prob: u32,
 }

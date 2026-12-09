@@ -23,7 +23,7 @@ const RECIPE: &str = "stabilized_carbon";
 const FLOUR_RECIPE: &str = "flour";
 /// One ore and one water make one nugget and one sewage in two seconds.
 const COPPER_RECIPE: &str = "cuprium_from_cuprium_ore_and_clean_water";
-/// Two gases make two clean gas and one turbid byproduct in two seconds.
+/// Two gases make two clean gas, or in half the crafts two turbid gas instead, in two seconds.
 const GAS_RECIPE: &str = "clean_lucidolite_gas_from_equprium_gas_and_equiragen";
 const COPPER_ORE: &str = "cuprium_ore";
 const WATER: &str = "clean_water";

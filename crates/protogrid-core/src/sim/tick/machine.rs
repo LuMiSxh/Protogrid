@@ -14,14 +14,14 @@ use crate::sim::graph::{Lane, Node};
 pub(super) struct Machine {
 	recipe: RecipeDef,
 	layers: BTreeMap<ItemId, Layer>,
-	/// The aggregated product counts one craft adds, before the chance byproduct.
+	/// The aggregated product counts a craft adds when its chance byproduct does not replace them.
 	makes: Vec<(ItemId, u32)>,
 	pub inputs: BTreeMap<ItemId, u32>,
 	pub outputs: VecDeque<ItemId>,
 	duration: u32,
 	/// Ticks the running craft has taken.
 	crafting: Option<u32>,
-	/// Rolls the chance byproduct, one roll per craft.
+	/// Rolls whether the chance byproduct replaces the outputs, one roll per craft.
 	roll: Roll,
 	/// The gas whose active environment the machine needs, from the recipe.
 	environment: Option<ItemId>,
@@ -164,24 +164,17 @@ impl Machine {
 				.any(|stack| self.held_in(&stack.item) >= STACK_SIZE)
 	}
 
-	/// Whether every item the next craft can add still fits its stack; the chance byproduct counts at
-	/// its full count, since the roll only comes when the craft ends.
+	/// Whether either outcome of the next craft still fits its stacks. The byproduct replaces the
+	/// outputs, but the roll only comes when the craft ends, so both are checked at their full counts
+	/// and a machine blocks as soon as either one could overflow.
 	fn room(&self) -> bool {
-		let extra = self
-			.recipe
-			.byproduct
-			.as_ref()
-			.map(|extra| (&extra.item, extra.count));
-		let fits = |item: &ItemId, count: u32| {
-			let extra = extra
-				.filter(|(extra, _)| *extra == item)
-				.map_or(0, |(_, count)| count);
-			self.held_out(item) + count + extra <= STACK_SIZE
-		};
+		let fits = |item: &ItemId, count: u32| self.held_out(item) + count <= STACK_SIZE;
 		self.makes.iter().all(|(item, count)| fits(item, *count))
-			&& extra.is_none_or(|(item, count)| {
-				self.makes.iter().any(|(made, _)| made == item) || self.held_out(item) + count <= STACK_SIZE
-			})
+			&& self
+				.recipe
+				.byproduct
+				.as_ref()
+				.is_none_or(|extra| fits(&extra.item, extra.count))
 	}
 
 	/// Whether an item of the recipe's inputs has room for one more on its stack.
@@ -259,17 +252,22 @@ impl Machine {
 	}
 
 	fn finish(&mut self, tally: &mut Tally) {
-		let mut made: Vec<(ItemId, u32)> = self
+		// Unverified against AKEData's "prob" alone; observed in game: a won roll yields the byproduct
+		// instead of the outputs, never both.
+		let replaced = self
 			.recipe
-			.outputs
-			.iter()
-			.map(|stack| (stack.item.clone(), stack.count))
-			.collect();
-		if let Some(extra) = &self.recipe.byproduct {
-			// Unverified: one roll per craft grants the whole count; AKEData says "percent chance per run".
-			let won = self.roll.percent(extra.chance_percent);
-			made.push((extra.item.clone(), if won { extra.count } else { 0 }));
-		}
+			.byproduct
+			.as_ref()
+			.filter(|extra| self.roll.percent(extra.chance_percent));
+		let made: Vec<(ItemId, u32)> = match replaced {
+			Some(extra) => vec![(extra.item.clone(), extra.count)],
+			None => self
+				.recipe
+				.outputs
+				.iter()
+				.map(|stack| (stack.item.clone(), stack.count))
+				.collect(),
+		};
 		for (item, count) in made {
 			*tally.produced.entry(item.clone()).or_default() += u64::from(count);
 			self.outputs.extend(std::iter::repeat_n(item, count as usize));

@@ -392,7 +392,7 @@ fn recipe_defs(
 /// Progress units the game counts per second in totalProgress.
 const PROGRESS_PER_SECOND: f64 = 6000.0;
 
-/// The extra output of a craft, unless it has none or can never happen.
+/// The alternative outcome of a craft, unless it has none or can never happen.
 fn byproduct(raw: &raw::ByProduct) -> Option<Byproduct> {
 	(!raw.id.is_empty() && raw.count > 0 && raw.prob > 0).then(|| Byproduct {
 		item: ItemId(raw.id.clone()),

@@ -15,12 +15,13 @@
 //! - **Sources** emit each item at its rate and stall when no run takes it. **Sinks** take everything.
 //! - **Machines** hold one stack, [`STACK_SIZE`] items, of each input item and of each product item,
 //!   independent of the recipe's counts. They take an input only while its stack has room, start a
-//!   craft only when every input is there and every product, the chance byproduct at its full
-//!   count, still fits its stack, and take the recipe duration to finish. Products go out together,
+//!   craft only when every input is there and every product, and the chance byproduct, each at its
+//!   full count, still fits its stack, and take the recipe duration to finish. Products go out together,
 //!   one per free connected output of the right layer, so several buffered products fill several
 //!   belts in one tick; a product left over when every output is busy waits for the next free one,
-//!   continuing after the output served last. Each craft rolls the chance byproduct once: its whole
-//!   count with the recipe's percent chance, else none.
+//!   continuing after the output served last. Each craft rolls the chance byproduct once: with the
+//!   recipe's percent chance it yields the byproduct's whole count instead of its outputs, else the
+//!   outputs, never both.
 //! - **Splitters** hand each item to the next output after the last served that takes it, in catalog
 //!   port order; **convergers** serve their inputs in turn; **bridges** pass straight across;
 //!   **control ports** pass only their item, at their limit. A control port right at the end of a

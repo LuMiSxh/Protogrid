@@ -2,7 +2,8 @@
 //! Recipe arithmetic: what a sheet makes and uses per minute, and what a target rate needs.
 //!
 //! A recipe run takes `duration_seconds`, so one machine runs `60 / duration_seconds` times a
-//! minute. Rates are items per minute. A byproduct counts at its expected value per run.
+//! minute. Rates are items per minute. A chance byproduct replaces the outputs in some runs, so both
+//! count at their expected value per run.
 //!
 //! Recipe choice: an item that several recipes make takes the recipe with the fewest raw items per
 //! unit, then the fewest machines per unit, then the lowest recipe id. The costs are built up
@@ -59,16 +60,23 @@ fn inputs_per_run(recipe: &RecipeDef) -> impl Iterator<Item = (&ItemId, f64)> + 
 		.map(|stack| (&stack.item, f64::from(stack.count)))
 }
 
-/// Items a recipe makes per run, the byproduct at its expected count.
+/// Items a recipe makes per run at their expected counts: the outputs in the runs the byproduct does
+/// not replace, and the byproduct in the runs it does.
 fn outputs_per_run(recipe: &RecipeDef) -> impl Iterator<Item = (&ItemId, f64)> + '_ {
+	let replaced = recipe
+		.byproduct
+		.as_ref()
+		.map_or(0.0, |extra| f64::from(extra.chance_percent) / PERCENT);
 	recipe
 		.outputs
 		.iter()
-		.map(|stack| (&stack.item, f64::from(stack.count)))
-		.chain(recipe.byproduct.iter().map(|extra| {
-			let expected = f64::from(extra.count) * f64::from(extra.chance_percent) / PERCENT;
-			(&extra.item, expected)
-		}))
+		.map(move |stack| (&stack.item, f64::from(stack.count) * (1.0 - replaced)))
+		.chain(
+			recipe
+				.byproduct
+				.iter()
+				.map(move |extra| (&extra.item, f64::from(extra.count) * replaced)),
+		)
 }
 
 /// Adds the items of `flows`, each an amount per run, run `runs` times a minute to `rates`.

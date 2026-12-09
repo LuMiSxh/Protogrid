@@ -3,8 +3,8 @@
 
 use super::*;
 
-/// A reactor whose two outputs drain into tanks, running the recipe whose turbid byproduct (two
-/// gas) has a 50 percent chance per craft.
+/// A reactor whose two outputs drain into tanks, running the recipe that makes two turbid gas
+/// instead of its two clean gas in 50 percent of the crafts.
 fn reactor_rig() -> (Rig, FacilityId, [(FacilityId, &'static str, f64); 2]) {
 	let mut rig = Rig::new();
 	let reactor = rig.place_at("gas_reactor_globe", (20, 20));
@@ -25,14 +25,16 @@ fn reactor_rig() -> (Rig, FacilityId, [(FacilityId, &'static str, f64); 2]) {
 	(rig, reactor, [(first, GAS_A, 120.0), (second, GAS_B, 120.0)])
 }
 
-/// The turbid gas a reactor made over `crafts` ticks of a run seeded `seed`, and the crafts it began.
-fn turbid_after(seed: u64, ticks: u64) -> (u64, u64) {
+/// The clean and turbid gas a reactor made over `ticks` ticks of a run seeded `seed`, and the crafts it
+/// began.
+fn gas_after(seed: u64, ticks: u64) -> (u64, u64, u64) {
 	let (mut rig, reactor, sources) = reactor_rig();
 	let scenario = rig.scenario(&sources);
 	let mut sim = TickSim::seeded(rig.session.blueprint(), rig.session.catalog(), &scenario, seed);
 	sim.run(ticks);
 	let machine = sim.state().facilities.remove(&reactor).expect("reactor");
 	(
+		machine.produced[&ItemId(CLEAN_GAS.to_owned())],
 		machine.produced[&ItemId(TURBID_GAS.to_owned())],
 		machine.consumed[&ItemId(GAS_A.to_owned())],
 	)
@@ -59,20 +61,16 @@ fn a_new_sim_rolls_from_the_default_seed() {
 
 #[test]
 fn a_chance_byproduct_is_rolled_per_craft_and_differs_by_seed() {
-	// Each craft rolls a 50 percent chance of two turbid gas.
-	let (turbid_42, _) = turbid_after(42, 2_000);
-	let (turbid_7, _) = turbid_after(7, 2_000);
+	let (_, turbid_42, _) = gas_after(42, 2_000);
+	let (_, turbid_7, _) = gas_after(7, 2_000);
 	assert_eq!((turbid_42, turbid_7), (12, 8));
-	assert_ne!(turbid_42, turbid_7);
 }
 
 #[test]
-fn over_many_crafts_the_chance_byproduct_lands_near_its_percent() {
-	let (turbid, crafts) = turbid_after(42, 100_000);
-	assert_eq!(crafts, 992);
-	assert_eq!(turbid % 2, 0, "a won roll gives the recipe's whole count");
-	assert!(
-		(800..=1_200).contains(&turbid),
-		"about half of the crafts win two gas, saw {turbid} of {crafts}"
-	);
+fn a_craft_makes_the_byproduct_instead_of_its_outputs_never_both() {
+	let (clean, turbid, started) = gas_after(42, 100_000);
+	assert_eq!(started, 992);
+	// 991 crafts are done and the last is still running; each made exactly two gas of one kind.
+	assert_eq!(clean + turbid, 2 * 991);
+	assert_eq!((clean, turbid), (976, 1006));
 }

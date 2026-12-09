@@ -161,7 +161,7 @@ fn a_second_output_shows_as_surplus() {
 #[test]
 fn a_byproduct_counts_at_its_expected_rate() {
 	let mut session = session();
-	// Gas Reactor: 2 s per run, and half the runs also make 2 turbid gas, so 1 a run on average.
+	// Gas Reactor: 2 s per run, and half the runs make 2 turbid gas instead of 2 clean gas, so 1 of each a run on average.
 	let reactor = place(
 		&mut session,
 		"gas_reactor_globe",
@@ -178,7 +178,7 @@ fn a_byproduct_counts_at_its_expected_rate() {
 			facility: reactor,
 			recipe: recipe("clean_lucidolite_gas_from_equprium_gas_and_equiragen"),
 			inputs: rates(&[("equprium_gas", 30.0), ("equiragen", 30.0),]),
-			outputs: rates(&[("clean_lucidolite_gas", 60.0), ("turbid_lucidolite_gas", 30.0),]),
+			outputs: rates(&[("clean_lucidolite_gas", 30.0), ("turbid_lucidolite_gas", 30.0),]),
 		}]
 	);
 }
@@ -417,7 +417,7 @@ fn every_item_a_recipe_makes_plans_from_base_materials() {
 	assert_eq!(made.len(), 244);
 	let targets: Vec<Target> = made.iter().map(|id| target(&id.0, 60.0)).collect();
 	let result = plan(&catalog, &targets, &RecipeChoices::new(), &InputPolicy::AllRaw).expect("plan");
-	assert_eq!(result.steps.len(), 237);
+	assert_eq!(result.steps.len(), 238);
 	// Every made item is produced by a step, except the ones the plan draws in as base materials.
 	let drawn: BTreeSet<ItemId> = result.raw_inputs.keys().cloned().collect();
 	let produced: BTreeSet<ItemId> = result
