@@ -121,6 +121,11 @@ pub(super) struct Unit {
 }
 
 impl Kind {
+	/// Whether the unit does nothing at all, so the tick loop can skip its step call.
+	pub(super) fn is_inert(&self) -> bool {
+		matches!(self, Self::Inert(_))
+	}
+
 	/// Carries what still applies from `old` onto this kind: a machine keeps the buffers and craft its
 	/// new recipe supports, a source keeps each item's credit from its old rate, and a control port
 	/// keeps its gate's credit when its limit changed.

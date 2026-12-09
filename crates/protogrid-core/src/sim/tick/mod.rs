@@ -509,6 +509,9 @@ impl TickSim {
 		};
 		let mut ready = Vec::new();
 		for (index, (node, unit)) in self.graph.nodes.iter().zip(&mut self.units).enumerate() {
+			if unit.kind.is_inert() {
+				continue;
+			}
 			ready.clear();
 			if self.needs_environment[index]
 				&& let Role::Machine { machines, .. } = &node.role
