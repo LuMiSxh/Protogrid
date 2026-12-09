@@ -348,16 +348,25 @@ impl Machine {
 	/// leave on their own belts in the same tick.
 	fn give_out(&mut self, node: &Node, tracks: &mut [Track], next: &mut HandOut) {
 		let mut index = 0;
+		let mut blocked = [false; 2];
 		while index < self.outputs.len() {
 			let held_index = self.outputs[index];
-			let held = &self.held[held_index];
-			let handed = hand_out(tracks, node.outs_on(held.layer), next, held.layer, &held.item);
-			if handed {
-				self.outputs.remove(index);
-				self.held[held_index].count -= 1;
-			} else {
-				index += 1;
+			let layer = self.held[held_index].layer;
+			let slot = match layer {
+				Layer::Belt => 0,
+				Layer::Pipe => 1,
+			};
+			if !blocked[slot] {
+				let outs = node.outs_on(layer);
+				if outs.iter().all(|&wire| tracks[wire].full()) {
+					blocked[slot] = true;
+				} else if hand_out(tracks, outs, next, layer, &self.held[held_index].item) {
+					self.outputs.remove(index);
+					self.held[held_index].count -= 1;
+					continue;
+				}
 			}
+			index += 1;
 		}
 	}
 }

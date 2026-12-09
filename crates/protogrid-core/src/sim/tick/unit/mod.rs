@@ -116,7 +116,8 @@ pub(super) struct Unit {
 	next_out: HandOut,
 	/// The input served last, so convergers alternate.
 	next_in: usize,
-	active: Option<u64>,
+	/// The last tick this unit moved anything, or 0 before its first move.
+	active: u64,
 }
 
 impl Kind {
@@ -186,7 +187,7 @@ impl Unit {
 			tally: Tally::default(),
 			next_out: HandOut::default(),
 			next_in: 0,
-			active: None,
+			active: 0,
 		}
 	}
 
@@ -218,7 +219,7 @@ impl Unit {
 	}
 
 	pub(super) fn status(&self, now: u64) -> Status {
-		let recently = self.active.is_some_and(|at| now - at < IDLE_AFTER_TICKS);
+		let recently = self.active != 0 && now - self.active < IDLE_AFTER_TICKS;
 		let passing = if recently { Status::Running } else { Status::Idle };
 		match &self.kind {
 			Kind::Inert(status) => status.clone(),
@@ -311,7 +312,7 @@ impl Unit {
 		if matches!(self.kind, Kind::Inert(_)) {
 			return;
 		}
-		let before = self.tally.moved();
+		let before = self.tally.moves;
 		match &mut self.kind {
 			Kind::Inert(_) => {}
 			Kind::Source { lanes, stalled } => {
@@ -365,16 +366,20 @@ impl Unit {
 				if let Some(gate) = gate {
 					gate.tick();
 				}
-				if gate.is_none() && node.ins().len() == 1 && node.outs().len() == 1 {
+				if node.ins().len() == 1 && node.outs().len() == 1 {
 					let in_wire = node.ins()[0].1;
 					let out_wire = node.outs()[0].1;
-					if let Some(item) = tracks[in_wire].head().cloned()
+					if gate.as_ref().is_none_or(Pace::ready)
+						&& let Some(item) = tracks[in_wire].head().cloned()
 						&& only.as_ref().is_none_or(|only| *only == item)
 						&& tracks[out_wire].accepts(&item)
 					{
 						tracks[in_wire].pop_head();
 						tracks[out_wire].push(item);
 						self.tally.pass(1);
+						if let Some(gate) = gate.as_mut() {
+							gate.spend();
+						}
 					}
 				} else {
 					let passed = pass_on(
@@ -426,8 +431,8 @@ impl Unit {
 				None => *clogged = true,
 			},
 		}
-		if self.tally.moved() != before {
-			self.active = Some(now);
+		if self.tally.moves != before {
+			self.active = now;
 		}
 	}
 }
@@ -551,27 +556,34 @@ fn withdraw_from_pool(
 	// A port is stalled only when an item is due and the run cannot take it, as with a source's lanes.
 	for (port, item, _, pace) in withdraw {
 		pace.tick();
-		if !depot.available(item) {
-			if !empty.contains(item) {
+		if !pace.ready() {
+			if !depot.available(item) && !empty.contains(item) {
 				empty.push(item.clone());
 			}
 			continue;
 		}
-		if !pace.ready() {
-			continue;
-		}
 		let Some(wire) = node.ports.get(*port).and_then(|port| port.wire) else {
-			*stalled = true;
+			if depot.available(item) {
+				*stalled = true;
+			} else if !empty.contains(item) {
+				empty.push(item.clone());
+			}
 			continue;
 		};
 		if !tracks[wire].accepts(item) {
-			*stalled = true;
+			if depot.available(item) {
+				*stalled = true;
+			} else if !empty.contains(item) {
+				empty.push(item.clone());
+			}
 			continue;
 		}
 		if depot.withdraw(item) {
 			tracks[wire].push(item.clone());
 			tally.release(item, 1);
 			pace.spend();
+		} else if !empty.contains(item) {
+			empty.push(item.clone());
 		}
 	}
 }
@@ -627,6 +639,9 @@ fn give_from_slots(
 	slots: &mut [Option<Slot>; STORAGE_SLOTS],
 	tally: &mut Tally,
 ) {
+	if slots.iter().all(Option::is_none) {
+		return;
+	}
 	for &(_, wire) in node.outs() {
 		let Some(index) = slots
 			.iter()

@@ -34,6 +34,8 @@ pub(super) struct Track {
 	filter: Option<ItemId>,
 	pub segments: Vec<Segment>,
 	pub entered: BTreeMap<ItemId, u64>,
+	/// True while every item is parked at its spacing limit, so `advance` can skip the queue.
+	parked: bool,
 }
 
 impl Track {
@@ -53,6 +55,7 @@ impl Track {
 			filter,
 			segments,
 			entered: BTreeMap::new(),
+			parked: true,
 		}
 	}
 
@@ -62,14 +65,20 @@ impl Track {
 
 	/// Moves every item on by one tick, each stopping a spacing behind the one ahead.
 	pub(super) fn advance(&mut self) {
-		if self.items.is_empty() {
+		if self.parked {
 			return;
 		}
 		let mut limit = self.length;
+		let mut parked = true;
 		for carried in &mut self.items {
-			carried.at = (carried.at + self.speed).min(limit);
+			let next = (carried.at + self.speed).min(limit);
+			if next != carried.at {
+				parked = false;
+			}
+			carried.at = next;
 			limit = carried.at - self.spacing;
 		}
+		self.parked = parked;
 	}
 
 	/// The item waiting at the far end.
@@ -82,6 +91,7 @@ impl Track {
 
 	pub(super) fn pop_head(&mut self) -> Option<ItemId> {
 		self.head()?;
+		self.parked = false;
 		self.items.pop_front().map(|carried| carried.item)
 	}
 
@@ -91,8 +101,14 @@ impl Track {
 		free && self.filter.as_ref().is_none_or(|only| only == item)
 	}
 
+	/// Whether the entry is blocked by spacing, regardless of what item it would take.
+	pub(super) fn full(&self) -> bool {
+		self.items.back().is_some_and(|last| last.at < self.spacing)
+	}
+
 	pub(super) fn push(&mut self, item: ItemId) {
 		*self.entered.entry(item.clone()).or_default() += 1;
+		self.parked = false;
 		self.items.push_back(Carried { item, at: 0 });
 	}
 
@@ -185,6 +201,7 @@ impl Track {
 			limit = item.at - self.spacing;
 			self.items.push_back(item);
 		}
+		self.parked = false;
 	}
 }
 

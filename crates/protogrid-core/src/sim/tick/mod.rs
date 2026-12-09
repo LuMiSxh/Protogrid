@@ -163,10 +163,6 @@ impl Tally {
 		self.passed += count;
 		self.moves += count;
 	}
-
-	fn moved(&self) -> u64 {
-		self.moves
-	}
 }
 
 /// One sheet's depot pool at one tick: fractional stock and the flows since the run started.
@@ -404,6 +400,8 @@ pub struct TickSim {
 	environments: EnvironmentCover,
 	/// The node indices of the environment providers, so a tick only visits those.
 	providers: Vec<usize>,
+	/// Whether each node is a machine with an environment-sensitive recipe.
+	needs_environment: Vec<bool>,
 	/// Each sheet's pool, keyed by sheet; the pools outlive every blueprint edit.
 	depots: BTreeMap<SheetId, DepotPool>,
 	/// Each sheet's shared Rebuilding Depot, keyed by sheet; the pools outlive every blueprint edit.
@@ -455,6 +453,7 @@ impl TickSim {
 		}
 		let rebuilding = rebuilding_pools(&graph);
 		let providers = provider_indices(&graph);
+		let needs_environment = environment_nodes(&graph);
 		Self {
 			graph,
 			tracks,
@@ -463,6 +462,7 @@ impl TickSim {
 			pulses: BTreeMap::new(),
 			environments: environment_map(blueprint, catalog),
 			providers,
+			needs_environment,
 			depots: pool_sheets(blueprint),
 			rebuilding,
 			depot_sheets: depot_sheets(blueprint),
@@ -508,24 +508,23 @@ impl TickSim {
 			active
 		};
 		let mut ready = Vec::new();
-		for (node, unit) in self.graph.nodes.iter().zip(&mut self.units) {
+		for (index, (node, unit)) in self.graph.nodes.iter().zip(&mut self.units).enumerate() {
 			ready.clear();
-			match &node.role {
-				Role::Machine { machines, .. } if machines.iter().any(|spec| spec.environment.is_some()) => {
-					ready.extend(machines.iter().map(|spec| {
-						spec.environment.as_ref().is_none_or(|gas| {
-							active.iter().any(|(&provider, active_gas)| {
-								active_gas == gas
-									&& self
-										.environments
-										.get(&node.id)
-										.and_then(|by_gas| by_gas.get(gas))
-										.is_some_and(|providers| providers.contains(&provider))
-							})
+			if self.needs_environment[index]
+				&& let Role::Machine { machines, .. } = &node.role
+			{
+				ready.extend(machines.iter().map(|spec| {
+					spec.environment.as_ref().is_none_or(|gas| {
+						active.iter().any(|(&provider, active_gas)| {
+							active_gas == gas
+								&& self
+									.environments
+									.get(&node.id)
+									.and_then(|by_gas| by_gas.get(gas))
+									.is_some_and(|providers| providers.contains(&provider))
 						})
-					}));
-				}
-				_ => {}
+					})
+				}));
 			}
 			unit.step(
 				node,
@@ -610,12 +609,14 @@ impl TickSim {
 
 		let rebuilding = rebuilding_pools(&graph);
 		let providers = provider_indices(&graph);
+		let needs_environment = environment_nodes(&graph);
 		self.graph = graph;
 		self.tracks = tracks;
 		self.units = units;
 		self.formations = formations;
 		self.environments = environment_map(blueprint, catalog);
 		self.providers = providers;
+		self.needs_environment = needs_environment;
 		// A surviving sheet keeps its stock; a new sheet starts empty and a removed one drops out.
 		let mut old = std::mem::take(&mut self.depots);
 		self.depots = blueprint
@@ -731,6 +732,17 @@ fn provider_indices(graph: &Graph) -> Vec<usize> {
 		.iter()
 		.enumerate()
 		.filter_map(|(index, node)| matches!(node.role, Role::Environment(_)).then_some(index))
+		.collect()
+}
+
+/// Whether each node hosts a machine whose recipe needs an active environment.
+fn environment_nodes(graph: &Graph) -> Vec<bool> {
+	graph
+		.nodes
+		.iter()
+		.map(|node| {
+			matches!(&node.role, Role::Machine { machines, .. } if machines.iter().any(|spec| spec.environment.is_some()))
+		})
 		.collect()
 }
 
