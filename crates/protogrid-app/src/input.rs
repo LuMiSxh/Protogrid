@@ -156,6 +156,12 @@ pub enum Command {
 	TickPlay,
 	/// Plays this many ticks of the paused or playing tick simulation.
 	TickStep(u64),
+	/// Plays this many ticks ahead headless, a chunk per frame, until done or cancelled.
+	TickSkip(u64),
+	/// Stops a time skip where it is.
+	TickSkipCancel,
+	/// Starts the simulation over from this run seed, which stays the seed of later resets.
+	TickSetSeed(u64),
 	TickSpeed(Speed),
 	/// Steps the simulation's speed one chip up or down, wrapping at the ends.
 	TickFaster,

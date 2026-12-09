@@ -204,10 +204,16 @@ impl AgentTools {
 			},
 			ToolSpec {
 				name: "tick_reset",
-				description: "Starts the tick simulation over at tick 0 on the current blueprint: the sources, rates and wiring as they are, with discrete items on every belt and pipe, machine buffers and crafts (50 ticks a second of game time). Returns the state, see tick_state. Changes nothing in the blueprint; an edit made while the simulation runs is applied in place instead of needing this. `sheet` limits the answer to that sheet; `summary_only` answers as tick_state does.",
+				description: "Starts the tick simulation over at tick 0 on the current blueprint: the sources, rates and wiring as they are, with discrete items on every belt and pipe, machine buffers and crafts (50 ticks a second of game time). Every random roll (an array converting an item, a chance byproduct per craft) comes from the run `seed`: an integer, or \"random\" for a fresh one; the default seed when left out. The same seed on the same blueprint plays the same run, so compare seeds to see the chance facilities really vary. Returns the state, see tick_state. Changes nothing in the blueprint; an edit made while the simulation runs is applied in place instead of needing this. `sheet` limits the answer to that sheet; `summary_only` answers as tick_state does.",
 				input_schema: json!({
 					"type": "object",
 					"properties": {
+						"seed": {
+							"oneOf": [
+								{ "type": "integer", "minimum": 0 },
+								{ "const": "random" },
+							],
+						},
 						"sheet": { "type": "integer", "minimum": 0 },
 						"summary_only": { "type": "boolean" },
 					},
@@ -216,12 +222,12 @@ impl AgentTools {
 			},
 			ToolSpec {
 				name: "tick_run",
-				description: "Plays the tick simulation and returns the state, see tick_state. Give `ticks` (1 to 180000; 50 make one second) or `seconds` (up to 3600), not both. Needs tick_reset first; after that, edits to the blueprint apply to the running simulation from the next tick and keep its tick count. Measure a rate by differencing the counters of two states, or run a long while and divide. `facilities` limits the facility map to those ids and `summary_only` drops the conduit list and each facility's buffers, which keeps a long run's answer small. `sheet` limits the answer to that sheet's facilities, conduits and depot; the whole blueprint is still simulated.",
+				description: "Plays the tick simulation and returns the state, see tick_state. Give `ticks` (1 to 4320000; 50 make one second) or `seconds` (up to 86400, one game day), not both. Needs tick_reset first; after that, edits to the blueprint apply to the running simulation from the next tick and keep its tick count. Measure a rate by differencing the counters of two states, or run a long while and divide. `facilities` limits the facility map to those ids and `summary_only` drops the conduit list and each facility's buffers, which keeps a long run's answer small. `sheet` limits the answer to that sheet's facilities, conduits and depot; the whole blueprint is still simulated.",
 				input_schema: json!({
 					"type": "object",
 					"properties": {
 						"ticks": { "type": "integer", "minimum": 1, "maximum": MAX_RUN_TICKS },
-						"seconds": { "type": "number", "exclusiveMinimum": 0, "maximum": 3600 },
+						"seconds": { "type": "number", "exclusiveMinimum": 0, "maximum": 86400 },
 						"facilities": { "type": "array", "items": { "type": "integer", "minimum": 0 } },
 						"sheet": { "type": "integer", "minimum": 0 },
 						"summary_only": { "type": "boolean" },
@@ -231,7 +237,7 @@ impl AgentTools {
 			},
 			ToolSpec {
 				name: "tick_state",
-				description: "The tick simulation now: `tick` and `seconds` played; per facility its status (`running`, `starved` with the missing items, `clogged`, `overfed`, `unpowered`, `unconnected` or `idle`), the craft `progress` 0 to 1, its `inputs` and `outputs` buffers, a Protocol Stash's `storage`: every slot in order as `{slot, item, count}` or `{slot, empty: true}`, also in a summary, the cumulative `produced`, `consumed` (items made and taken, by item) and `passed` counters, and the `stored` and `released` moves of a storage or depot facility (into and out of storage, not production or consumption); per conduit the number of `items` on it and the items put on so far (`entered`); every array area that has converted with the tick it last did (`pulses`, its top-left tile and `at`); and `depots`, each sheet's own pool keyed by sheet id, with fractional `stock` and the cumulative `supplied`, `deposited` and `withdrawn` flows by item. Empty and zero entries are left out. `facilities` limits the facility map to those ids, `sheet` limits the answer to that sheet, and `summary_only` drops the conduit list and each facility's buffers and adds `sheets`: per sheet id the number of facilities in each status (`statuses`, by status name), a Protocol Stash's summed `storage` and the depot `stock` in whole items.",
+				description: "The tick simulation now: `tick` and `seconds` played, and the run `seed`; per facility its status (`running`, `starved` with the missing items, `clogged`, `overfed`, `unpowered`, `unconnected` or `idle`), the craft `progress` 0 to 1, its `inputs` and `outputs` buffers, a Protocol Stash's `storage`: every slot in order as `{slot, item, count}` or `{slot, empty: true}`, also in a summary, the cumulative `produced`, `consumed` (items made and taken, by item) and `passed` counters, and the `stored` and `released` moves of a storage or depot facility (into and out of storage, not production or consumption); per conduit the number of `items` on it and the items put on so far (`entered`); every array area that has converted with the tick it last did (`pulses`, its top-left tile and `at`); and `depots`, each sheet's own pool keyed by sheet id, with fractional `stock` and the cumulative `supplied`, `deposited` and `withdrawn` flows by item. Empty and zero entries are left out. `facilities` limits the facility map to those ids, `sheet` limits the answer to that sheet, and `summary_only` drops the conduit list and each facility's buffers and adds `sheets`: per sheet id the number of facilities in each status (`statuses`, by status name), a Protocol Stash's summed `storage` and the depot `stock` in whole items.",
 				input_schema: json!({
 					"type": "object",
 					"properties": {

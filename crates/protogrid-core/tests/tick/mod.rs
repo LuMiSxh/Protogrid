@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use protogrid_core::catalog::{Catalog, ItemId, RecipeId};
-use protogrid_core::sim::{STARVE_AFTER_TICKS, Status, TICKS_PER_SECOND, TickSim};
+use protogrid_core::sim::{DEFAULT_SEED, STARVE_AFTER_TICKS, Status, TICKS_PER_SECOND, TickSim};
 use protogrid_core::{
 	ConduitId, FacilityId, Op, Origin, PortRef, Rotation, Scenario, Session, Settings, SheetId, Tile,
 };
@@ -253,6 +253,7 @@ mod formation;
 mod machines;
 mod movement;
 mod outputs;
+mod seed;
 mod splitters;
 mod starvation;
 mod storage;

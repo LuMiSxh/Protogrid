@@ -30,8 +30,16 @@ struct Snapshot {
 /// The tick simulation, empty until `tick_reset`.
 pub(super) type TickSlot = Arc<Mutex<Option<TickRun>>>;
 
-/// Most ticks one `tick_run` call plays: one hour of game time at 50 ticks a second.
-pub(super) const MAX_RUN_TICKS: u64 = 180_000;
+/// Most ticks one `tick_run` call plays: one day of game time at 50 ticks a second.
+pub(super) const MAX_RUN_TICKS: u64 = 4_320_000;
+
+/// Keeps a drawn seed within the integers a JSON number carries exactly.
+const RANDOM_SEED_MASK: u64 = (1 << 53) - 1;
+
+/// Ticks played between two looks at the session: about 0.2 s on a 230-facility blueprint in a release
+/// build. A blueprint edit made during a long run reaches the simulation at the next chunk, and
+/// `tick_state` can answer between chunks.
+const RUN_CHUNK_TICKS: u64 = 25_000;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -96,10 +104,43 @@ pub(super) struct TickStateArgs {
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub(super) struct TickResetArgs {
+	/// The run seed, or `"random"` for a fresh one; the default seed when left out.
+	#[serde(default)]
+	seed: Option<SeedArg>,
 	#[serde(default)]
 	sheet: Option<SheetId>,
 	#[serde(default)]
 	summary_only: bool,
+}
+
+/// The `seed` of `tick_reset`: a fixed seed, or the word `random`.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum SeedArg {
+	Fixed(u64),
+	Random(RandomWord),
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum RandomWord {
+	Random,
+}
+
+impl SeedArg {
+	/// The seed to run with; `random` draws from the OS here, so the simulation itself stays pure.
+	/// A drawn seed fits 53 bits, so a JSON client reads it back exactly.
+	fn resolve(&self) -> Result<u64, ToolError> {
+		match self {
+			Self::Fixed(seed) => Ok(*seed),
+			Self::Random(RandomWord::Random) => {
+				let mut bytes = [0u8; 8];
+				getrandom::fill(&mut bytes)
+					.map_err(|error| ToolError::new("RandomUnavailable", error.to_string()))?;
+				Ok(u64::from_le_bytes(bytes) & RANDOM_SEED_MASK)
+			}
+		}
+	}
 }
 
 /// What one sheet holds, copied out of the blueprint so the session lock can be released.
@@ -127,10 +168,14 @@ impl TickStateArgs {
 impl AgentTools {
 	pub(super) fn tick_reset(&self, args: TickResetArgs) -> Result<Value, ToolError> {
 		let view = self.view(None, args.sheet, args.summary_only)?;
+		let seed = args
+			.seed
+			.as_ref()
+			.map_or(Ok(sim::DEFAULT_SEED), SeedArg::resolve)?;
 		let (sim, revision) = {
 			let session = self.shared.lock();
 			let blueprint = session.blueprint();
-			let sim = TickSim::new(blueprint, session.catalog(), blueprint.scenario());
+			let sim = TickSim::seeded(blueprint, session.catalog(), blueprint.scenario(), seed);
 			(sim, session.revision())
 		};
 		let state = sim.state();
@@ -141,8 +186,13 @@ impl AgentTools {
 	pub(super) fn tick_run(&self, args: TickRunArgs) -> Result<Value, ToolError> {
 		let ticks = args.ticks()?;
 		let view = self.view(args.facility_filter(), args.sheet, args.summary_only)?;
+		let mut left = ticks;
+		while left > RUN_CHUNK_TICKS {
+			self.play(|sim| sim.run(RUN_CHUNK_TICKS))?;
+			left -= RUN_CHUNK_TICKS;
+		}
 		self.with_ticks(&view, |sim| {
-			sim.run(ticks);
+			sim.run(left);
 			sim.state()
 		})
 	}
@@ -185,15 +235,21 @@ impl AgentTools {
 		})
 	}
 
-	/// Runs `play` on the tick simulation, applying a blueprint that changed since the last call first.
-	///
-	/// The session lock is released before the tick lock is taken, so the two are never nested. The
-	/// session's revision says whether anything changed, so the blueprint is only copied when it did.
+	/// [`AgentTools::play`] that reports the tick state `play` returns.
 	fn with_ticks(
 		&self,
 		view: &View,
 		play: impl FnOnce(&mut TickSim) -> TickState,
 	) -> Result<Value, ToolError> {
+		let state = self.play(play)?;
+		Ok(tick_json(&state, view))
+	}
+
+	/// Runs `play` on the tick simulation, applying a blueprint that changed since the last call first.
+	///
+	/// The session lock is released before the tick lock is taken, so the two are never nested. The
+	/// session's revision says whether anything changed, so the blueprint is only copied when it did.
+	fn play<T>(&self, play: impl FnOnce(&mut TickSim) -> T) -> Result<T, ToolError> {
 		let seen = lock_unpoisoned(&self.ticks)
 			.as_ref()
 			.map(|run| run.revision)
@@ -218,7 +274,7 @@ impl AgentTools {
 			run.sim.update(&blueprint, &catalog, blueprint.scenario());
 			run.revision = revision;
 		}
-		Ok(tick_json(&play(&mut run.sim), view))
+		Ok(play(&mut run.sim))
 	}
 }
 
@@ -276,6 +332,7 @@ fn tick_json(state: &TickState, view: &View) -> Value {
 	let mut answer = json!({
 		"tick": state.tick,
 		"seconds": state.tick as f64 / f64::from(sim::TICKS_PER_SECOND),
+		"seed": state.seed,
 		"facilities": kept,
 	});
 	if !summary {

@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
+use super::formation::Roll;
 use super::track::{HandOut, Track, hand_out};
 use super::{STACK_SIZE, STARVE_AFTER_TICKS, TICKS_PER_SECOND, Tally};
 use crate::catalog::{ItemId, Layer, RecipeDef};
@@ -20,8 +21,8 @@ pub(super) struct Machine {
 	duration: u32,
 	/// Ticks the running craft has taken.
 	crafting: Option<u32>,
-	/// The expected count of the chance byproduct, until it adds up to a whole item.
-	byproduct: f64,
+	/// Rolls the chance byproduct, one roll per craft.
+	roll: Roll,
 	/// The gas whose active environment the machine needs, from the recipe.
 	environment: Option<ItemId>,
 	/// Whether a matching environment covered the machine on the last tick.
@@ -31,7 +32,7 @@ pub(super) struct Machine {
 }
 
 impl Machine {
-	pub(super) fn new(recipe: RecipeDef, outputs: &[Lane], environment: Option<ItemId>) -> Self {
+	pub(super) fn new(recipe: RecipeDef, outputs: &[Lane], environment: Option<ItemId>, roll: Roll) -> Self {
 		let duration = (recipe.duration_seconds * f64::from(TICKS_PER_SECOND))
 			.round()
 			.max(1.0) as u32;
@@ -50,7 +51,7 @@ impl Machine {
 			outputs: VecDeque::new(),
 			duration,
 			crafting: None,
-			byproduct: 0.0,
+			roll,
 			environment_ready: environment.is_none(),
 			environment,
 			shortage: 0,
@@ -104,7 +105,7 @@ impl Machine {
 			.collect();
 		if self.recipe.id == old.recipe.id {
 			self.crafting = old.crafting;
-			self.byproduct = old.byproduct;
+			self.roll = old.roll.clone();
 			self.shortage = old.shortage;
 		}
 	}
@@ -163,23 +164,14 @@ impl Machine {
 				.any(|stack| self.held_in(&stack.item) >= STACK_SIZE)
 	}
 
-	/// The whole items of the chance byproduct the next craft adds, its expected count accumulated a
-	/// whole item at a time.
-	fn byproduct_pending(&self) -> u32 {
-		let Some(extra) = &self.recipe.byproduct else {
-			return 0;
-		};
-		let expected = f64::from(extra.count) * f64::from(extra.chance_percent) / 100.0;
-		(self.byproduct + expected).floor().min(f64::from(extra.count)) as u32
-	}
-
-	/// Whether every item the next craft adds still fits its stack.
+	/// Whether every item the next craft can add still fits its stack; the chance byproduct counts at
+	/// its full count, since the roll only comes when the craft ends.
 	fn room(&self) -> bool {
 		let extra = self
 			.recipe
 			.byproduct
 			.as_ref()
-			.map(|extra| (&extra.item, self.byproduct_pending()));
+			.map(|extra| (&extra.item, extra.count));
 		let fits = |item: &ItemId, count: u32| {
 			let extra = extra
 				.filter(|(extra, _)| *extra == item)
@@ -274,10 +266,9 @@ impl Machine {
 			.map(|stack| (stack.item.clone(), stack.count))
 			.collect();
 		if let Some(extra) = &self.recipe.byproduct {
-			let whole = self.byproduct_pending();
-			self.byproduct += f64::from(extra.count) * f64::from(extra.chance_percent) / 100.0;
-			self.byproduct -= f64::from(whole);
-			made.push((extra.item.clone(), whole));
+			// Unverified: one roll per craft grants the whole count; AKEData says "percent chance per run".
+			let won = self.roll.percent(extra.chance_percent);
+			made.push((extra.item.clone(), if won { extra.count } else { 0 }));
 		}
 		for (item, count) in made {
 			*tally.produced.entry(item.clone()).or_default() += u64::from(count);

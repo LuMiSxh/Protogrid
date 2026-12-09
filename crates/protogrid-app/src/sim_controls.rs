@@ -4,19 +4,32 @@
 //! while the Power or Warnings overlay is on.
 
 use protogrid_core::sim::{Status, TICKS_PER_SECOND};
-use rune::{Color, El, row, text};
+use std::hash::{BuildHasher, RandomState};
+
+use rune::{Color, El, TextEdit, Tx, row, text};
 
 use crate::app::State;
 use crate::input::{Command, Event, Overlay, Panel};
 use crate::shell;
-use crate::ticks::TickRun;
+use crate::ticks::{Skip, TickRun};
 use crate::topbar;
 use crate::ui::{self, LABEL, colors, radius};
 
 /// The transport capsule's width in screen points, which keeps it centred whatever its counts show.
-const WIDTH: f32 = 548.0;
-/// The readout's width in screen points: mono characters such as `180:00.0`.
-const CLOCK_W: f32 = 72.0;
+const WIDTH: f32 = 1000.0;
+/// The readout's width in screen points: mono characters such as `1440:00.0`.
+const CLOCK_W: f32 = 84.0;
+/// The time skips the bar offers: the chip's key and title, and the seconds of game time.
+const SKIPS: [(&str, &str, u64); 4] = [
+	("sim-skip-1m", "1m", 60),
+	("sim-skip-10m", "10m", 600),
+	("sim-skip-1h", "1h", 3_600),
+	("sim-skip-1d", "1d", 86_400),
+];
+/// The seed field's width in screen points: a 17 digit seed fits.
+const SEED_W: f32 = 150.0;
+/// Seeds the shell draws fit 53 bits, so an agent reads one back exactly from JSON.
+const DRAWN_SEED_MASK: u64 = (1 << 53) - 1;
 /// The gap above the status bar in screen points.
 const LIFT: f32 = 44.0;
 /// The gap kept between the legend and the window or the right dock.
@@ -38,12 +51,15 @@ fn bottom() -> f32 {
 	shell::STATUS_H + LIFT
 }
 
+/// The press handler that runs `command` on the editor.
+fn press(command: Command) -> impl Fn(&mut State) {
+	move |s| {
+		s.editor.handle(Event::Command(command.clone()));
+	}
+}
+
 fn transport(s: &State, run: &TickRun) -> El {
-	let command = |command: Command| {
-		move |s: &mut State| {
-			s.editor.handle(Event::Command(command.clone()));
-		}
-	};
+	let command = press;
 	let speed = row()
 		.key("sim-speed")
 		.gap(2.0)
@@ -83,9 +99,84 @@ fn transport(s: &State, run: &TickRun) -> El {
 		.child(ui::chip("sim-1m", "+1m", false).on_press(command(Command::TickStep(60 * second))))
 		.child(clock(run.state().tick))
 		.child(speed)
+		.children(skips(run.skip(), run.state().tick))
+		.children(seed(s))
 		.child(ui::spacer())
 		.children(count("sim-starved", "▲", starved, ui::warning()))
 		.children(count("sim-unpowered", "■", unpowered, colors().danger))
+}
+
+/// The skip presets, or while one runs its progress and the chip that stops it.
+fn skips(skip: Option<Skip>, tick: u64) -> Vec<El> {
+	let Some(skip) = skip else {
+		let second = u64::from(TICKS_PER_SECOND);
+		let presets = SKIPS.map(|(key, title, seconds)| {
+			ui::chip(key, title, false).on_press(press(Command::TickSkip(seconds * second)))
+		});
+		return std::iter::once(ui::dim("Skip")).chain(presets).collect();
+	};
+	vec![
+		row()
+			.key("sim-skip-progress")
+			.w(64.0)
+			.center()
+			.child(ui::number(format!("{}%", skip.percent(tick)))),
+		ui::chip("sim-skip-stop", "■", false).on_press(press(Command::TickSkipCancel)),
+	]
+}
+
+/// The run seed: its field, which resets the run on Enter, and the chip that draws a new one.
+fn seed(s: &State) -> [El; 3] {
+	[
+		ui::dim("Seed"),
+		ui::framed(
+			ui::input(&s.seed_edit, "sim-seed", "Run seed", "Seed")
+				.on_edit(|s: &mut State| &mut s.seed_edit)
+				.on_submit(|s: &mut State, tx: &mut Tx| {
+					s.submit_seed();
+					tx.focus(crate::app::PANE, false);
+				})
+				.on_escape(|s: &mut State, tx: &mut Tx| {
+					s.show_seed();
+					tx.focus(crate::app::PANE, false);
+				}),
+		)
+		.w(SEED_W),
+		ui::chip("sim-seed-random", "⟳", false).on_press(|s: &mut State| s.new_seed()),
+	]
+}
+
+impl State {
+	/// Starts the run over from the seed typed in the field; text that is no seed is dropped.
+	pub(crate) fn submit_seed(&mut self) {
+		if let Ok(seed) = self.seed_edit.text.trim().parse::<u64>() {
+			self.editor.handle(Event::Command(Command::TickSetSeed(seed)));
+		}
+		self.show_seed();
+	}
+
+	/// Starts the run over from a freshly drawn seed.
+	pub(crate) fn new_seed(&mut self) {
+		let seed = (self.seed_source)();
+		self.editor.handle(Event::Command(Command::TickSetSeed(seed)));
+		self.show_seed();
+	}
+
+	/// Puts the editor's seed in the field.
+	fn show_seed(&mut self) {
+		self.seed_edit = TextEdit::new(self.editor.tick_seed().to_string());
+	}
+
+	/// This state with `source` drawing the new-seed chip's seeds instead of the OS.
+	pub fn with_seed_source(mut self, source: fn() -> u64) -> Self {
+		self.seed_source = source;
+		self
+	}
+}
+
+/// A seed from the OS: the std hasher keys are drawn from it, one fresh pair per call.
+pub(crate) fn os_seed() -> u64 {
+	RandomState::new().hash_one(0u8) & DRAWN_SEED_MASK
 }
 
 /// The tick time as `mm:ss.d`, tabular and zero padded so the readout never changes width.

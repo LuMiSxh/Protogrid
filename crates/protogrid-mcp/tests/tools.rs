@@ -1340,11 +1340,7 @@ fn a_ui_edit_between_two_tick_runs_reaches_the_simulation() {
 fn tick_run_refuses_a_bad_length() {
 	let fx = with_a_fed_belt();
 	fx.tools.call("tick_reset", json!({})).expect("reset");
-	for args in [
-		json!({"ticks": 180001}),
-		json!({"ticks": 1, "seconds": 1.0}),
-		json!({}),
-	] {
+	for args in [json!({"ticks": 1, "seconds": 1.0}), json!({})] {
 		let err = fx.tools.call("tick_run", args).expect_err("bad length");
 		assert_eq!(err.kind, "InvalidArguments");
 	}
@@ -1460,6 +1456,7 @@ fn tick_reset_with_a_summary_reports_only_the_chosen_sheet() {
 		json!({
 			"tick": 0,
 			"seconds": 0.0,
+			"seed": 0x9E37_79B9_7F4A_7C15_u64,
 			"facilities": {"8": {"status": "unpowered"}},
 			"depots": {"7": {}},
 			"sheets": {"7": {"statuses": {"unpowered": 1}}},
@@ -1533,4 +1530,76 @@ fn get_connections_lists_the_paths_attached_to_a_facility() {
 		.call("get_connections", json!({"facility": 99}))
 		.expect_err("unknown facility");
 	assert_eq!(unknown.kind, "UnknownFacility");
+}
+
+#[test]
+fn tick_run_accepts_up_to_one_game_day_and_rejects_more() {
+	let fx = with_a_fed_belt();
+	let rejected = |args: Value| {
+		let err = fx.tools.call("tick_run", args).expect_err("over a day");
+		(err.kind, err.message)
+	};
+	let over = (
+		"InvalidArguments".to_owned(),
+		"ticks must be 1 to 4320000".to_owned(),
+	);
+	assert_eq!(rejected(json!({"ticks": 4_320_001})), over);
+	assert_eq!(rejected(json!({"seconds": 86_400.02})), over);
+
+	// A day passes validation; only the missing reset stops it, so the test plays nothing.
+	for args in [json!({"ticks": 4_320_000}), json!({"seconds": 86_400})] {
+		let err = fx.tools.call("tick_run", args).expect_err("no reset");
+		assert_eq!(err.kind, "NoTickSimulation");
+	}
+}
+
+#[test]
+fn a_run_longer_than_one_chunk_plays_every_tick() {
+	let fx = with_a_fed_belt();
+	fx.tools.call("tick_reset", json!({})).expect("reset");
+	let played = fx
+		.tools
+		.call("tick_run", json!({"ticks": 50_001, "summary_only": true}))
+		.expect("run");
+	assert_eq!(played["tick"], 50_001);
+}
+
+#[test]
+fn tick_reset_takes_a_seed_and_reports_it_in_every_tick_answer() {
+	let fx = with_a_fed_belt();
+	let default = fx.tools.call("tick_reset", json!({})).expect("reset");
+	assert_eq!(default["seed"], 0x9E37_79B9_7F4A_7C15_u64);
+
+	let first = fx.tools.call("tick_reset", json!({"seed": 42})).expect("reset");
+	assert_eq!(first["seed"], 42);
+	let played = fx.tools.call("tick_run", json!({"ticks": 1500})).expect("run");
+	assert_eq!(played["seed"], 42);
+
+	let again = fx.tools.call("tick_reset", json!({"seed": 42})).expect("reset");
+	assert_eq!(again, first);
+	let replayed = fx.tools.call("tick_run", json!({"ticks": 1500})).expect("run");
+	assert_eq!(replayed, played);
+	assert_eq!(fx.tools.call("tick_state", json!({})).expect("state")["seed"], 42);
+}
+
+#[test]
+fn tick_reset_random_draws_a_fresh_seed_a_json_number_carries_exactly() {
+	let fx = with_a_fed_belt();
+	let seeds: Vec<u64> = (0..2)
+		.map(|_| {
+			let reset = fx
+				.tools
+				.call("tick_reset", json!({"seed": "random"}))
+				.expect("reset");
+			reset["seed"].as_u64().expect("an integer seed")
+		})
+		.collect();
+	assert_ne!(seeds[0], seeds[1]);
+	assert!(seeds.iter().all(|seed| *seed < 1 << 53));
+
+	let err = fx
+		.tools
+		.call("tick_reset", json!({"seed": "tomorrow"}))
+		.expect_err("not a seed");
+	assert_eq!(err.kind, "InvalidArguments");
 }

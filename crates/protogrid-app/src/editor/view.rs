@@ -219,10 +219,15 @@ impl Editor {
 		self.ticks.as_mut().is_some_and(|run| run.advance(elapsed))
 	}
 
+	/// The run seed the simulation rolls from.
+	pub fn tick_seed(&self) -> u64 {
+		self.tick_seed
+	}
+
 	pub(super) fn tick_sim_now(&self) -> TickSim {
 		let session = self.shared.lock();
 		let blueprint = session.blueprint();
-		TickSim::new(blueprint, &self.catalog, blueprint.scenario())
+		TickSim::seeded(blueprint, &self.catalog, blueprint.scenario(), self.tick_seed)
 	}
 
 	/// What the status line says about the hovered facility or conduit in Simulate mode.

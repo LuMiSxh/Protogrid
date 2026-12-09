@@ -11,7 +11,7 @@ use std::time::Duration;
 use protogrid_core::catalog::{
 	BuildingId, Catalog, CatalogError, Flow, ItemId, Layer, Logistics, RecipeId, Side,
 };
-use protogrid_core::sim::TickSim;
+use protogrid_core::sim::{DEFAULT_SEED, TickSim};
 use protogrid_core::{
 	Clip, ClipPort, CommentId, Conduit, ConduitId, ConduitPart, Error, ErrorInfo, FacilityId, Op, Origin,
 	Outcome, Placement, PortPlacement, PortRef, Rect, Rotation, Session, Settings, SheetId, StorageMode,
@@ -340,6 +340,8 @@ pub struct Editor {
 	/// The tick simulation, while Simulate mode is on; an edit updates it in place, and only
 	/// [`Command::TickReset`](crate::input::Command::TickReset) starts it over.
 	ticks: Option<TickRun>,
+	/// The run seed every simulation of this editor rolls from; it outlives Simulate mode.
+	tick_seed: u64,
 	/// Whether the camera moves to the agent's edits; off until switched on.
 	follow: bool,
 }
@@ -514,6 +516,7 @@ impl Editor {
 			.collect(),
 			picker: None,
 			ticks: None,
+			tick_seed: DEFAULT_SEED,
 			follow: false,
 		}
 	}

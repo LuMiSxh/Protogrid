@@ -1489,3 +1489,132 @@ fn the_canvas_shows_no_hover_or_ghost_under_the_shell_or_the_toolbar_card() {
 	assert_eq!(rt.state.editor().hover(), None);
 	assert!(rt.state.editor().ghost().is_none());
 }
+
+fn click_key(rt: &mut Runtime<State>, key: &str) {
+	let [x, y, w, h] = rect_of(rt, key);
+	click_at(rt, (x + w / 2.0, y + h / 2.0), PointerButton::Primary);
+}
+
+#[test]
+fn a_skip_chip_plays_ahead_in_frames_and_shows_its_progress() {
+	let mut rt = runtime();
+	click_key(&mut rt, "simulate-toggle");
+	click_key(&mut rt, "sim-skip-1m");
+	assert!(has_element(&rt, "sim-skip-progress"));
+	assert!(has_element(&rt, "sim-skip-stop"));
+	assert!(
+		!has_element(&rt, "sim-skip-1m"),
+		"the presets give way to the progress"
+	);
+	assert_ne!(
+		texts_in(&rt, rect_of(&rt, "sim-clock")),
+		vec!["01:00.0".to_owned()],
+		"a minute is 3000 ticks, more than a frame plays"
+	);
+
+	for _ in 0..4 {
+		rt.frame(DT);
+	}
+	assert_eq!(
+		texts_in(&rt, rect_of(&rt, "sim-clock")),
+		vec!["01:00.0".to_owned()]
+	);
+	assert!(!has_element(&rt, "sim-skip-stop"));
+	assert!(has_element(&rt, "sim-skip-1d"));
+}
+
+#[test]
+fn the_stop_chip_cancels_a_skip_where_it_stands() {
+	let mut rt = runtime();
+	click_key(&mut rt, "simulate-toggle");
+	click_key(&mut rt, "sim-skip-1h");
+	click_key(&mut rt, "sim-skip-stop");
+	assert!(has_element(&rt, "sim-skip-1h"));
+	let stopped = texts_in(&rt, rect_of(&rt, "sim-clock"));
+	for _ in 0..3 {
+		rt.frame(DT);
+	}
+	assert_eq!(texts_in(&rt, rect_of(&rt, "sim-clock")), stopped);
+	assert_ne!(
+		stopped,
+		vec!["00:00.0".to_owned()],
+		"the skip had played before the stop"
+	);
+}
+
+fn seed_field(rt: &Runtime<State>) -> String {
+	texts_in(rt, rect_of(rt, "sim-seed")).concat()
+}
+
+#[test]
+fn the_seed_field_shows_the_run_seed_and_a_typed_seed_restarts_the_run() {
+	let mut rt = runtime();
+	click_key(&mut rt, "simulate-toggle");
+	assert_eq!(seed_field(&rt), "11400714819323198485");
+	click_key(&mut rt, "sim-1m");
+	assert_eq!(rt.state.editor().ticks().expect("run").state().tick, 3000);
+
+	click_key(&mut rt, "sim-seed");
+	command_key(&mut rt, 'a', primary());
+	rt.paste("42");
+	plain_key(&mut rt, Key::Enter);
+
+	let run = rt.state.editor().ticks().expect("run");
+	assert_eq!((run.state().seed, run.state().tick), (42, 0));
+	assert_eq!(seed_field(&rt), "42");
+	assert_eq!(focused_key(&rt).as_deref(), Some("sheet"));
+}
+
+#[test]
+fn text_that_is_no_seed_leaves_the_run_alone_and_the_field_back_on_its_seed() {
+	let mut rt = runtime();
+	click_key(&mut rt, "simulate-toggle");
+	click_key(&mut rt, "sim-1s");
+	click_key(&mut rt, "sim-seed");
+	command_key(&mut rt, 'a', primary());
+	rt.paste("seven");
+	plain_key(&mut rt, Key::Enter);
+
+	let run = rt.state.editor().ticks().expect("run");
+	assert_eq!((run.state().seed, run.state().tick), (11400714819323198485, 50));
+	assert_eq!(seed_field(&rt), "11400714819323198485");
+}
+
+#[test]
+fn the_new_seed_chip_draws_a_seed_from_the_injected_source_and_restarts_the_run() {
+	let mut rt = Runtime::new(
+		State::new(None).with_seed_source(|| 7_000_001),
+		view,
+		WINDOW,
+		Env::new(true, 1.0),
+	);
+	rt.poll = Some(poll);
+	rt.frame(0.0);
+	click_key(&mut rt, "simulate-toggle");
+	click_key(&mut rt, "sim-1s");
+	click_key(&mut rt, "sim-seed-random");
+
+	let run = rt.state.editor().ticks().expect("run");
+	assert_eq!((run.state().seed, run.state().tick), (7_000_001, 0));
+	assert_eq!(seed_field(&rt), "7000001");
+
+	click_key(&mut rt, "sim-reset");
+	assert_eq!(
+		rt.state.editor().ticks().expect("run").state().seed,
+		7_000_001,
+		"a plain reset keeps the seed"
+	);
+}
+
+#[test]
+fn the_seed_controls_fit_inside_the_transport_bar() {
+	let mut rt = runtime();
+	click_key(&mut rt, "simulate-toggle");
+	let [bar_x, _, bar_w, _] = rect_of(&rt, "sim-transport");
+	for key in ["sim-seed", "sim-seed-random", "sim-skip-1d", "sim-starved"] {
+		if has_element(&rt, key) {
+			let [x, _, w, _] = rect_of(&rt, key);
+			assert!(x >= bar_x && x + w <= bar_x + bar_w, "{key} lies inside the bar");
+		}
+	}
+}

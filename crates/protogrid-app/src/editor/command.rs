@@ -196,6 +196,16 @@ impl Editor {
 					run.run(ticks);
 				}
 			}
+			Command::TickSkip(ticks) => {
+				if let Some(run) = &mut self.ticks {
+					run.start_skip(ticks);
+				}
+			}
+			Command::TickSkipCancel => {
+				if let Some(run) = &mut self.ticks {
+					run.cancel_skip();
+				}
+			}
 			Command::TickSpeed(speed) => {
 				if let Some(run) = &mut self.ticks {
 					run.set_speed(speed);
@@ -210,6 +220,10 @@ impl Editor {
 				if let Some(run) = &mut self.ticks {
 					run.set_speed(run.speed().previous());
 				}
+			}
+			Command::TickSetSeed(seed) => {
+				self.tick_seed = seed;
+				self.command(Command::TickReset);
 			}
 			Command::TickReset => {
 				if self.ticks.is_some() {

@@ -49,3 +49,51 @@ fn the_speed_ladder_reaches_sixty_and_wraps_at_the_ends() {
 	assert_eq!(Speed::Sixty.next(), Speed::Quarter);
 	assert_eq!(Speed::Quarter.previous(), Speed::Sixty);
 }
+
+fn bundled_run() -> TickRun {
+	let (session, _) = crate::editor::bundled_session().expect("bundled catalog");
+	let blueprint = session.blueprint();
+	TickRun::new(TickSim::new(blueprint, session.catalog(), blueprint.scenario()))
+}
+
+#[test]
+fn a_skip_plays_exactly_its_ticks_in_chunks_and_matches_plain_stepping() {
+	let ticks = 2 * SKIP_CHUNK_TICKS + 123;
+	let mut skipped = bundled_run();
+	skipped.start_skip(ticks);
+	let mut frames = 0;
+	while skipped.skip().is_some() {
+		assert!(skipped.advance(0.0), "every skip frame plays ticks");
+		frames += 1;
+	}
+	assert_eq!(frames, 3);
+	assert_eq!(skipped.state().tick, ticks);
+
+	let mut stepped = bundled_run();
+	stepped.run(ticks);
+	assert_eq!(skipped.state(), stepped.state());
+}
+
+#[test]
+fn cancelling_a_skip_keeps_the_ticks_already_played() {
+	let mut run = bundled_run();
+	run.start_skip(10 * SKIP_CHUNK_TICKS);
+	run.advance(0.0);
+	run.advance(0.0);
+	assert_eq!(run.skip().map(|skip| skip.percent(run.state().tick)), Some(20));
+	run.cancel_skip();
+	assert_eq!(run.skip(), None);
+	assert!(!run.advance(1.0), "paused and no skip: nothing to play");
+	assert_eq!(run.state().tick, 2 * SKIP_CHUNK_TICKS);
+}
+
+#[test]
+fn a_skip_continues_from_the_current_tick_and_a_second_one_waits() {
+	let mut run = bundled_run();
+	run.run(40);
+	run.start_skip(100);
+	run.start_skip(5_000);
+	run.advance(0.0);
+	assert_eq!(run.state().tick, 140);
+	assert_eq!(run.skip(), None);
+}

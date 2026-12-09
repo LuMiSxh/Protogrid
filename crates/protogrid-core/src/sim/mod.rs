@@ -2,8 +2,8 @@
 //! The tick simulation of a blueprint: discrete items on every belt and pipe, machine buffers and
 //! crafts, and a status for every facility.
 //!
-//! It is pure and deterministic (no clock, no randomness), and it shares the flow graph in [`graph`]
-//! with the rest of the simulation. [`TickSim`] plays it a tick at a time; [`TICKS_PER_SECOND`] ticks
+//! It is pure and deterministic (no clock; its rolls come from a seed the caller names), and it shares
+//! the flow graph in [`graph`] with the rest of the simulation. [`TickSim`] plays it a tick at a time; [`TICKS_PER_SECOND`] ticks
 //! make one second of game time. A caller draws the result from a [`TickState`].
 
 mod graph;
@@ -16,9 +16,9 @@ use serde::{Deserialize, Serialize};
 use crate::catalog::{Aliases, Catalog, ItemId, ItemKind};
 use crate::model::FacilityId;
 pub use tick::{
-	ArrayPulse, BELT_SPACING, BELT_SPEED, CarriedItem, ConduitTick, DepotTick, FacilityTick, PIPE_SPACING,
-	PIPE_SPEED, STACK_SIZE, STARVE_AFTER_TICKS, STORAGE_SLOTS, Slot, TICKS_PER_SECOND, TickSim, TickState,
-	UNITS_PER_TILE, per_minute,
+	ArrayPulse, BELT_SPACING, BELT_SPEED, CarriedItem, ConduitTick, DEFAULT_SEED, DepotTick, FacilityTick,
+	PIPE_SPACING, PIPE_SPEED, STACK_SIZE, STARVE_AFTER_TICKS, STORAGE_SLOTS, Slot, TICKS_PER_SECOND, TickSim,
+	TickState, UNITS_PER_TILE, per_minute,
 };
 
 /// The default external supply of an extracted solid, in items per minute, when the scenario sets no

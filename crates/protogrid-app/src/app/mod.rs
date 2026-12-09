@@ -20,6 +20,7 @@ use rune::{
 };
 
 use protogrid_core::catalog::{BuildingId, Catalog, ItemStack};
+use protogrid_core::sim::DEFAULT_SEED;
 use protogrid_core::{ErrorInfo, FacilityId, Outcome, Session, SheetId, Tile};
 use protogrid_mcp::{Change, SharedSession};
 
@@ -51,6 +52,8 @@ const ZOOM_FRAME: f32 = 1.0 / 60.0;
 const ZOOM_WAKE: Duration = Duration::from_millis(1);
 /// How soon the tick simulation and the flash are stepped again, about 30 times a second.
 const ANIMATION_WAKE: Duration = Duration::from_millis(33);
+/// The wake between the chunks of a time skip: just long enough for input and redraws to run.
+const SKIP_WAKE: Duration = Duration::from_millis(1);
 /// The hover card's width and the height it keeps off the pane's bottom edge, in points.
 const HOVER_CARD: (f32, f32) = (240.0, 140.0);
 
@@ -168,6 +171,10 @@ pub struct State {
 	pub(crate) search: TextEdit,
 	/// The search field of the toolbar's item list.
 	pub(crate) item_query: TextEdit,
+	/// The simulation's run seed field of the transport bar.
+	pub(crate) seed_edit: TextEdit,
+	/// Draws the seed of the bar's new-seed chip; the shell's only source of randomness.
+	pub(crate) seed_source: fn() -> u64,
 	/// Edits agents made through the shared session, announced by the MCP side.
 	changes: Receiver<Change>,
 	/// Filled by [`setup`]; the session's wake callback reads it from any thread.
@@ -328,6 +335,8 @@ impl State {
 			editor,
 			search: TextEdit::new(""),
 			item_query: TextEdit::new(""),
+			seed_edit: TextEdit::new(DEFAULT_SEED.to_string()),
+			seed_source: sim_controls::os_seed,
 			changes,
 			waker: Arc::default(),
 			#[cfg(not(target_arch = "wasm32"))]
@@ -398,14 +407,15 @@ impl State {
 			self.step_connections(seconds),
 		];
 		if steps.iter().any(|step| step.again) {
-			tx.wake_after(ANIMATION_WAKE);
+			let skipping = self.editor.ticks().is_some_and(|run| run.skip().is_some());
+			tx.wake_after(if skipping { SKIP_WAKE } else { ANIMATION_WAKE });
 		}
 		steps.iter().any(|step| step.redraw)
 	}
 
 	/// Plays the tick simulation on to `seconds`; paused, it asks for no further frame.
 	fn step_ticks(&mut self, seconds: f64) -> Step {
-		if !self.editor.ticks().is_some_and(TickRun::playing) {
+		if !self.editor.ticks().is_some_and(TickRun::moving) {
 			self.tick_clock = None;
 			return Step::default();
 		}

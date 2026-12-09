@@ -54,6 +54,7 @@ fn tick(tick: u64, facilities: Vec<(FacilityId, FacilityTick)>, stock: &[(&str, 
 			},
 		)]),
 		pulses: Vec::new(),
+		seed: 0,
 	}
 }
 

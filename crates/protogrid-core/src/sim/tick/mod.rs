@@ -2,8 +2,8 @@
 //! A tick-by-tick simulation of a blueprint with discrete items.
 //!
 //! It is built on the flow graph, so roles and wiring are the source of truth, and it is pure and
-//! reproducible: no clock, and the only randomness is a fixed-seed roll an array makes per item,
-//! so the same blueprint plays the same run. A caller plays it at any speed by stepping more or fewer
+//! reproducible: no clock, and every roll (an array's per item, a machine's chance byproduct per
+//! craft) comes from one run seed, so the same blueprint and seed play the same run. A caller plays it at any speed by stepping more or fewer
 //! ticks per frame; [`TICKS_PER_SECOND`] ticks make one second of game time.
 //!
 //! - **Runs:** every belt or pipe run (a wire of the graph; an underground link joins its two runs into
@@ -15,12 +15,12 @@
 //! - **Sources** emit each item at its rate and stall when no run takes it. **Sinks** take everything.
 //! - **Machines** hold one stack, [`STACK_SIZE`] items, of each input item and of each product item,
 //!   independent of the recipe's counts. They take an input only while its stack has room, start a
-//!   craft only when every input is there and every product, the chance byproduct at its expected
+//!   craft only when every input is there and every product, the chance byproduct at its full
 //!   count, still fits its stack, and take the recipe duration to finish. Products go out together,
 //!   one per free connected output of the right layer, so several buffered products fill several
 //!   belts in one tick; a product left over when every output is busy waits for the next free one,
-//!   continuing after the output served last. The chance byproduct is added as its expected count, a
-//!   whole item at a time.
+//!   continuing after the output served last. Each craft rolls the chance byproduct once: its whole
+//!   count with the recipe's percent chance, else none.
 //! - **Splitters** hand each item to the next output after the last served that takes it, in catalog
 //!   port order; **convergers** serve their inputs in turn; **bridges** pass straight across;
 //!   **control ports** pass only their item, at their limit. A control port right at the end of a
@@ -65,7 +65,8 @@ use unit::{Kind, Unit};
 use unit::{activation_state, gas_state, passthrough_state};
 
 use crate::formation::{areas as formation_areas, slot_kind};
-use formation::{FormationSim, KindPulse, Stretch};
+pub use formation::DEFAULT_SEED;
+use formation::{FormationSim, KindPulse, Roll, Stretch};
 
 /// Ticks in one second of game time.
 pub const TICKS_PER_SECOND: u32 = 50;
@@ -242,6 +243,8 @@ pub struct TickState {
 	/// Every array area that has converted, and the tick it last did.
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]
 	pub pulses: Vec<ArrayPulse>,
+	/// The run seed every roll of the simulation comes from.
+	pub seed: u64,
 }
 
 #[derive(Debug)]
@@ -261,6 +264,8 @@ pub struct TickSim {
 	depot_sheets: BTreeSet<SheetId>,
 	/// The resolved external supply rates per item, in items per minute.
 	supplies: BTreeMap<ItemId, f64>,
+	/// The run seed: arrays mix it with their tile, machines with their facility.
+	seed: u64,
 	tick: u64,
 }
 
@@ -270,6 +275,7 @@ impl TickSim {
 		blueprint: &Blueprint,
 		catalog: &Catalog,
 		scenario: &Scenario,
+		seed: u64,
 	) -> (Graph, Vec<Track>, Vec<Unit>, Vec<FormationSim>) {
 		let graph = graph::build(blueprint, catalog, scenario);
 		let (tracks, run_tiles): (Vec<Track>, Vec<Vec<Option<Tile>>>) = graph
@@ -280,14 +286,20 @@ impl TickSim {
 		let units = graph
 			.nodes
 			.iter()
-			.map(|node| unit_of(node, blueprint, catalog))
+			.map(|node| unit_of(node, blueprint, catalog, seed))
 			.collect();
-		let formations = formations_of(blueprint, catalog, &graph, &tracks, &run_tiles, 0);
+		let formations = formations_of(blueprint, catalog, &graph, &tracks, &run_tiles, 0, seed);
 		(graph, tracks, units, formations)
 	}
 
+	/// A simulation rolling from [`DEFAULT_SEED`].
 	pub fn new(blueprint: &Blueprint, catalog: &Catalog, scenario: &Scenario) -> Self {
-		let (graph, tracks, mut units, formations) = Self::assembled(blueprint, catalog, scenario);
+		Self::seeded(blueprint, catalog, scenario, DEFAULT_SEED)
+	}
+
+	/// A simulation whose every roll comes from `seed`: the same seed plays the same run.
+	pub fn seeded(blueprint: &Blueprint, catalog: &Catalog, scenario: &Scenario, seed: u64) -> Self {
+		let (graph, tracks, mut units, formations) = Self::assembled(blueprint, catalog, scenario, seed);
 		for (node, unit) in graph.nodes.iter().zip(&mut units) {
 			if let Some(prime) = scenario.primes.get(&node.id) {
 				unit.prime(&prime.item, prime.count);
@@ -303,8 +315,14 @@ impl TickSim {
 			depots: pool_sheets(blueprint),
 			depot_sheets: depot_sheets(blueprint),
 			supplies: resolve_supplies(catalog, &scenario.supplies),
+			seed,
 			tick: 0,
 		}
+	}
+
+	/// The run seed the simulation rolls from.
+	pub fn seed(&self) -> u64 {
+		self.seed
 	}
 
 	pub fn tick(&self) -> u64 {
@@ -393,7 +411,8 @@ impl TickSim {
 	/// stay, and so does as much item state as the surviving ids still support. Facilities and conduits
 	/// that are gone lose their state; new ones start at their own tick 0.
 	pub fn update(&mut self, blueprint: &Blueprint, catalog: &Catalog, scenario: &Scenario) {
-		let (graph, mut tracks, mut units, mut formations) = Self::assembled(blueprint, catalog, scenario);
+		let (graph, mut tracks, mut units, mut formations) =
+			Self::assembled(blueprint, catalog, scenario, self.seed);
 		let old_units: BTreeMap<FacilityId, Unit> = std::mem::take(&mut self.units)
 			.into_iter()
 			.zip(self.graph.nodes.iter().map(|node| node.id))
@@ -497,6 +516,7 @@ impl TickSim {
 				.iter()
 				.map(|(&area, &at)| ArrayPulse { area, at })
 				.collect(),
+			seed: self.seed,
 		}
 	}
 }
@@ -589,6 +609,7 @@ fn formations_of(
 	tracks: &[Track],
 	run_tiles: &[Vec<Option<Tile>>],
 	now: u64,
+	seed: u64,
 ) -> Vec<FormationSim> {
 	let Some(spec) = catalog.formation.as_ref() else {
 		return Vec::new();
@@ -633,6 +654,7 @@ fn formations_of(
 				kinds.clone(),
 				period,
 				now,
+				seed,
 			))
 		})
 		.collect()
@@ -714,7 +736,7 @@ fn spanned(a: crate::Tile, b: crate::Tile) -> u32 {
 	a.x.abs_diff(b.x) + a.y.abs_diff(b.y)
 }
 
-fn unit_of(node: &graph::Node, blueprint: &Blueprint, catalog: &Catalog) -> Unit {
+fn unit_of(node: &graph::Node, blueprint: &Blueprint, catalog: &Catalog, seed: u64) -> Unit {
 	let kind = match &node.role {
 		Role::Unpowered => Kind::Inert(Status::Unpowered),
 		Role::Idle | Role::Link => Kind::Inert(Status::Idle),
@@ -796,7 +818,11 @@ fn unit_of(node: &graph::Node, blueprint: &Blueprint, catalog: &Catalog) -> Unit
 					machines: recipes
 						.into_iter()
 						.zip(machines)
-						.map(|(recipe, spec)| Machine::new(recipe, &spec.outputs, spec.environment.clone()))
+						.enumerate()
+						.map(|(index, (recipe, spec))| {
+							let roll = Roll::for_machine(seed, node.id, index);
+							Machine::new(recipe, &spec.outputs, spec.environment.clone(), roll)
+						})
 						.collect(),
 					passthrough: passthrough.map(passthrough_state),
 					activation: activation.clone().map(activation_state),

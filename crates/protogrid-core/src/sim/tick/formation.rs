@@ -4,8 +4,8 @@
 //! An area pulses on a wall-clock lattice, one pulse every `pulse_seconds` of ticks, and every
 //! convertible inside rolls the kind's conversion share for itself, as the game rolls each item
 //! independently: which items convert varies pulse to pulse while the long-run rate stays the
-//! share of the traffic. The rolls come from a fixed seed mixed with the area's place, so a run
-//! is lively yet plays the same every time. A stopped forge keeps its slot out of the stack: the
+//! share of the traffic. The rolls come from the run's seed mixed with the area's place, so a run
+//! is lively yet plays the same for one seed. A stopped forge keeps its slot out of the stack: the
 //! area levels down to what the running forges project.
 
 use std::collections::BTreeMap;
@@ -13,26 +13,46 @@ use std::collections::BTreeMap;
 use crate::catalog::{FormationKind, ItemId};
 use crate::formation::stack;
 use crate::geometry::Tile;
+use crate::model::FacilityId;
 
 use super::track::Track;
+
+/// The run seed a simulation starts with unless the caller picks one.
+pub const DEFAULT_SEED: u64 = 0x9E37_79B9_7F4A_7C15;
 
 /// A tiny seeded mixer: a SplitMix64 stream, so the rolls are even but a run is reproducible.
 #[derive(Debug, Clone)]
 pub(super) struct Roll(u64);
 
 impl Roll {
-	/// Seeded from `area`, so two areas roll independently of each other.
-	pub(super) fn seeded(area: Tile) -> Self {
-		Self((u64::from(area.x as u32) << 32 | u64::from(area.y as u32)) ^ 0x9E37_79B9_7F4A_7C15)
+	/// The stream of `area` in the run seeded `seed`, so two areas roll independently of each other.
+	pub(super) fn for_area(seed: u64, area: Tile) -> Self {
+		Self((u64::from(area.x as u32) << 32 | u64::from(area.y as u32)) ^ seed)
 	}
 
-	/// The next roll, in `0..1`.
-	fn next(&mut self) -> f64 {
+	/// The stream of the machine `index` of facility `facility` in the run seeded `seed`. The salt is
+	/// scrambled so neighbouring facilities do not roll in step.
+	pub(super) fn for_machine(seed: u64, facility: FacilityId, index: usize) -> Self {
+		let mut salt = Self(u64::from(facility.0) << 8 ^ index as u64);
+		Self(seed ^ salt.mix())
+	}
+
+	fn mix(&mut self) -> u64 {
 		self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
 		let mut z = self.0;
 		z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
 		z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-		(((z ^ (z >> 31)) >> 11) as f64) / ((1u64 << 53) as f64 - 1.0)
+		z ^ (z >> 31)
+	}
+
+	/// The next roll, in `0..1`.
+	fn next(&mut self) -> f64 {
+		((self.mix() >> 11) as f64) / ((1u64 << 53) as f64 - 1.0)
+	}
+
+	/// Whether this roll lands within `percent`, the chance of a byproduct per craft.
+	pub(super) fn percent(&mut self, percent: u32) -> bool {
+		self.next() * 100.0 < f64::from(percent)
 	}
 
 	/// Whether this roll clears `share`, the chance an item converts at one pulse.
@@ -83,6 +103,7 @@ impl FormationSim {
 		kinds: BTreeMap<FormationKind, KindPulse>,
 		period: u64,
 		now: u64,
+		seed: u64,
 	) -> Self {
 		Self {
 			area,
@@ -90,7 +111,7 @@ impl FormationSim {
 			slots,
 			kinds,
 			period,
-			roll: Roll::seeded(area),
+			roll: Roll::for_area(seed, area),
 			last_pulse: now,
 		}
 	}
