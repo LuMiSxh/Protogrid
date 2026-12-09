@@ -39,14 +39,25 @@ pub(super) fn search_json(session: &Session, query: &str) -> Value {
 		.values()
 		.filter(|item| contains(query, &item.id.0, &item.name))
 		.collect();
-	let recipes: Vec<&RecipeDef> = catalog
+	let recipes: Vec<Value> = catalog
 		.recipes
 		.values()
 		.filter(|recipe| recipe_matches(catalog, recipe, query))
+		.map(recipe_json)
 		.collect();
 	found["items"] = json!(items);
 	found["recipes"] = json!(recipes);
 	found
+}
+
+/// A recipe as the catalog serializes it, plus the one fact an agent reads wrong from the raw
+/// shape: a chance byproduct replaces the outputs for that craft instead of adding to them.
+fn recipe_json(recipe: &RecipeDef) -> Value {
+	let mut entry = json!(recipe);
+	if let Some(byproduct) = entry.get_mut("byproduct") {
+		byproduct["replaces_outputs"] = json!(true);
+	}
+	entry
 }
 
 fn recipe_matches(catalog: &Catalog, recipe: &RecipeDef, query: &str) -> bool {

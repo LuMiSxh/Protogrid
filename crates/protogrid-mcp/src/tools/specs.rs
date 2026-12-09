@@ -91,7 +91,7 @@ impl AgentTools {
 			},
 			ToolSpec {
 				name: "search_catalog",
-				description: "Catalog entries whose id or name contains the query, ignoring case. `buildings` lists facilities (and their variants), `items` lists every carried good and placing item, and `recipes` lists recipes whose id, building, input, output, byproduct or required gas matches. Use it to turn an item or building name into the id an op needs.",
+				description: "Catalog entries whose id or name contains the query, ignoring case. `buildings` lists facilities (and their variants), `items` lists every carried good and placing item, and `recipes` lists recipes whose id, building, input, output, byproduct or required gas matches. A recipe's `byproduct` is not an extra output: when present, it replaces the outputs for that craft (one roll per craft), and its `replaces_outputs: true` says so. Use it to turn an item or building name into the id an op needs.",
 				input_schema: json!({
 					"type": "object",
 					"properties": { "query": { "type": "string" } },

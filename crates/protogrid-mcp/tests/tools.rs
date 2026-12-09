@@ -229,6 +229,33 @@ fn catalog_search_finds_items_recipes_and_buildings() {
 	assert_eq!(all["buildings"].as_array().map(Vec::len), Some(60));
 }
 
+#[test]
+fn catalog_search_marks_a_chance_byproduct_as_replacing_the_outputs() {
+	let fx = fixture();
+	let hits = fx
+		.tools
+		.call("search_catalog", json!({"query": "clean_lucidolite_gas"}))
+		.expect("search");
+	let recipes = hits["recipes"].as_array().expect("recipes");
+	let recipe = recipes
+		.iter()
+		.find(|recipe| recipe["id"] == "clean_lucidolite_gas_from_equprium_gas_and_equiragen")
+		.expect("the chance recipe is found");
+	assert_eq!(
+		recipe["outputs"],
+		json!([{ "item": "clean_lucidolite_gas", "count": 2 }])
+	);
+	assert_eq!(
+		recipe["byproduct"],
+		json!({
+			"item": "turbid_lucidolite_gas",
+			"count": 2,
+			"chance_percent": 50,
+			"replaces_outputs": true,
+		})
+	);
+}
+
 /// Sheet 1 with a Mix Pool (facility 3) at (10, 10) and no recipe.
 fn with_one_pool() -> Fixture {
 	let fx = with_one_facility();
