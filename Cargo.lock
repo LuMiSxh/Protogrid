@@ -3028,7 +3028,7 @@ checksum = "3d595e54a326bc53c1c197b32d295e14b169e3cfeaa8dc82b529f947fba6bcf5"
 
 [[package]]
 name = "protogrid-app"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "dirs",
  "protogrid-core",
@@ -3045,7 +3045,7 @@ dependencies = [
 
 [[package]]
 name = "protogrid-core"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "base64 0.22.1",
  "flate2",
@@ -3056,7 +3056,7 @@ dependencies = [
 
 [[package]]
 name = "protogrid-datagen"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "anyhow",
  "image",
@@ -3070,7 +3070,7 @@ dependencies = [
 
 [[package]]
 name = "protogrid-mcp"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "axum",
  "dirs",

@@ -297,9 +297,13 @@ impl Editor {
 	pub(super) fn finish_conduit(&mut self, stroke: Stroke, layer: Layer, pinned: &[Tile]) {
 		// A press and release still on the port it started from is a click, not a draw: the port may
 		// already feed a conduit, so routing from it would only report that and leave nothing selected.
+		// A target on another facility, or on the same edge as a bridge's in-out pair, still links; a free
+		// input on another edge of the same facility, which the draw tools would pick, does not.
 		if let Stroke::Port(port) = stroke
 			&& self.clicked_in_place(port)
-			&& self.target_port(stroke, layer).is_none()
+			&& self
+				.target_port(stroke, layer)
+				.is_none_or(|target| self.is_elsewhere_on_facility(port, target))
 		{
 			if !matches!(self.tool, Tool::Draw(_)) {
 				self.selection
@@ -609,6 +613,18 @@ impl Editor {
 			.map(protogrid_core::PortPlacement::outside)
 	}
 
+	/// Whether `target` is a port of `port`'s facility on another edge, which a click in place on `port`
+	/// must not link to.
+	fn is_elsewhere_on_facility(&self, port: PortRef, target: PortRef) -> bool {
+		let edge = |port: PortRef| {
+			self.scene
+				.get(port.facility)
+				.and_then(|placed| placed.ports.get(port.port))
+				.map(|placement| (placement.tile, placement.side))
+		};
+		target.facility == port.facility && edge(target) != edge(port)
+	}
+
 	/// Whether the pointer still sits on `port`'s tile or the tile just outside it, so the press and
 	/// release were a click rather than a drag away from the port.
 	fn clicked_in_place(&self, port: PortRef) -> bool {
@@ -619,21 +635,13 @@ impl Editor {
 			.is_some_and(|placement| placement.tile == tile || placement.outside() == tile)
 	}
 
-	/// A free run is committed as it stands; one that ends on a port must also pass the core's checks.
+	/// A run must pass the core's checks; one that ends on no port stays open, awaiting its end.
 	fn judged(&self, tiles: Vec<Tile>, bridges: Vec<Tile>, op: Op, on_port: bool) -> Plan {
-		if !on_port {
-			return Plan {
-				tiles,
-				bridges,
-				verdict: Verdict::Open,
-				op: Some(op),
-			};
-		}
 		match self.shared.lock().check(&op) {
 			Ok(()) => Plan {
 				tiles,
 				bridges,
-				verdict: Verdict::Valid,
+				verdict: if on_port { Verdict::Valid } else { Verdict::Open },
 				op: Some(op),
 			},
 			Err(error) => Plan::refused_at(tiles, error.to_string()),

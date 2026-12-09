@@ -558,3 +558,69 @@ fn a_save_from_before_free_ends_still_loads() {
 	let conduit = &loaded.blueprint.sheet(SHEET).expect("sheet").conduits[&ConduitId(2)];
 	assert_eq!(conduit.from.map(|port| port.facility.0), Some(9));
 }
+
+/// A section of the Depot Bus linked to a port, as the game needs: the port at (10, 10), 4x4, and the
+/// section below it.
+fn depot_bus_section(session: &mut Session) -> FacilityId {
+	support::place(session, SHEET, "depot_bus_port", (10, 10));
+	support::place(session, SHEET, "depot_bus_section", (10, 14))
+}
+
+fn draw_op(layer: Layer, row: &[(i32, i32)]) -> Op {
+	Op::Draw {
+		sheet: SHEET,
+		layer,
+		from: None,
+		to: None,
+		path: TilePath::new(tiles(row)).expect("a path"),
+	}
+}
+
+/// The depot pieces conduits meet: a bus section linked to its port, a loader and an unloader.
+fn depot_pieces(session: &mut Session) -> [FacilityId; 3] {
+	[
+		depot_bus_section(session),
+		support::place(session, SHEET, "depot_loader", (20, 10)),
+		support::place(session, SHEET, "depot_unloader", (30, 10)),
+	]
+}
+
+#[test]
+fn a_pipe_runs_over_depot_bus_sections_loaders_and_unloaders() {
+	for (column, row) in [(10, 16), (20, 10), (30, 10)] {
+		let mut session = support::blank(40, 40);
+		depot_pieces(&mut session);
+		let path = [(column - 1, row), (column, row), (column + 1, row)];
+		let result = session.call(Origin::User, draw_op(Layer::Pipe, &path));
+		assert!(result.is_ok(), "({column}, {row}): unexpected {result:?}");
+	}
+}
+
+#[test]
+fn a_belt_cannot_be_drawn_over_depot_bus_sections_loaders_or_unloaders() {
+	let mut session = support::blank(40, 40);
+	let pieces = depot_pieces(&mut session);
+	for (part, (column, row)) in pieces.into_iter().zip([(10, 16), (20, 10), (30, 10)]) {
+		let path = [(column - 1, row), (column, row), (column + 1, row)];
+		let result = session.call(Origin::User, draw_op(Layer::Belt, &path));
+		assert!(
+			matches!(
+				&result,
+				Err(Error::BlockedByFacility { facility, tile, .. })
+					if *facility == part && *tile == Tile::new(column, row)
+			),
+			"({column}, {row}): unexpected {result:?}"
+		);
+	}
+}
+
+#[test]
+fn a_belt_cannot_be_drawn_over_an_item_control_port() {
+	let mut session = support::blank(40, 40);
+	support::place(&mut session, SHEET, "item_control_port", (10, 10));
+	let result = session.call(Origin::User, draw_op(Layer::Belt, &[(9, 10), (10, 10), (11, 10)]));
+	assert!(
+		matches!(result, Err(Error::BlockedByFacility { .. })),
+		"unexpected {result:?}"
+	);
+}

@@ -109,6 +109,14 @@ fn catalog() -> Arc<Catalog> {
 				port(S, Flow::Output, Layer::Belt),
 			],
 		),
+		def(
+			"pipe_control_port",
+			None,
+			vec![
+				port(N, Flow::Input, Layer::Pipe),
+				port(S, Flow::Output, Layer::Pipe),
+			],
+		),
 	];
 	for (name, role) in [
 		("bridge", Logistics::Bridge),
@@ -607,4 +615,13 @@ fn the_bundled_catalog_marks_the_logistics_units() {
 	);
 	assert_eq!(role("item_control_port"), None);
 	assert_eq!(role("refining_unit"), None);
+}
+
+#[test]
+fn a_belt_runs_under_a_pipe_control_port() {
+	let mut world = World::new();
+	let (src, sink) = (world.place("src", 3, 5), world.place("sink", 7, 5));
+	world.place("pipe_control_port", 5, 5);
+	let result = world.connect(Layer::Belt, (src, E), (sink, W), &[(4, 5), (5, 5), (6, 5)]);
+	assert_matches!(result, Ok(()));
 }

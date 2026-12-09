@@ -779,3 +779,22 @@ fn copying_a_bridge_with_its_run_pastes_two_drawn_runs() {
 	assert_eq!(facility_count(&ed), 2);
 	assert_eq!(ghost_tiles(&ed), []);
 }
+
+#[test]
+fn a_click_on_a_splitter_port_with_the_pipe_tool_armed_draws_nothing() {
+	let mut ed = editor();
+	place_building(&mut ed, "pipe_splitter", 10, 10);
+	command(&mut ed, Command::ArmDraw(Layer::Pipe));
+	let before = journal_len(&ed);
+
+	press(
+		&mut ed,
+		[10.0 * 16.0 + 14.0, 10.0 * 16.0 + 8.0],
+		Button::Primary,
+		NONE,
+	);
+	release(&mut ed);
+
+	assert_eq!(ed.scene().conduits().len(), 0);
+	assert_eq!(journal_len(&ed), before);
+}

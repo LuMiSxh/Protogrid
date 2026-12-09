@@ -4,9 +4,11 @@
 //! A bridge is a one-tile facility with an independent channel per axis, so a same-layer conduit
 //! may run straight through it. Two conduits on one axis would share the tiles beside the bridge, so
 //! tile occupancy already keeps each channel to one conduit. A pipe rides over belt bridges, splitters and
-//! convergers, which are anchored on the ground; a belt never rides over their pipe counterparts.
+//! convergers, which are anchored on the ground; a belt never rides over their pipe counterparts. A
+//! pipe control port is the exception: it is a small pipe-grid unit, so a belt passes under it. Pipes
+//! also run over Depot Bus sections, loaders and unloaders; belts never do.
 
-use crate::catalog::{BuildingDef, BuildingId, Catalog, Flow, Layer, Logistics, Side};
+use crate::catalog::{BuildingDef, BuildingId, Catalog, Depot, Flow, Layer, Logistics, Side};
 use crate::error::{Error, Result};
 use crate::geometry::{Placement, Tile};
 use crate::model::{Facility, FacilityId, PortRef, Underground};
@@ -33,6 +35,13 @@ pub(crate) fn overlap(def: &BuildingDef, layer: Layer) -> Overlap {
 		(Some(Logistics::Bridge), Some(unit)) if unit == layer => Overlap::Bridge,
 		// A pipe rides over anything anchored on the belt grid, control ports included.
 		_ if belt_unit && layer == Layer::Pipe => Overlap::Free,
+		// A belt passes under a pipe control port; pipe bridges, splitters and convergers still block it.
+		_ if def.control_layer() == Some(Layer::Pipe) && layer == Layer::Belt => Overlap::Free,
+		_ if matches!(def.depot, Some(Depot::Section | Depot::Loader | Depot::Unloader))
+			&& layer == Layer::Pipe =>
+		{
+			Overlap::Free
+		}
 		_ => Overlap::Blocked,
 	}
 }
