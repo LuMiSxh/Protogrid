@@ -36,8 +36,9 @@ pub(super) fn gas_state(chosen: Option<ItemId>) -> GasState {
 	GasState::chosen(chosen)
 }
 
-/// Slots in a Protocol Stash, and how many ticks a remote stash waits between flushes. The six slots are
-/// an unverified assumption: neither AKEData nor aefo's game rules give a stash's capacity.
+/// Slots in a Protocol Stash, and how many ticks a remote stash waits between flushes. The six
+/// 50-item stacks (300 items) come from the game wiki and community reports; AKEData gives no slot
+/// count or capacity.
 pub const STORAGE_SLOTS: usize = 6;
 pub(super) const STORAGE_FLUSH_TICKS: u64 = 15 * TICKS_PER_SECOND as u64;
 
@@ -89,7 +90,8 @@ pub(super) enum Kind {
 		/// The withdraw items whose stock ran out on the last tick.
 		empty: Vec<ItemId>,
 	},
-	/// A Protocol Stash: six stacks, flushed to its sheet's pool in remote mode every fifteen seconds.
+	/// A Protocol Stash: six stacks. An input goes straight to a free output first, the overflow is
+	/// stored, and in remote mode the slots flush to its sheet's pool every fifteen seconds.
 	Storage {
 		sheet: SheetId,
 		slots: [Option<Slot>; STORAGE_SLOTS],
@@ -399,8 +401,9 @@ impl Unit {
 					let pool = depots.entry(*sheet).or_default();
 					flush(slots, pool, &mut self.tally);
 				}
-				*clogged = store_inputs(node, tracks, slots, &mut self.tally);
 				give_from_slots(node, tracks, slots, &mut self.tally);
+				pass_through(node, tracks, &mut self.tally);
+				*clogged = store_inputs(node, tracks, slots, &mut self.tally);
 			}
 			Kind::Rebuilding { sheet, clogged } => match rebuilding.get_mut(sheet) {
 				Some(pool) => *clogged = deposit_rebuilding(node, tracks, pool, &mut self.tally),
@@ -557,7 +560,8 @@ fn withdraw_from_pool(
 	}
 }
 
-/// The slot an incoming item goes into: a matching stack with room, else the first free one.
+/// The slot an incoming item goes into: the first free one, else the first non-full slot holding the
+/// same item. A stash that has neither leaves the item on the run.
 fn slot_for(slots: &[Option<Slot>; STORAGE_SLOTS], item: &ItemId) -> Option<usize> {
 	let matching = |slot: &Option<Slot>| {
 		slot.as_ref()
@@ -565,8 +569,8 @@ fn slot_for(slots: &[Option<Slot>; STORAGE_SLOTS], item: &ItemId) -> Option<usiz
 	};
 	slots
 		.iter()
-		.position(matching)
-		.or_else(|| slots.iter().position(Option::is_none))
+		.position(Option::is_none)
+		.or_else(|| slots.iter().position(matching))
 }
 
 /// Takes one head item per input into a slot; a full stash leaves the item on the run.
@@ -623,6 +627,27 @@ fn give_from_slots(
 		if slot.count == 0 {
 			slots[index] = None;
 		}
+	}
+}
+
+/// Hands each input's head straight to an output that accepts it, so an item does not enter the slots
+/// while the output side has room.
+fn pass_through(node: &Node, tracks: &mut [Track], tally: &mut Tally) {
+	for &(_, in_wire) in node.ins() {
+		let Some(item) = tracks[in_wire].head().cloned() else {
+			continue;
+		};
+		let Some(out_wire) = node
+			.outs()
+			.iter()
+			.map(|&(_, wire)| wire)
+			.find(|&wire| tracks[wire].accepts(&item))
+		else {
+			continue;
+		};
+		tracks[in_wire].pop_head();
+		tracks[out_wire].push(item);
+		tally.passed += 1;
 	}
 }
 

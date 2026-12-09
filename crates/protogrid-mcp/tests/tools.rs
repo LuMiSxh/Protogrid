@@ -1088,7 +1088,14 @@ fn tick_state_lists_every_slot_of_a_protocol_stash_in_order() {
 	let played = fx.tools.call("tick_run", json!({"ticks": 1500})).expect("run");
 	assert_eq!(
 		played["facilities"]["2"]["storage"],
-		json!([{"slot": 1, "item": "ferrium_powder", "count": 14}, {"slot": 2, "item": "hetonite", "count": 14}, slots(3), slots(4), slots(5), slots(6)])
+		json!([
+			{"slot": 1, "item": "ferrium_powder", "count": 12},
+			{"slot": 2, "item": "hetonite", "count": 12},
+			{"slot": 3, "item": "ferrium_powder", "count": 1},
+			{"slot": 4, "item": "hetonite", "count": 1},
+			{"slot": 5, "item": "ferrium_powder", "count": 1},
+			{"slot": 6, "item": "hetonite", "count": 1}
+		])
 	);
 	let summary = fx
 		.tools
